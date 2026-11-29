@@ -86,17 +86,25 @@ def test_superadmin_can_set_new_password_but_cannot_read_old_password(api_client
     old_refresh = login.data["refresh"]
 
     api_client.force_authenticate(superadmin_user)
+    from accounts.user_management import version
+    from uuid import uuid4
+    data = {"expected_version":version(reader_user), "password":"New-Direct-Reset-Password-2026"}
+    preview = api_client.post("/api/auth/users/preview/",{**data,"operation":"password","user_id":reader_user.pk},
+                              format="json",HTTP_X_EDITOR_OWNER=str(superadmin_user.pk))
+    assert preview.status_code == 200, preview.data
     response = api_client.post(
         f"/api/auth/users/{reader_user.id}/set-password/",
-        {"new_password": "New-Direct-Reset-Password-2026"},
-        format="json",
+        {"expected_version":data["expected_version"],"new_password":data["password"],"request_id":str(uuid4()),
+         "confirmed":True,"preview_hash":preview.data["preview_hash"]},
+        format="json", HTTP_X_EDITOR_OWNER=str(superadmin_user.pk),
     )
     assert response.status_code == 200
     reader_user.refresh_from_db()
     assert reader_user.check_password("New-Direct-Reset-Password-2026")
     assert "New-Direct-Reset-Password-2026" not in reader_user.password
     assert reader_user.token_version == 1
-    assert "旧密码从未以可读取形式保存" in response.data["detail"]
+    assert response.data["user_id"] == reader_user.pk and "password" not in response.data
+    assert "Reader-Secure-Password-2026" not in str(response.data)
 
     api_client.force_authenticate(user=None)
     api_client.credentials(HTTP_AUTHORIZATION=f"Bearer {old_access}")
@@ -179,13 +187,16 @@ def test_browser_session_uses_httponly_cookies_and_csrf(settings, reader_user):
     settings.SESSION_COOKIE_SECURE = True
     client = APIClient(enforce_csrf_checks=True)
 
+    entry = client.get("/api/auth/login/")
+    assert entry.status_code == 200
+    csrf = entry.cookies[settings.CSRF_COOKIE_NAME].value
     login = client.post(
         "/api/auth/login/",
         {
             "email": reader_user.email,
             "password": "Reader-Secure-Password-2026",
         },
-        format="json",
+        format="json", HTTP_X_CSRFTOKEN=csrf,
     )
     assert login.status_code == 200
     assert "access" not in login.data
@@ -241,15 +252,19 @@ def test_trusted_lan_login_keeps_cookie_session_on_http(settings, reader_user):
     settings.SESSION_COOKIE_SECURE = True
     settings.LAN_HOST = "192.168.5.6"
     settings.LAN_PROXY_TOKEN = "lan-proxy-token-for-tests-2026-000001"
+    settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, settings.LAN_HOST]
     client = APIClient(enforce_csrf_checks=True)
 
+    entry = client.get("/api/auth/login/")
+    assert entry.status_code == 200
+    csrf = entry.cookies[settings.CSRF_COOKIE_NAME].value
     login = client.post(
         "/api/auth/login/",
         {
             "email": reader_user.email,
             "password": "Reader-Secure-Password-2026",
         },
-        format="json",
+        format="json", HTTP_X_CSRFTOKEN=csrf,
         HTTP_HOST="192.168.5.6:18080",
         HTTP_X_LIBRARY_LAN="1",
         HTTP_X_LIBRARY_LAN_TOKEN=settings.LAN_PROXY_TOKEN,

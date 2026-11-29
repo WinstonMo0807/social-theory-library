@@ -17,7 +17,7 @@ class RelationAnchorInput(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) != set(self.fields):
-            raise ValidationError("只能选择原文编号和准确文档版本，不能传入改写的引文或页码。")
+            raise ValidationError({"non_field_errors": ["只能选择原文编号和准确文档版本，不能传入改写的引文或页码。"]})
         return super().to_internal_value(data)
 
 

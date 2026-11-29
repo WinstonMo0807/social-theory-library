@@ -5,6 +5,9 @@ import test, { after } from "node:test";
 
 import { defaultSiteConfig } from "../lib/site-config.ts";
 
+// Empty published detail objects produced by the Django scholar and topic serializers.
+const publicEvidenceDetails = JSON.parse(await readFile(new URL("./fixtures/public-evidence-details.json", import.meta.url), "utf8"));
+
 const sampleWork = {
   id: "work-fixture",
   document_type: "book",
@@ -156,7 +159,15 @@ function fixturePayload(pathname, query = new URLSearchParams()) {
   if (pathname === "/api/catalog/hot-searches/") return { period_days: 30, results: [] };
   if (pathname === "/api/catalog/works/") return paginated([sampleWork]);
   if (pathname === "/api/catalog/scholars/") return paginated([sampleScholar]);
-  if (pathname === "/api/catalog/scholars/pierre-bourdieu/") return sampleScholar;
+  if (pathname === "/api/catalog/scholars/pierre-bourdieu/") {
+    if (query.get("section") === "evidence") {
+      const items = fixturePayload("/api/catalog/evidence-curation/scholar/scholar-profile-fixture/", query).items;
+      const published = publicEvidenceDetails.scholars;
+      return { ...published, evidence: { ...published.evidence, count: items.length, results: items },
+        counts: { ...published.counts, evidence: items.length } };
+    }
+    return sampleScholar;
+  }
   if (pathname === "/api/catalog/scholars/recommended-outside-first-page/") return recommendedScholar;
   if (pathname === "/api/catalog/scholar-relations/") return paginated([{id:"shared-scholar-relation",source_scholar:sampleScholar.id,target_scholar:recommendedScholar.id,source_name:sampleScholar.person.preferred_name,target_name:recommendedScholar.person.preferred_name,source_slug:sampleScholar.slug,target_slug:recommendedScholar.slug,relation_type:"comparative_reading",direction:"undirected",summary:"测试馆藏的比较阅读关系",source:"隔离测试文献第 3 页",status:"published"}]);
   if (pathname === "/api/catalog/theory-schools/") return paginated([sampleTheory]);
@@ -166,7 +177,7 @@ function fixturePayload(pathname, query = new URLSearchParams()) {
   if (pathname === "/api/catalog/topics/") return paginated([sampleTopic]);
   if (pathname === "/api/catalog/topics/surveillance-and-society/") return sampleTopic;
   if (pathname === "/api/catalog/topics/recommended-topic-outside-first-page/") return { ...sampleTopic, id: "recommended-topic-fixture", slug: "recommended-topic-outside-first-page", name: "目录页外精选主题" };
-  if (pathname === "/api/catalog/topics/cleared-evidence/") return { ...sampleTopic, id: "topic-cleared", slug: "cleared-evidence", passages: [{ id: "retired-passage", title: "旧摘录不应复活", text: "旧摘录不应复活", snippet: "旧摘录不应复活", page_index: 1, asset_id: "asset-old" }] };
+  if (pathname === "/api/catalog/topics/cleared-evidence/") return { ...publicEvidenceDetails.topics, id: "topic-cleared", slug: "cleared-evidence", passages: [{ id: "retired-passage", title: "旧摘录不应复活", text: "旧摘录不应复活", snippet: "旧摘录不应复活", page_index: 1, asset_id: "asset-old" }] };
   const curationMatch = pathname.match(/^\/api\/catalog\/evidence-curation\/(scholar|topic|node)\/([^/]+)\/$/);
   if (curationMatch) {
     const [, object_type, object_id] = curationMatch;
@@ -210,7 +221,9 @@ function fixturePayload(pathname, query = new URLSearchParams()) {
       },
     },
   };
-  if (pathname === "/api/catalog/about-blocks/") return { ...paginated([]), configured: false };
+  if (pathname === "/api/catalog/about-blocks/") return { ...paginated([
+    { id: "about-edit-fixture", key: "about-feature-source", block_type: "feature", title: "从原文出发", body: "这一段来自管理员发布的页面介绍。", visible: true, icon: "", action_label: "", action_href: "", sort_order: 0, configuration: {} }
+  ]), configured: true };
   if (pathname === "/api/catalog/search/") return {
     implementation_version: "scoped-search-fixture",
     context: "global",
@@ -284,6 +297,12 @@ const requestedFixtureRoutes = [];
 const fixtureServer = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   requestedFixtureRoutes.push(`${url.pathname}${url.search}`);
+  if (url.pathname === "/api/auth/me/") {
+    const authenticated = request.headers.cookie === "stl_access=fixture-reader";
+    response.writeHead(authenticated ? 200 : 401, {"content-type": "application/json", connection: "close"});
+    response.end(JSON.stringify(authenticated ? {id: "fixture-reader", role: "reader"} : {detail: "请登录。"}));
+    return;
+  }
   const payload = fixturePayload(url.pathname, url.searchParams);
   response.statusCode = payload === null ? 404 : 200;
   response.setHeader("content-type", "application/json; charset=utf-8");
@@ -310,11 +329,11 @@ async function getWorker() {
   return workerPromise;
 }
 
-async function render(path = "/") {
+async function render(path = "/", cookie = "") {
   const worker = await getWorker();
   return worker.fetch(
     new Request(`http://localhost${path}`, {
-      headers: { accept: "text/html" },
+      headers: { accept: "text/html", ...(cookie ? {cookie} : {}) },
     }),
     {
       ASSETS: {
@@ -327,6 +346,28 @@ async function render(path = "/") {
     },
   );
 }
+
+test("ask route authenticates like the shared search page and preserves the question across guest login", async () => {
+  const path = "/explore/ask?q=example";
+  async function authenticatedRoute(url) {
+    const start = requestedFixtureRoutes.length;
+    const response = await render(url, "stl_access=fixture-reader");
+    const html = await response.text();
+    const checks = requestedFixtureRoutes.slice(start).filter(url => url === "/api/auth/me/").length;
+    return {response, html, checks};
+  }
+  const shared = await authenticatedRoute("/explore?mode=ask&q=example");
+  const canonical = await authenticatedRoute(path);
+  const allowed = canonical.response;
+  assert.equal(allowed.status, 200);
+  assert.doesNotMatch(canonical.html, /这部分内容没有正常载入|name="next-error"/);
+  assert.match(canonical.html, /向书库提问/);
+  assert.ok(shared.checks > 0);
+  assert.equal(canonical.checks, shared.checks);
+  const denied = await render(path);
+  const redirect = (denied.headers.get("location") || "") + (await denied.text());
+  assert.match(redirect, /login\?next=%2Fexplore%2Fask%3Fq%3Dexample/);
+});
 
 test("server-renders the Chinese public home without starter artifacts", async () => {
   const response = await render("/");
@@ -349,8 +390,14 @@ test("legacy browser favicon fallback is a valid static icon", async () => {
   const icon = await readFile(new URL("../public/favicon.ico", import.meta.url));
   assert.equal(icon.readUInt16LE(0), 0);
   assert.equal(icon.readUInt16LE(2), 1);
-  assert.equal(icon.readUInt16LE(4), 1);
-  assert.equal(icon.readUInt32LE(18), 22);
+  const frames = icon.readUInt16LE(4);
+  assert.ok(frames >= 1 && 6 + frames * 16 <= icon.length);
+  for (let index = 0; index < frames; index++) {
+    const entry = 6 + index * 16;
+    const length = icon.readUInt32LE(entry + 8);
+    const offset = icon.readUInt32LE(entry + 12);
+    assert.ok(length > 0 && offset >= 6 + frames * 16 && offset + length <= icon.length);
+  }
 });
 
 test("server-renders all reference families as real routes", async () => {
@@ -361,7 +408,7 @@ test("server-renders all reference families as real routes", async () => {
     ["/topics/surveillance-and-society", /监控与社会/],
     ["/reader/asset-discipline?page=34", /文档内搜索/],
     ["/reader/asset-discipline?page=34", /连续阅读/],
-    ["/admin", /正在验证管理权限/],
+    ["/admin", /正在核对管理权限/],
     ["/login", /登录读者账户/],
   ];
   for (const [path, marker] of expectations) {
@@ -437,7 +484,7 @@ test("homepage and scholar directory combine confirmed recommendations with actu
 });
 
 test("renders the three search modes and the editable about page", async () => {
-  const semantic = await render("/explore?mode=semantic&q=农业现代化与组织依赖");
+  const semantic = await render("/explore?mode=semantic&q=农业现代化与组织依赖", "stl_access=fixture-reader");
   assert.equal(semantic.status, 200);
   const semanticHtml = await semantic.text();
   assert.match(semanticHtml, /原文检索/);
@@ -450,45 +497,48 @@ test("renders the three search modes and the editable about page", async () => {
   assert.equal(about.status, 200);
   const aboutHtml = await about.text();
   assert.match(aboutHtml, /从原文出发/);
-  assert.match(aboutHtml, /为什么建设这座书库/);
-  assert.match(aboutHtml, /资料如何进入书库/);
-  assert.match(aboutHtml, /当前版本/);
+  assert.match(aboutHtml, /这一段来自管理员发布的页面介绍。/);
+  assert.ok(requestedFixtureRoutes.includes("/api/catalog/about-blocks/"));
 });
 
-test("discovery server-renders three independent empty channels without fabricated evidence", async () => {
+test("signed-in readers can choose a work and open an empty evidence workspace", async () => {
+  const cookie = "stl_access=fixture-reader";
   const start = requestedFixtureRoutes.length;
-  const response = await render("/explore/opinions");
+  const workId = "31ed91d3-84ee-4634-8cc8-538a14a7c2ff";
+  const entry = await render(`/explore/opinions?work=${workId}`, cookie);
+  assert.equal(entry.status, 200);
+  const entryHtml = await entry.text();
+  assert.match(entryHtml.replace(/<!--.*?-->/g, ""), /已限定文献 · 修改/);
+  const response = await render("/explore/evidence", cookie);
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /从你关心的问题开始/);
   assert.match(html, /aria-label="原文检索结果"/);
-  assert.match(html, /aria-label="相关知识与策展推荐"/);
-  assert.match(html, />原文材料<\/h2>/);
-  assert.match(html, />相关知识<\/h2>/);
-  assert.match(html, />策展推荐<\/h2>/);
-  assert.match(html, /本次检索覆盖/);
-  assert.match(html, /id="discovery-query"/);
-  assert.match(html, /maxLength="1200"|maxlength="1200"/);
-  assert.doesNotMatch(html, /从一个可判断的命题开始|命题关系分组|示例文献 A/);
-  assert.ok(!requestedFixtureRoutes.slice(start).some(path => /viewpoint-search|discovery-search/.test(path)), "SSR must not block on a background query or create duplicate sessions");
+  assert.match(html, /出处与引用/);
+  assert.doesNotMatch(html, /data-stance=|示例文献 A|name="next-error"/);
+  assert.ok(!requestedFixtureRoutes.slice(start).some(path => /viewpoint-search|discovery-search/.test(path)));
 });
 
-test("discovery server-renders a pending question and preserves legacy source filters", async () => {
+test("an authenticated legacy opinion link preserves the original question, year and work scope", async () => {
   const start = requestedFixtureRoutes.length;
+  const cookie = "stl_access=fixture-reader";
   const workId = "31ed91d3-84ee-4634-8cc8-538a14a7c2ff";
-  const response = await render(`/explore/opinions?q=${encodeURIComponent("关系与位置")}&work=${workId}&relation=oppose&year_min=1900`);
+  const original = new URLSearchParams({q:"关系与位置", work:workId, relation:"oppose", year_min:"1900"});
+  const legacy = await render(`/explore/opinions?${original}`, cookie);
+  assert.equal(legacy.status, 307);
+  const location = new URL(legacy.headers.get("location"));
+  assert.equal(location.pathname, "/explore/evidence");
+  assert.deepEqual([...location.searchParams], [...original]);
+  const response = await render(location.pathname + location.search, cookie);
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /value="关系与位置"/);
-  assert.match(html, /正在创建检索/);
   assert.match(html, /name="work_id" value="31ed91d3-84ee-4634-8cc8-538a14a7c2ff"/);
-  assert.match(html, /name="year_min"[^>]*value="1900"/);
+  assert.match(html, /name="year_min" value="1900"/);
+  assert.doesNotMatch(html, /name="work" value="31ed91d3/);
   assert.match(html, /这个旧链接中的问题和文献筛选已保留/);
-  assert.match(html, /原文检索/);
-  assert.match(html, /观点检索/);
-  assert.match(html, /向书库提问/);
-  assert.doesNotMatch(html, /data-stance=|Semantic V2 基准排序|Claim Engine/);
-  assert.ok(!requestedFixtureRoutes.slice(start).some(path => /viewpoint-search|discovery-search/.test(path)), "query execution begins once in the hydrated client");
+  assert.doesNotMatch(html, /data-stance=|name="next-error"/);
+  assert.ok(!requestedFixtureRoutes.slice(start).some(path => /viewpoint-search|discovery-search/.test(path)));
 });
 
 test("server-renders the normalized theory system and keeps the legacy route", async () => {
@@ -511,10 +561,10 @@ test("server-renders the normalized theory system and keeps the legacy route", a
 
 test("server-renders every normalized theory administration entry", async () => {
   const expectations = [
-    ["/admin/theory-nodes", /正在验证管理权限|理论节点管理/],
-    ["/admin/theory-relations", /正在验证管理权限|理论关系与审核/],
-    ["/admin/theory-timeline", /正在验证管理权限|时间轴事件管理/],
-    ["/admin/reading-paths", /正在验证管理权限|阅读路径管理/],
+    ["/admin/theory-nodes", /正在核对管理权限|理论节点管理/],
+    ["/admin/theory-relations", /正在核对管理权限|理论关系与审核/],
+    ["/admin/theory-timeline", /正在核对管理权限|时间轴事件管理/],
+    ["/admin/reading-paths", /正在核对管理权限|阅读路径管理/],
   ];
   for (const [path, marker] of expectations) {
     const response = await render(path);
@@ -525,11 +575,11 @@ test("server-renders every normalized theory administration entry", async () => 
 
 test("server-renders the repaired processing, health, analytics and settings entries", async () => {
   const expectations = [
-    ["/admin/processing", /正在验证管理权限|处理中心/],
-    ["/admin/processing/health", /正在验证管理权限|System Health/],
-    ["/admin/analytics", /正在验证管理权限|阅读与搜索统计/],
-    ["/admin/processing/semantic-index", /正在验证管理权限|语义索引/],
-    ["/admin/processing/settings", /正在验证管理权限|处理设置/],
+    ["/admin/processing", /正在核对管理权限|处理中心/],
+    ["/admin/processing/health", /正在核对管理权限|System Health/],
+    ["/admin/analytics", /正在核对管理权限|阅读与搜索统计/],
+    ["/admin/processing/semantic-index", /正在核对管理权限|语义索引/],
+    ["/admin/processing/settings", /正在核对管理权限|处理设置/],
   ];
   for (const [path, marker] of expectations) {
     const response = await render(path);
@@ -544,7 +594,7 @@ test("server-renders the repaired processing, health, analytics and settings ent
   }
 });
 
-test("published evidence uses the shared curation endpoint and explicit clearing does not revive legacy passages", async () => {
+test("published scholar evidence renders its precise source and a cleared topic keeps legacy passages hidden", async () => {
   const response = await render("/scholars/pierre-bourdieu/evidence");
   assert.equal(response.status, 200);
   const html = await response.text();
@@ -552,11 +602,11 @@ test("published evidence uses the shared curation endpoint and explicit clearing
   assert.match(html, /管理员明确填写的关联理由/);
   assert.match(html, /测试出版社 2026 精确版本/);
   assert.match(html, /reader\/asset-discipline\?page=34/);
-  assert.ok(requestedFixtureRoutes.some(route => route === "/api/catalog/evidence-curation/scholar/scholar-profile-fixture/"));
+  assert.ok(requestedFixtureRoutes.includes("/api/catalog/scholars/pierre-bourdieu/?section=evidence"));
   const cleared = await render("/topics/cleared-evidence/passages");
   assert.equal(cleared.status, 200);
   const clearedHtml = await cleared.text();
-  assert.match(clearedHtml, /尚未策展原文/);
+  assert.match(clearedHtml, /尚无当前可公开核对的原文线索/);
   // Serialized RSC data may still retain the legacy object; only rendered copy must be absent.
   const visibleHtml = clearedHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
   assert.doesNotMatch(visibleHtml, /旧摘录不应复活/);

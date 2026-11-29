@@ -48,9 +48,10 @@ def item(edition, group="第一组", reason="本页推荐语"):
 
 
 def test_local_move_remove_undo_retains_catalog_and_public_snapshot(admin_user, sources):
-    work, edition, _, _ = sources
+    work, edition, _, span = sources
     parent = topic()
-    first, second = item(edition), item(edition, "第二组", "同书另一组说明")
+    first = item(edition)
+    second = {"id": str(uuid4()), "target": {"type": "span", "id": str(span.pk)}, "group": "第二组"}
     saved = run(parent, admin_user, "save", items=[first, second])
     assert service.read("topic", parent.pk, public=True)["items"] == []
     run(parent, admin_user, "publish")
@@ -164,7 +165,7 @@ def test_reading_landing_is_bound_to_exact_file_revision_and_page(admin_user, so
     selected = item(edition)
     selected["reading_target"] = {"asset_id": str(asset.pk), "document_revision_id": str(span.document_revision_id), "pdf_page": 3}
     saved = run(parent, admin_user, "save", items=[selected])
-    assert saved["items"][0]["source"]["reader_url"].endswith("?page=3")
+    assert saved["items"][0]["source"]["reader_url"] == f"/reader/{asset.pk}?page=3&revision={span.document_revision_id}"
     run(parent, admin_user, "publish")
     previous_publication = edition.active_catalog_revision
     previous_snapshot = deepcopy(previous_publication.snapshot)
@@ -208,11 +209,13 @@ def test_site_draft_cannot_leak_through_generic_revision_endpoints(api_client, a
     editor = get_user_model().objects.create_user(username="placement-editor", email="placement-editor@example.org", role="editor")
     site, _ = SiteSetting.objects.update_or_create(key="site_config", defaults={"value": {}, "public": True})
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
     saved = api_client.post(f"/api/catalog/admin/content-placements/site/{site.pk}/", {
         "action": "save", "request_id": str(uuid4()), "expected_revision": "0", "items": [item(sources[1])],
     }, format="json")
     assert saved.status_code == 200
     api_client.force_authenticate(editor)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(editor.pk))
     assert api_client.get(f"/api/catalog/admin/content-placements/site/{site.pk}/").status_code == 403
     assert api_client.get(f"/api/catalog/admin/editorial-revisions/{saved.data['revision_id']}/").status_code == 404
     rows = api_client.get("/api/catalog/admin/editorial-revisions/?target_type=content_placement").data
@@ -255,6 +258,7 @@ def test_invalid_concept_usage_types_return_400_without_saving(api_client, admin
     }, admin_user)
     request_id = str(uuid4())
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
     response = api_client.post(f"/api/catalog/admin/content-placements/node/{node.pk}/", {
         "action": "update", "request_id": request_id, "expected_revision": saved["expected_revision"],
         "item_id": saved["items"][0]["id"],

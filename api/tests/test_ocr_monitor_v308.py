@@ -60,7 +60,7 @@ def test_monitor_is_readonly_and_does_not_probe_or_scan_paused_inventory(api_cli
     with patch("ingestion.views.paused_ocr_inventory", side_effect=AssertionError("inventory not needed")):
         response = api_client.get(URL, {"ocr_monitor": "1", "job_type": "external_enrichment", "status": "failed"})
     assert response.status_code == 200
-    assert response["Cache-Control"] == "no-store"
+    assert {"private", "no-store"} <= {directive.strip() for directive in response["Cache-Control"].split(",")}
     row = response.data["results"][0]
     assert row["id"] == str(failed_job.pk)
     assert row["ocr_progress"]["completed_pages"] == 1

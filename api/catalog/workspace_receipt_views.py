@@ -43,6 +43,8 @@ def receipt(row):
 
 
 class WorkWorkspaceReceiptView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [CanEditMetadata]
 
     @extend_schema(responses=WorkspaceReceiptSerializer)

@@ -1,6 +1,7 @@
 """Deferred booklist ordering and chapter export acceptance, synthetic only."""
 from types import SimpleNamespace
 
+from tests.v304_helpers import replace_fixture_revision
 import pytest
 
 from catalog.models import Edition
@@ -18,7 +19,7 @@ def add(row, title, author, *, kind="book", order=0):
     revision.snapshot["work"]["document_type"] = kind
     revision.snapshot["edition"] = {"container_title": "合成论文集", "page_range": "12-34", "isbn": "9780000000000"}
     revision.snapshot["contributions"] = [{"role": "author", "name": author, "scope": {}}] if author else []
-    revision.save(update_fields=["snapshot"])
+    revision = replace_fixture_revision(revision)
     item = ReadingListItem.objects.create(reading_list=row, work=edition.work, order=order)
     return item, edition
 

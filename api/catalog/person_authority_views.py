@@ -15,7 +15,7 @@ from catalog.person_resolution_views import PersonResolutionSummarySerializer
 class StrictInput(serializers.Serializer):
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise serializers.ValidationError("包含不支持的字段，请重新读取人物规范。")
+            raise serializers.ValidationError({"non_field_errors": ["包含不支持的字段，请重新读取人物规范。"]})
         return super().to_internal_value(data)
 
 
@@ -154,6 +154,8 @@ class AuthorityStop(StrictInput):
 
 
 class AuthorityBase(PrivateAccountResponses, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [CanAccessBackOffice]
 
     def initial(self, request, *args, **kwargs):

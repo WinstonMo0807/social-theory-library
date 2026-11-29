@@ -96,21 +96,26 @@ def test_viewpoint_keeps_explicit_authorized_viewer_access(access):
 def test_previous_formal_document_remains_source_while_new_document_is_unpublished():
     _work, edition, asset, formal, spans = _source(title="保留正式正文", pages=1)
     activate_catalog_revision(edition, reader_asset=asset, document_revision=formal)
-    formal.is_active = False
-    formal.save(update_fields=["is_active", "updated_at"])
+    # Published file interpretations are immutable. Ingestion stages a separate
+    # normalized asset while the approved reader keeps serving the current one.
+    draft = Asset.objects.create(edition=edition, kind="normalized", status="ready", version=2,
+        validation_status="valid", access_status=asset.access_status, sha256="f" * 64)
     pending = DocumentRevision.objects.create(
-        asset=asset, revision=2, is_active=True,
-        source_checksum=asset.sha256, text_checksum="e" * 64,
+        asset=draft, revision=1, is_active=True,
+        source_checksum=draft.sha256, text_checksum="e" * 64,
     )
     unapproved = EvidenceSpan.objects.create(
-        document_revision=pending, page=spans[0].page, page_number=1,
+        document_revision=pending, page=Page.objects.create(asset=draft, index=1), page_number=1,
         original_text="尚未正式发布的新正文", normalized_text="尚未正式发布的新正文",
         content_hash="d" * 64, quality=1,
     )
     result = search_result(asset, spans[0])
     assert len(result["baseline"]["results"]) == 1
     assert result["baseline"]["results"][0]["evidence"]["source"]["document_revision_id"] == str(formal.pk)
-    assert search_result(asset, unapproved)["baseline"]["results"] == []
+    assert search_result(draft, unapproved)["baseline"]["results"] == []
+    formal.is_active = False
+    formal.save(update_fields=["is_active", "updated_at"])
+    assert search_result(asset, spans[0])["baseline"]["results"] == []
 
 
 @pytest.mark.parametrize("derived", [False, True])
@@ -191,21 +196,23 @@ def stub_external_hits(monkeypatch, asset, span):
         start_offset=0, end_offset=len(span.original_text), token_count=12, keyword_ready=True, vector_ready=True,
         payload={**header, **unit["metadata"], "unit_hash": fingerprint(span.original_text)})
     monkeypatch.setattr("catalog.services.discovery_sessions._enqueue", lambda *args: None)
-    monkeypatch.setattr("catalog.services.discovery_projection.normalize_texts", lambda texts: {"texts": texts})
+    monkeypatch.setattr("catalog.services.discovery_projection.normalize_texts",
+                        lambda texts, *, expected_artifact: {"texts": texts})
     monkeypatch.setattr("catalog.services.discovery_projection.embed_texts", lambda *args, **kwargs: {"vectors": [[0.0] * 384]})
     monkeypatch.setattr("catalog.services.discovery_inference.rerank", lambda query, docs, top_n=20, **kwargs:
-                        {"results": [{"index": i, "relevance_score": 1.0} for i in range(min(top_n, len(docs)))]})
-    monkeypatch.setattr("catalog.services.discovery_projection.meili", lambda *args, **kwargs:
+                        {"results": [{"index": i, "relevance_score": 1.0} for i in range(min(top_n, len(docs)))],"windows_executed":min(top_n,len(docs))})
+    monkeypatch.setattr("catalog.services.discovery_projection.meili", lambda method, path, *args, **kwargs:
+                        {"uid":generation.uid} if method=="GET" and path==f"/indexes/{generation.uid}" else
                         {"hits": [{"id": str(doc.pk), "source_revision": doc.source_revision}]})
 
 
 def completed_legacy_search(api_client, params):
     created = api_client.get("/api/catalog/viewpoint-search/", params)
     assert created.status_code == 202
-    assert created.data["compatibility_notice"] and created.data["access_token"]
+    assert created.data["compatibility_notice"]
     session = DiscoverySearchSession.objects.get(pk=created.data["id"])
     execute_session(session.pk, session.generation, session.task_id)
-    response = api_client.get(created.data["status_url"], HTTP_X_DISCOVERY_TOKEN=created.data["access_token"])
+    response = api_client.get(created.data["status_url"])
     assert response.status_code == 200
     assert response.data["status"] in {"completed", "partial"}
     return response
@@ -220,12 +227,13 @@ def test_http_viewpoint_computes_access_from_session_not_query_parameters(
     asset.save(update_fields=["access_status", "updated_at"])
     activate_catalog_revision(edition, reader_asset=asset, document_revision=document)
     stub_external_hits(monkeypatch, asset, spans[0])
+    params = {"q":"贫困导致犯罪"}
+    assert api_client.get("/api/catalog/viewpoint-search/",params).status_code == 401
+    api_client.force_authenticate(reader_user)
     malicious = api_client.get("/api/catalog/viewpoint-search/", {"q": "贫困导致犯罪", "_allowed_access_statuses": access})
     assert malicious.status_code == 400
     assert DiscoverySearchSession.objects.count() == 0
     params = {"q": "贫困导致犯罪"}
-    anonymous = completed_legacy_search(api_client, params)
-    assert anonymous.status_code == 200 and anonymous.data["count"] == 0
     api_client.force_authenticate(reader_user)
     reader = completed_legacy_search(api_client, params)
     assert reader.status_code == 200
@@ -236,7 +244,7 @@ def test_http_viewpoint_computes_access_from_session_not_query_parameters(
 
 
 @pytest.mark.parametrize("kind", ["topic", "theory"])
-def test_http_taxonomy_filter_uses_formal_relationships(api_client, monkeypatch, kind):
+def test_http_taxonomy_filter_uses_formal_relationships(reader_client, monkeypatch, kind):
     work, edition, asset, document, spans = _source(title=f"HTTP 正式分类 {kind}", pages=1)
 
     def relate(label):
@@ -255,14 +263,14 @@ def test_http_taxonomy_filter_uses_formal_relationships(api_client, monkeypatch,
     activate_catalog_revision(edition, reader_asset=asset, document_revision=document)
     pending = relate("尚未发布的分类")
     stub_external_hits(monkeypatch, asset, spans[0])
-    excluded = completed_legacy_search(api_client, {"q": "贫困导致犯罪", kind: str(pending.pk)})
+    excluded = completed_legacy_search(reader_client, {"q": "贫困导致犯罪", kind: str(pending.pk)})
     assert excluded.status_code == 200 and excluded.data["count"] == 0
-    included = completed_legacy_search(api_client, {"q": "贫困导致犯罪", kind: str(formal.pk)})
+    included = completed_legacy_search(reader_client, {"q": "贫困导致犯罪", kind: str(formal.pk)})
     assert included.status_code == 200 and included.data["count"] == 1
 
 
 @pytest.mark.parametrize("field", ["work_id", "author", "year_min"])
-def test_http_stale_hits_cannot_bypass_formal_metadata_filters(api_client, monkeypatch, field):
+def test_http_stale_hits_cannot_bypass_formal_metadata_filters(reader_client, monkeypatch, field):
     _work, edition, asset, document, spans = _source(title=f"HTTP 正式筛选 {field}", pages=1)
     activate_catalog_revision(edition, reader_asset=asset, document_revision=document)
     person = Person.objects.create(preferred_name="待公开作者关系", authority_status="verified")
@@ -271,7 +279,7 @@ def test_http_stale_hits_cannot_bypass_formal_metadata_filters(api_client, monke
     edition.save(update_fields=["publication_year", "updated_at"])
     value = {"work_id": str(uuid4()), "author": str(person.pk), "year_min": 2030}[field]
     stub_external_hits(monkeypatch, asset, spans[0])
-    response = completed_legacy_search(api_client, {"q": "贫困导致犯罪", field: value})
+    response = completed_legacy_search(reader_client, {"q": "贫困导致犯罪", field: value})
     assert response.status_code == 200 and response.data["count"] == 0
 
 

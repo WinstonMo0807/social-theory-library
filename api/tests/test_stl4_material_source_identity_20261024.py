@@ -13,7 +13,7 @@ pytestmark=pytest.mark.django_db
 def source(admin_user):
     work=Work.objects.create(title="具备明确原文件的来源")
     edition=Edition.objects.create(work=work,publication_mode="bibliographic")
-    session=CatalogingSession.objects.create(work=work,edition=edition,created_by=admin_user,source_type="manual")
+    session=CatalogingSession.objects.create(edition=edition,created_by=admin_user,source_type="manual")
     old=Asset.objects.create(edition=edition,kind="original",status="ready",mime_type="application/pdf",version=1,
         is_current=False,page_count=10,sha256=sha256(b"synthetic old source identity").hexdigest())
     candidate=MetadataCandidate.objects.create(cataloging_session=session,field_name="title",source="pdf_metadata",value=work.title)

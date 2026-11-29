@@ -4,7 +4,6 @@ from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 import logging
-import uuid
 
 from .models import ProcessingAttempt, UploadItem
 from .services.dispatch import (
@@ -47,6 +46,19 @@ def _request_task_id(task, item_id: str) -> str:
 
 
 def _run_tracked(task, item_id: str, processor):
+    from .services.execution_guard import upload_execution, UploadExecutionLost
+    task_id = _request_task_id(task, item_id)
+    try:
+        with upload_execution(item_id, task_id) as acquired:
+            if not acquired:
+                return {"id": str(item_id), "status": "already_running"}
+            return _run_tracked_locked(task, item_id, processor)
+    except UploadExecutionLost:
+        return {"id": str(item_id), "status": "superseded"}
+
+
+def _run_tracked_locked(task, item_id: str, processor):
+    from .services.execution_guard import UploadExecutionLost
     task_id = _request_task_id(task, item_id)
     expected = UploadItem.objects.filter(pk=item_id).values_list(
         "dispatch_task_id",
@@ -71,8 +83,8 @@ def _run_tracked(task, item_id: str, processor):
             )
             if not created and execution_attempt.status == "completed":
                 return {"id": str(item_id), "status": "already_completed"}
-            if not created and execution_attempt.status == "started":
-                return {"id": str(item_id), "status": "already_running"}
+            # Holding the non-expiring database session lock proves the old
+            # executor is gone. Resume the same durable attempt/task identity.
             if not created:
                 execution_attempt.status = "started"
                 execution_attempt.attempt_number += 1
@@ -93,43 +105,12 @@ def _run_tracked(task, item_id: str, processor):
                         "updated_at",
                     ]
                 )
-    lock_key = f"ingestion:item-lock:{item_id}"
-    lock_token = str(uuid.uuid4())
-    lock_acquired = False
-    try:
-        lock_acquired = bool(
-            cache.add(
-                lock_key,
-                lock_token,
-                timeout=settings.INGESTION_TASK_LOCK_SECONDS,
-            )
-        )
-    except Exception:
-        # Redis is also the broker in production.  If a task is already
-        # executing, a temporary cache read failure must not destroy it.
-        lock_acquired = True
-    if not lock_acquired:
-        if execution_attempt:
-            execution_attempt.status = "failed"
-            execution_attempt.error_code = "concurrent_execution"
-            execution_attempt.error_message = "另一个工作者已经持有该入库任务。"
-            execution_attempt.error_kind = ProcessingAttempt.ErrorKind.RETRYABLE
-            execution_attempt.finished_at = timezone.now()
-            execution_attempt.save(
-                update_fields=[
-                    "status",
-                    "error_code",
-                    "error_message",
-                    "error_kind",
-                    "finished_at",
-                    "updated_at",
-                ]
-            )
-        return {"id": str(item_id), "status": "already_running"}
     if task_id:
         mark_dispatch_running(str(item_id), task_id)
     try:
         item = processor(str(item_id))
+        from .services.execution_guard import assert_execution_current
+        assert_execution_current(item_id)
     except InitialIngestionPrerequisiteNotReady as exc:
         if execution_attempt:
             execution_attempt.status = "completed"
@@ -148,6 +129,8 @@ def _run_tracked(task, item_id: str, processor):
             "status": "prerequisite_not_ready",
             "reason": exc.reason,
         }
+    except UploadExecutionLost:
+        raise  # An obsolete executor must not write a failed receipt either.
     except Exception as exc:
         if execution_attempt:
             execution_attempt.status = "failed"
@@ -187,12 +170,6 @@ def _run_tracked(task, item_id: str, processor):
         if task_id:
             mark_dispatch_finished(str(item_id), task_id)
         return {"id": str(item.id), "status": item.status}
-    finally:
-        try:
-            if cache.get(lock_key) == lock_token:
-                cache.delete(lock_key)
-        except Exception:
-            pass
 
 
 @shared_task(

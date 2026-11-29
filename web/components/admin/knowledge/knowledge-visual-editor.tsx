@@ -25,10 +25,12 @@ import type { TopicCurationFields } from "./topic-fields";
 import type { PathPreviewState } from "../curation/use-reading-path-preview";
 import { projectReadingPath } from "@/components/admin/curation/reading-path-preview";
 import { FixedPageEditor, type PreviewSelection } from "@/components/admin/curation/fixed-page-editor";
+import { CurationSidebar } from "../workflow/curation-sidebar";
+import { CurationWebSearch } from "../workflow/curation-web-search";
 import { MaterialAssistantProvider, MaterialAssistantEntry } from "../workflow/material-assistant";
 import { PreviewSurface, type KnowledgePreviewPayload } from "@/components/admin/preview/knowledge-page-preview";
 import { apiRequest, getServerSessionCredential, subscribeToSessionChanges } from "@/lib/api";
-import { useAdminSession } from "@/lib/admin-session";
+import { hasAdminCapability, useAdminSession } from "@/lib/admin-session";
 import { withPrivateOwner } from "@/lib/api/private-owner";
 import { KnowledgePublishControl, KnowledgePublicationContext } from "./knowledge-publish-control";
 import { EntityLifecycleActions } from "@/components/entity-lifecycle-actions";
@@ -147,7 +149,37 @@ export function KnowledgeVisualEditor({objectType, objectId, draft, dirty, refre
     setEvidenceDirty(false); setActive(id);
     const url = new URL(window.location.href); url.searchParams.set("section",id); window.history.replaceState(null,"",url.pathname+url.search);
   }
-  function withAssistant(content:ReactNode){return <MaterialAssistantProvider dirty={dirty} disabled={disabled||publicationLocked} save={()=>{assistantRoot.current?.querySelector<HTMLFormElement>("form")?.requestSubmit();}} preview={readingPathPreview ? readingPathPreview.error ? <p role="alert">{readingPathPreview.error}</p> : readingPathPreview.data ? <div inert><PreviewSurface payload={{...previewPayload,perspective:{...previewPayload.perspective,data:readingPathPreview.data}}} pageId="overview"/></div> : <LoadingState>正在核对当前路径材料…</LoadingState> : error?<p role="alert">{error}</p>:objectId&&!payload?<LoadingState>正在核对页面资料…</LoadingState>:<div inert><PreviewSurface payload={previewPayload} pageId="overview"/></div>}><div ref={assistantRoot} onCompositionStartCapture={()=>{composing.current=true;setIme(true);}} onCompositionEndCapture={()=>{composing.current=false;setIme(false);}}>{objectType==="reading_path"?<section data-content-section className="path-field-assistance"><header data-section-heading>字段候选与材料助手</header><MaterialAssistantEntry autoOpen={searchParams.get("assistant")==="fields"}/></section>:<MaterialAssistantEntry autoOpen={searchParams.get("assistant")==="fields"}/>}{content}</div></MaterialAssistantProvider>;}
+  const entityDraft = draft as Row;
+  const entityName = [entityDraft.name,entityDraft.canonical_name_zh,entityDraft.title,entityDraft.originalName,entityDraft.canonical_name_en].find(value=>typeof value === "string" && value.trim()) as string || "";
+  const publicIdentity = {title:entityName, ...(objectType === "scholar" ? {authors:[entityName]} : {topics:[entityName]})};
+  const authorityLabel = objectType === "scholar" ? "学者姓名" : objectType === "reading_path" ? "阅读内容" : ["discipline","subdiscipline"].includes(objectType) ? "外文名称" : "名称";
+  const sectionName = sections.find(row=>row.id===selected)?.label || sectionLabels[selected] || "当前栏目";
+  const objectTip = objectType === "scholar" ? "先核对姓名和外文拼写，再用作品或任职机构区分同名学者。" :
+    objectType === "reading_path" ? "核对各阶段要读的作品、版本和先后次序。" :
+    objectType === "topic" ? "写下这个主题要回答的问题，再核对可以列入的作品。" :
+    isNode ? "核对规范名称、别名和概念用法。建立学派关系时，记下支持这项判断的原文。" :
+    "核对规范名称和上级学科，再查看馆内是否已有相同条目。";
+  const related = objectType === "reading_path" ? "stages" : "passages";
+  const canCompare = hasAdminCapability(user,"can_run_enrichment");
+  const sourceSection = sections.find(section=>section.id===related);
+  const entityAdvice = {label:sectionName,scope:objectType + ":" + (objectId || "new") + ":" + selected,
+    fieldLabel: selected === "identity" ? authorityLabel : selected === "stages" && objectType === "reading_path" ? "阅读内容" : undefined,
+    reason:selected === "passages" ? "选定馆藏版本，打开原页，再核对引文的起止位置和说话者。" :
+      ["relations","theory","network"].includes(selected) ? "核对关系双方、方向和出处。转述或批评某个流派时，也请写明关系类型。" :
+      selected === "timeline" ? "核对事件、日期和出处。只有大致年代时，保留原有精度。" :
+      selected === "works" ? "核对作品的作者和版本。同名作品可打开馆藏记录逐一比对。" :
+      selected === "publication" ? "核对预览里的名称、引文和关联对象，然后在发布栏处理待办。" : objectTip,
+    allowWeb:canCompare && !["publication","versions","preview","media"].includes(selected),
+    action:sourceSection && selected !== related ? sourceSection.label : undefined,
+    run:sourceSection && selected !== related ? () => {void changeSection(related);} : undefined};
+  const entityCard = owner && !disabled && !publicationLocked &&
+    (hasAdminCapability(user,"can_edit_draft_authority") || (!objectId && hasAdminCapability(user,"can_create_authority"))) ?
+    <CurationSidebar key={objectType + ":" + (objectId || "new")} step="knowledge" stepLabel={sectionName}
+      formContext={publicIdentity} dirty={dirty} issues={[]} pageAdvice={entityAdvice} onNavigate={()=>{}}>
+      {canCompare && <CurationWebSearch key={entityAdvice.scope} owner={owner} editionId={null} token={getServerSessionCredential()}
+        title={entityName} abstract="" context={publicIdentity} step="knowledge"/>}
+    </CurationSidebar> : null;
+  function withAssistant(content:ReactNode){return <MaterialAssistantProvider key={objectType + ":" + (objectId || "new")} dirty={dirty} disabled={disabled||publicationLocked} save={()=>{assistantRoot.current?.querySelector<HTMLFormElement>("form")?.requestSubmit();}} preview={readingPathPreview ? readingPathPreview.error ? <p role="alert">{readingPathPreview.error}</p> : readingPathPreview.data ? <div inert><PreviewSurface payload={{...previewPayload,perspective:{...previewPayload.perspective,data:readingPathPreview.data}}} pageId="overview"/></div> : <LoadingState>正在核对当前路径材料…</LoadingState> : error?<p role="alert">{error}</p>:objectId&&!payload?<LoadingState>正在核对页面资料…</LoadingState>:<div inert><PreviewSurface payload={previewPayload} pageId="overview"/></div>}><div ref={assistantRoot} onCompositionStartCapture={()=>{composing.current=true;setIme(true);}} onCompositionEndCapture={()=>{composing.current=false;setIme(false);}}>{objectType==="reading_path"?<section data-content-section className="path-field-assistance"><header data-section-heading>字段候选与材料助手</header><MaterialAssistantEntry autoOpen={searchParams.get("assistant")==="fields"}/></section>:<MaterialAssistantEntry autoOpen={searchParams.get("assistant")==="fields"}/>}{content}{entityCard}</div></MaterialAssistantProvider>;}
   const evidenceEditor = evidenceType ? <div className="knowledge-visual-editor" inert={publicationLocked}>{objectId ? <EvidenceCurationEditor key={`${evidenceType}:${objectId}`} objectType={evidenceType} objectId={objectId} sections={sections} onSectionChange={changeSection} onDirtyChange={setEvidenceDirty} /> : <><nav className="fixed-editor-sections" aria-label="编辑区域">{sections.map(section => <button type="button" key={section.id} onClick={() => changeSection(section.id)}>{section.label}</button>)}</nav><p className="admin-panel">请先保存当前对象，再选择馆内原文。当前基本信息输入仍然保留。</p></>}</div> : null;
   if (objectType === "scholar" && form) {
     const publish = objectId && savedRecord ? <KnowledgePublishControl embedded objectType={objectType} objectId={objectId} savedRecord={savedRecord} dirty={dirty || evidenceDirty} onPublished={onPublished} onLockChange={setPublicationLocked} reviewHref={`/admin/preview/knowledge/${objectType}/${objectId}?${new URLSearchParams({review:"1",edit_version:savedVersion,return_to:`${pathname}?${searchParams}`})}`} /> : null;

@@ -1,3 +1,4 @@
+from hashlib import sha256
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 import pytest
@@ -46,7 +47,7 @@ def make_public_source(title="策展观点公开测试"):
         edition=edition,
         kind=Asset.Kind.NORMALIZED,
         file=SimpleUploadedFile("curated.pdf", b"%PDF-1.4 curated claim"),
-        sha256=str(work.id).replace("-", "") * 2,
+        sha256=sha256(b"%PDF-1.4 curated claim").hexdigest(),
         byte_size=24,
         page_count=12,
         status=Asset.Status.READY,
@@ -69,8 +70,8 @@ def make_public_source(title="策展观点公开测试"):
         parser_version="1.26",
         extraction_method="embedded",
         extraction_version="native-v1",
-        source_checksum="a" * 64,
-        text_checksum="b" * 64,
+        source_checksum=asset.sha256,
+        text_checksum=sha256(page.text.encode()).hexdigest(),
         is_active=True,
     )
     evidence = EvidenceSpan.objects.create(
@@ -81,7 +82,9 @@ def make_public_source(title="策展观点公开测试"):
         original_text="制度分类会把历史差异转化为可管理的行政对象。",
         normalized_text="制度分类会把历史差异转化为可管理的行政对象。",
         language="zh-CN",
-        content_hash="c" * 64,
+        start_offset=0,
+        end_offset=len(page.text),
+        content_hash=sha256(page.text.encode()).hexdigest(),
         quality=0.94,
         extraction_method="embedded",
         is_stale=False,

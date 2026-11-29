@@ -1663,22 +1663,8 @@ class TopicSerializer(serializers.ModelSerializer):
         ]
 
     def get_knowledge_nodes(self, obj) -> list[dict]:
-        """Expose published normalized Topic relations without legacy dual-write."""
-
-        return [
-            {
-                "id": str(link.node_id),
-                "node_type": link.node.node_type,
-                "name": link.node.canonical_name_zh,
-                "foreign_name": link.node.canonical_name_en,
-                "slug": link.node.slug,
-                "summary": link.node.summary,
-                "relation_label": link.relation_label,
-            }
-            for link in obj.knowledge_node_links.all()
-            if link.status == KnowledgePublicationStatus.PUBLISHED
-            and link.node.status == KnowledgePublicationStatus.PUBLISHED
-        ]
+        from catalog.services.public_topics import topic_knowledge_relations
+        return topic_knowledge_relations(obj)
 
     def get_curated(self, obj) -> dict:
         curation = obj.curation if isinstance(obj.curation, dict) else {}
@@ -1843,51 +1829,8 @@ class ScholarProfileSerializer(serializers.ModelSerializer):
         )
 
     def get_knowledge_nodes(self, obj) -> list[dict]:
-        """Expose explicit and work-backed normalized knowledge relations."""
-
-        values = []
-        seen = set()
-        for relation in obj.person.node_relations.all():
-            node = relation.node
-            if (
-                relation.status != KnowledgePublicationStatus.PUBLISHED
-                or node.status != KnowledgePublicationStatus.PUBLISHED
-                or node.id in seen
-            ):
-                continue
-            seen.add(node.id)
-            values.append(
-                {
-                    "id": str(node.id),
-                    "node_type": node.node_type,
-                    "name": node.canonical_name_zh,
-                    "foreign_name": node.canonical_name_en,
-                    "slug": node.slug,
-                    "summary": node.summary,
-                    "relation_label": relation.relation_label,
-                    "is_representative": relation.is_representative,
-                    "relation_source": "person_relation",
-                }
-            )
-        from catalog.services.public_scholars import _knowledge, scholar_editions
-        for node in _knowledge(obj, scholar_editions(obj.person_id)):
-            if node.id in seen:
-                continue
-            seen.add(node.id)
-            values.append(
-                {
-                    "id": str(node.id),
-                    "node_type": node.node_type,
-                    "name": node.canonical_name_zh,
-                    "foreign_name": node.canonical_name_en,
-                    "slug": node.slug,
-                    "summary": node.summary,
-                    "relation_label": "相关著作中的知识条目",
-                    "is_representative": False,
-                    "relation_source": "published_work_relation",
-                }
-            )
-        return values
+        from catalog.services.public_scholars import scholar_knowledge_relations
+        return scholar_knowledge_relations(obj)
 
 
 class TaxonomyImageSerializerMixin:

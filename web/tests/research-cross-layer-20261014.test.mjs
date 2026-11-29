@@ -153,7 +153,8 @@ test("login return retains page, formal revision, research identity and nested r
 test("strict generated Reader contract includes formal source identity for focus, search, manifest and page", async () => {
   const schema = JSON.parse(await readFile(new URL("../../api/openapi/schema.json", import.meta.url), "utf8"));
   const definitions = schema.components.schemas;
-  for (const name of ["ReaderFocus", "ReaderDocumentSearch", "ReaderManifest", "ReaderPageContent"]) {
+  const manifest = schema.paths["/api/catalog/assets/{asset_id}/manifest/"].get.responses["200"].content["application/json"].schema.$ref.split("/").pop();
+  for (const name of ["ReaderFocus", "ReaderDocumentSearch", manifest, "ReaderPageContent"]) {
     assert.ok(definitions[name]?.properties.asset_id, `${name}.asset_id`);
     assert.ok(definitions[name]?.properties.document_revision_id, `${name}.document_revision_id`);
   }

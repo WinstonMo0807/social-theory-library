@@ -8,7 +8,7 @@ import { validatedNormalizedBox } from "@/lib/reader-coordinates";
 export function validateReaderFocus(payload: PassageFocus, assetId: string, revisionId: string) {
   if (payload.asset_id !== assetId || !Number.isInteger(payload.page_index) || payload.page_index < 1 ||
       (payload.document_revision_id !== undefined && (payload.document_revision_id || "") !== revisionId)) {
-    throw new ApiRequestError("这条原文的文件或正式修订已变化，请从原始来源重新打开。", 409);
+    throw new ApiRequestError("这条引文对应的文件或版本已经更换，请回到来源页重新打开。", 409);
   }
   // A source label or legacy unit alone cannot prove crop/rotation geometry.
   return payload.document_revision_id && validatedNormalizedBox(payload)
@@ -18,18 +18,19 @@ export function validateReaderFocus(payload: PassageFocus, assetId: string, revi
 export function validateReaderSearch(payload: { asset_id?: string; document_revision_id?: string | null; matches: SearchMatch[] }, assetId: string, revisionId: string) {
   if ((payload.asset_id && payload.asset_id !== assetId) ||
       (payload.document_revision_id !== undefined && (payload.document_revision_id || "") !== revisionId)) {
-    throw new ApiRequestError("书内检索对应的正式文字修订已变化，请重新加载文献。", 409);
+    throw new ApiRequestError("文字版本已经更新。请重新打开文献，再查一次。", 409);
   }
   return payload.matches.filter(match => Number.isInteger(match.page_index) && match.page_index > 0)
     .map(match => payload.document_revision_id ? match : { ...match, highlights: [], blocks: [] });
 }
 
-export function useReaderSearch({ assetId, documentRevisionId = "", initialQuery, initialPassage, initialEvidence, requestPagePayload, jumpToPage }: {
+export function useReaderSearch({ assetId, documentRevisionId = "", initialQuery, initialPassage, initialEvidence, initialCitation, requestPagePayload, jumpToPage }: {
   assetId: string;
   documentRevisionId?: string;
   initialQuery: string;
   initialPassage: string;
   initialEvidence: string;
+  initialCitation?: string;
   requestPagePayload: (page: number) => void;
   jumpToPage: (page: number, behavior?: ScrollBehavior) => void;
 }) {
@@ -46,7 +47,8 @@ export function useReaderSearch({ assetId, documentRevisionId = "", initialQuery
   const retrySearch = useCallback(() => setAttempt(value => value + 1), []);
   const queryText = query.trim();
   const searchKey = JSON.stringify([assetId, documentRevisionId, queryText, attempt]);
-  const focusPath = initialEvidence ? `/catalog/theory-system/evidence/${encodeURIComponent(initialEvidence)}/focus/`
+  const focusPath = initialCitation ? `/reading/quotes/${encodeURIComponent(assetId)}/focus/?citation=${encodeURIComponent(initialCitation)}`
+    : initialEvidence ? `/catalog/theory-system/evidence/${encodeURIComponent(initialEvidence)}/focus/`
     : initialPassage ? `/catalog/passages/${encodeURIComponent(initialPassage)}/focus/` : "";
   const focusKey = focusPath ? `${assetId}:${documentRevisionId}:${focusPath}` : "";
   const currentMatches = !searchComposing && queryText && searchState.key === searchKey && searchState.status === "ready" ? searchMatches : [];

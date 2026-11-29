@@ -72,6 +72,7 @@ def test_receipt_owner_permissions_and_cancel_fields(superadmin_user, admin_user
     key = str(uuid4())
     client = client_for(superadmin_user)
     assert client.post(f"{URL}{key}/", {"action": "cancel_pending", "backup_id": str(uuid4())}, format="json").status_code == 400
-    assert client.get(f"{URL}{key}/", HTTP_X_EDITOR_OWNER="different-owner").status_code == 403
+    client.credentials(HTTP_X_EDITOR_OWNER="different-owner")
+    assert client.get(f"{URL}{key}/").status_code == 403
     assert client_for(admin_user).get(f"{URL}{key}/").status_code == 403
     assert APIClient().get(f"{URL}{key}/").status_code in (401, 403)

@@ -116,7 +116,7 @@ def test_catalog_ocr_full_rerun_counts_only_newly_persisted_pages(api_client, ad
     assert response.status_code == 202, response.data
     job = ProcessingJob.objects.get(pk=response.data["job"]["id"])
     old_ids = list(source[3].pages.order_by("index").values_list("pk", flat=True))
-    def extract(_path, indexes):
+    def extract(_path, indexes, *, task_options):
         assert indexes == [1]
         progress = api_client.get(URL, {"ocr_edition_id": str(source[1].pk)}).data["jobs"][0]
         assert progress["completed_pages"] == 0

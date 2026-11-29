@@ -12,7 +12,7 @@ BASE = "/api/catalog/admin/site-content/"
 
 
 def saved_site(actor):
-    SiteSetting.objects.create(key="site_config", value={"site_name": "合成原网站"}, public=True)
+    SiteSetting.objects.update_or_create(key="site_config", defaults={"value":{"site_name":"合成原网站"}, "public":True})
     payload = service.site_payload()
     payload["config"]["site_name"] = "合成待发布网站"
     return service.save_site(payload, actor)

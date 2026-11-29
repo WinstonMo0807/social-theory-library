@@ -91,6 +91,8 @@ def record_prefills(rows, edition, session, actor, request_id, *, shared_work):
 
 
 class ManualCatalogCandidatesView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("POST",)
+
     permission_classes = [CanEditMetadata, CanRunEnrichment]
 
     @extend_schema(request=ManualLookupInput, responses=ManualCandidateOutput)

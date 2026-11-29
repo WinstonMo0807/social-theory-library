@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from catalog.editorial_issue_serializers import RecommendationIssueSerializer
 from catalog.models import RelationReviewStatus, Topic
 from catalog.serializers import (
-    ScholarProfileSerializer, SiteConfigSerializer, TopicSerializer, WorkCardSerializer,
+    PersonCompactSerializer, ScholarProfileSerializer, SiteConfigSerializer, TopicSerializer, WorkCardSerializer,
 )
 from catalog.services.analytics import public_hot_searches
 from catalog.services.editorial_issues import issue_payload, published_issues
@@ -73,9 +73,42 @@ def _collection(queryset, serializer, snapshot, target_field, limit, *, suppleme
     return list(serializer(selected, many=True, context=context or {}).data), source
 
 
-def _home_issues():
+def _home_issues(*, welcome=False):
     queryset = published_issues().order_by("-effective_display_from", "-created_at", "id")
+    if welcome:
+        issues = [issue_payload(row, public=True, include_body=False) for row in queryset[:1]]
+        return [{key: issue.get(key) for key in WelcomeIssueSerializer().fields} for issue in issues], len(issues)
     return [issue_payload(row, public=True) for row in queryset[:4]], queryset.count()
+
+
+class WelcomeScholarSerializer(serializers.ModelSerializer):
+    person = PersonCompactSerializer()
+
+    class Meta:
+        model = ScholarProfileSerializer.Meta.model
+        fields = ("slug", "person")
+
+
+class WelcomeTopicSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Topic
+        fields = ("id", "name", "slug")
+
+
+class WelcomeIssueSerializer(serializers.Serializer):
+    slug = serializers.SlugField()
+    title = serializers.CharField()
+    introduction = serializers.CharField(allow_blank=True)
+    cover_url = serializers.CharField(allow_blank=True)
+    cover_media = serializers.JSONField(allow_null=True)
+
+
+class WelcomeResponseSerializer(serializers.Serializer):
+    config = SiteConfigSerializer(allow_null=True)
+    works = WorkCardSerializer(many=True)
+    scholars = WelcomeScholarSerializer(many=True)
+    topics = WelcomeTopicSerializer(many=True)
+    issue = WelcomeIssueSerializer(allow_null=True)
 
 
 class HomeView(APIView):
@@ -85,6 +118,9 @@ class HomeView(APIView):
 
     @extend_schema(operation_id="catalog_home", responses={200: HomeResponseSerializer, 503: HomeResponseSerializer})
     def get(self, request):
+        return self.compose(welcome=False)
+
+    def compose(self, *, welcome):
         payload = {
             "schema_version": "4.0", "visibility": "public", "status": "empty",
             "config": None, "works": [], "random_works": [], "scholars": [],
@@ -115,7 +151,7 @@ class HomeView(APIView):
         def scholars():
             return _collection(
                 public_scholar_queryset().order_by("person__preferred_name", "id"),
-                ScholarProfileSerializer, recommended("home_scholars"), "scholar", 6,
+                WelcomeScholarSerializer if welcome else ScholarProfileSerializer, recommended("home_scholars"), "scholar", 3 if welcome else 6,
                 supplement=True, context=public_context,
             )
 
@@ -129,7 +165,7 @@ class HomeView(APIView):
                     work_relations__work__in=public_work_queryset(),
                 ),
             )).order_by("name", "id")
-            return _collection(queryset, TopicSerializer, recommended("home_topics"), "topic", 5, context=public_context)
+            return _collection(queryset, WelcomeTopicSerializer if welcome else TopicSerializer, recommended("home_topics"), "topic", 4 if welcome else 5, context=public_context)
 
         loaders = {
             "home_layout": (lambda: (public_layout(), "published_site_revision"), "首页编排"),
@@ -143,6 +179,11 @@ class HomeView(APIView):
             ), "热门搜索"),
             "config": (lambda: (current_site_config(), "published_site_config"), "网站介绍"),
         }
+        if welcome:
+            # The welcome story uses all featured works to choose its theories,
+            # but never renders the full home layout, random shelf or hot searches.
+            loaders = {key: loaders[key] for key in ("config", "works", "scholars", "topics", "issues")}
+            loaders["issues"] = (lambda: _home_issues(welcome=True), "特别策划")
         for key, (load, label) in loaders.items():
             try:
                 data, source = load()
@@ -169,5 +210,14 @@ class HomeView(APIView):
             "unavailable" if failed == len(loaders) else "partial" if failed
             else "ready" if has_content else "empty"
         )
-        return Response(payload, status=503 if payload["status"] == "unavailable" else 200,
+        status_code = 503 if payload["status"] == "unavailable" else 200
+        if welcome:
+            payload = {key: payload[key] for key in WelcomeResponseSerializer().fields}
+        return Response(payload, status=status_code,
                         headers={"Cache-Control": "no-store"})
+
+
+class WelcomeView(HomeView):
+    @extend_schema(operation_id="catalog_welcome", responses={200: WelcomeResponseSerializer, 503: WelcomeResponseSerializer})
+    def get(self, request):
+        return self.compose(welcome=True)

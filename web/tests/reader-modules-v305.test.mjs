@@ -84,16 +84,19 @@ test("reader overlays retain canonical dimensions, ordered highlights and privat
   const options = {
     annotations: [annotation], focusedAnnotationId: annotation.id,
     pagePayloads: { 7: { width: 600, height: 800, blocks: canonicalBlocks } },
-    passageFocus: { page_index: 7, width: 900, height: 900, bbox: [1, 2, 3, 4] },
+    passageFocus: { page_index: 7, width: 900, height: 900, geometry_status: "validated", normalized_bbox: [.1, .2, .3, .4] },
     query: "原文",
-    searchMatches: [{ page_index: 7, width: 1000, height: 1000, highlights: [{ bbox: [5, 6, 7, 8] }] }],
+    searchMatches: [{ page_index: 7, width: 1000, height: 1000, highlights: [
+      { geometry_status:"unknown", bbox: [5, 6, 7, 8] },
+      { geometry_status:"validated", normalized_bbox: [.5, .6, .7, .8] },
+    ] }],
   };
   const overlay = buildReaderPageOverlays(options)[7];
   assert.equal(overlay.sourceWidth, 600);
   assert.equal(overlay.sourceHeight, 800);
   assert.equal(overlay.canonicalBlocks, canonicalBlocks);
-  assert.deepEqual(overlay.highlights.map(({ bbox, kind }) => [bbox, kind]), [
-    [[1, 2, 3, 4], "search"], [[5, 6, 7, 8], "search"], [[10, 20, 30, 40], "note"],
+  assert.deepEqual(overlay.highlights.map(({ normalized_bbox, bbox, kind }) => [normalized_bbox ?? bbox, kind]), [
+    [[.1, .2, .3, .4], "search"], [[.5, .6, .7, .8], "search"], [[10, 20, 30, 40], "note"],
   ]);
   assert.equal(overlay.notes[0].id, annotation.id);
   assert.equal(overlay.notes[0].body, annotation.body_text);

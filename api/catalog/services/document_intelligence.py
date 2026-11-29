@@ -6,6 +6,7 @@ import json
 import logging
 from typing import Iterable
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Max, Q
 from django.utils import timezone
@@ -142,6 +143,12 @@ def _hash_value(hasher, value) -> None:
 def document_text_checksum(asset: Asset) -> str:
     """Hash the current page text and passage locators without loading a PDF."""
 
+    return _document_text_checksum(asset)
+
+
+def _document_text_checksum(asset: Asset, *, blank_printed_labels: bool = False) -> str:
+    """The legacy serialization, also used for explicit label-only recovery."""
+
     digest = sha256()
     page_rows = (
         Page.objects.filter(asset=asset)
@@ -159,8 +166,8 @@ def document_text_checksum(asset: Asset) -> str:
         )
     )
     for row in page_rows.iterator(chunk_size=200):
-        for value in row[:-3]:
-            _hash_value(digest, value)
+        for position, value in enumerate(row[:-3]):
+            _hash_value(digest, "" if blank_printed_labels and position == 1 else value)
         # Preserve all existing fingerprints for unknown historical geometry.
         if row[-3]:
             _hash_value(digest, {"geometry": row[-3]})
@@ -785,6 +792,15 @@ def synchronize_document_revision(
                 ),
             )
     evidence_spans = _sync_evidence_spans(active)
+    if getattr(settings, "MAC_INTELLIGENCE_ENABLED", False):
+        from catalog.services.knowledge_sources import snapshot_revision
+        from catalog.services.knowledge_source_updates import schedule_source_update
+        from catalog.services.knowledge_workspace import invalidate_source
+        snapshot_revision(active)
+        if created:
+            if previous:
+                invalidate_source("document_revision", previous.pk)
+            schedule_source_update(active)
     if created and previous is not None and changed_page_indexes is not None:
         carried_claims, carried_curated_links = _carry_forward_unchanged_claims(
             previous,

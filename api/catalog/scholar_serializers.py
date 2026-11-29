@@ -1,5 +1,6 @@
 """Public scholars share explicit contracts; management keeps its editable serializer."""
 from rest_framework import serializers
+from catalog.public_response_serializers import PublicCuratedClaimGroupsSerializer, PublishedScholarNodeRelationSerializer
 from catalog.contribution_serializers import PublicContributionScopeSerializer
 from catalog.media_views import PublicCoverMediaSerializer
 from catalog.reading_path_serializers import PublicReadingPathSerializer
@@ -224,6 +225,8 @@ class ScholarProfileProseSerializer(serializers.Serializer):
 
 
 class PublicScholarDetailSerializer(PublicScholarCardSerializer):
+    knowledge_nodes = PublishedScholarNodeRelationSerializer(many=True)
+    curated_claims = PublicCuratedClaimGroupsSerializer()
     profile_prose = ScholarProfileProseSerializer(required=False)
     public_revision = ScholarRevisionSerializer()
     period_notice = serializers.CharField()

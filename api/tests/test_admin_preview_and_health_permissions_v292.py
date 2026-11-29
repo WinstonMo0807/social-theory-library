@@ -112,7 +112,7 @@ def test_draft_and_ready_admin_pdf_preview_is_private_and_range_capable(
 
 
 def test_published_public_pdf_range_behavior_is_unchanged(
-    api_client,
+    reader_client,
     settings,
     tmp_path,
 ):
@@ -126,14 +126,15 @@ def test_published_public_pdf_range_behavior_is_unchanged(
     from .v304_helpers import activate_catalog_revision
     activate_catalog_revision(_edition, reader_asset=asset, fulltext_ready=False)
 
-    response = api_client.get(
+    response = reader_client.get(
         f"/api/distribution/assets/{asset.id}/file/",
         HTTP_RANGE="bytes=0-4",
     )
 
     assert response.status_code == 206
     assert response["Content-Range"] == f"bytes 0-4/{len(payload)}"
-    assert response["Cache-Control"].startswith("public")
+    assert set(response["Cache-Control"].split(", ")) == {"private", "no-store", "no-transform"}
+    assert {"authorization", "cookie"} <= {key.strip().lower() for key in response["Vary"].split(",")}
     assert b"".join(response.streaming_content) == b"%PDF-"
 
 

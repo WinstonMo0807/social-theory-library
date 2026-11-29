@@ -306,7 +306,7 @@ def test_gateway_receives_selected_languages_and_layout_without_provider_call():
     captured = []
     def respond(request):
         captured.append(request.content)
-        return httpx.Response(200, json={"pages": []})
+        return httpx.Response(200, json={"pages": [], "engine": "RapidOCR", "model": "PP-OCRv6-tiny", "model_revision": "fixture-1"})
     _request_document_gateway(None, base_url="https://synthetic.invalid", pdf_bytes=b"synthetic-file-bytes",
         transport=httpx.MockTransport(respond), task_options=normalize_task_options({"languages": ["en"], "layout": False}))
     assert b'name="languages"\r\n\r\nen\r\n' in captured[0]

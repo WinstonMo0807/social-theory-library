@@ -19,6 +19,7 @@ def sign_in(client, actor):
 
 def test_history_is_paginated_private_and_excludes_other_targets(api_client, admin_user, reader_user):
     saved = saved_site(admin_user)
+    first_count = EditorialRevision.objects.filter(target_type="site_content", target_id=SiteSetting.objects.get(key="site_config").pk).count()
     for index in range(24):
         saved["config"]["site_name"] = f"分页合成网站 {index}"
         saved = ledger.save_site(saved, admin_user)
@@ -26,9 +27,9 @@ def test_history_is_paginated_private_and_excludes_other_targets(api_client, adm
     counts = (EditorialRevision.objects.count(), AuditEvent.objects.count())
     first = api_client.get(BASE + "history/", {"edit_version": saved["edit_version"]})
     assert first.status_code == 200, first.data
-    assert first.data["count"] == 25 and len(first.data["results"]) == 20
+    assert first.data["count"] == first_count + 24 and len(first.data["results"]) == 20
     second = api_client.get(BASE + "history/", {"edit_version": saved["edit_version"], "page": 2})
-    assert second.status_code == 200 and len(second.data["results"]) == 5
+    assert second.status_code == 200 and len(second.data["results"]) == first_count + 4
     assert not {row["id"] for row in first.data["results"]} & {row["id"] for row in second.data["results"]}
     assert "no-store" in second["Cache-Control"]
     assert counts == (EditorialRevision.objects.count(), AuditEvent.objects.count())
@@ -44,6 +45,8 @@ def test_restore_creates_one_draft_preserves_public_and_can_be_recovered(api_cli
     public = ledger.publish_site(original["edit_version"], admin_user)
     public["config"]["site_name"] = "后来保存的合成网站"
     saved = ledger.save_site(public, admin_user)
+    previous_revision = saved["history"][0]["revision"]
+    previous_count = EditorialRevision.objects.filter(target_type="site_content").count()
     source = EditorialRevision.objects.get(pk=first_id)
     before = deepcopy(source.materialized_preview)
     sign_in(api_client, admin_user)
@@ -53,7 +56,7 @@ def test_restore_creates_one_draft_preserves_public_and_can_be_recovered(api_cli
     result = api_client.post(BASE + "restore/", body, format="json", HTTP_IDEMPOTENCY_KEY=request_id)
     assert result.status_code == 200, result.data
     assert result.data["has_unpublished_changes"] is True
-    assert result.data["history"][0]["revision"] == 3 and result.data["history"][0]["state"] == "draft"
+    assert result.data["history"][0]["revision"] == previous_revision + 1 and result.data["history"][0]["state"] == "draft"
     assert result.data["receipt"]["action"] == "restore"
     replay = api_client.post(BASE + "restore/", body, format="json", HTTP_IDEMPOTENCY_KEY=request_id)
     assert replay.status_code == 200 and replay.data["replayed"] is True
@@ -61,7 +64,7 @@ def test_restore_creates_one_draft_preserves_public_and_can_be_recovered(api_cli
     source.refresh_from_db()
     assert source.materialized_preview == before and source.status == "published"
     assert ledger.site_public_payload()["config"]["site_name"] == "合成待发布网站"
-    assert EditorialRevision.objects.filter(target_type="site_content").count() == 3
+    assert EditorialRevision.objects.filter(target_type="site_content").count() == previous_count + 1
     assert AuditEvent.objects.get(pk=request_id).after["restored_revision_id"] == first_id
     assert api_client.post(BASE + "restore/", body, format="json", HTTP_IDEMPOTENCY_KEY=str(uuid4())).status_code == 409
 

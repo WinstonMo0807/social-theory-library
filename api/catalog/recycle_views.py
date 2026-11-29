@@ -12,7 +12,7 @@ from .recycle_related import related_page
 class StrictRecoveryQuery(serializers.Serializer):
     def to_internal_value(self, data):
         if set(data)-set(self.fields) or hasattr(data,"getlist") and any(len(data.getlist(key))!=1 for key in data):
-            raise serializers.ValidationError("查询参数重复或不受支持，请重新读取。")
+            raise serializers.ValidationError({"non_field_errors": ["查询参数重复或不受支持，请重新读取。"]})
         return super().to_internal_value(data)
 
 
@@ -191,7 +191,7 @@ class RecoveryRenameInput(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data,dict) or set(data)!=set(self.fields):
-            raise serializers.ValidationError("请完整确认改名对象与新名称。")
+            raise serializers.ValidationError({"non_field_errors": ["请完整确认改名对象与新名称。"]})
         return super().to_internal_value(data)
 
 
@@ -206,7 +206,7 @@ class RecoveryConfirmInput(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data)-set(self.fields):
-            raise serializers.ValidationError("请先预览恢复影响，再提交本次确认字段。")
+            raise serializers.ValidationError({"non_field_errors": ["请先预览恢复影响，再提交本次确认字段。"]})
         return super().to_internal_value(data)
 
     def validate(self, values):
@@ -231,6 +231,8 @@ class RecoveryResult(serializers.Serializer):
 
 
 class AdminRecycleView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("POST",)
+
     permission_classes = [IsLibraryStaff]
 
     @extend_schema(operation_id="recovery_directory",parameters=[RecoveryQuery],responses=RecoveryDirectory)
@@ -258,6 +260,8 @@ class RecoveryCancelInput(serializers.Serializer):
 
 
 class AdminRecoveryReceiptView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [IsLibraryStaff]
 
     @extend_schema(operation_id="recovery_receipt",responses=RecoveryReceipt)

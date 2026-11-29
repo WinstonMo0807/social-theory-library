@@ -4,7 +4,7 @@
 import { LoadingState } from "@/components/ui/loading-state";
 import { SelfAccountAvatar } from "./account-avatar";
 
-import Link from "next/link";
+import { NavigationLink as Link } from "./navigation-link";
 import { Archive, ChartColumn, ClipboardCheck, ClipboardList, FileCheck2, FileText, Settings, UserRound, ChevronDown, Menu, RefreshCw, Search, X, LockKeyhole, CircleHelp, MoreHorizontal } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { ReactNode, useEffect, useRef, useState } from "react";

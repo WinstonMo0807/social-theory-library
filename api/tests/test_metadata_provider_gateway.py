@@ -54,7 +54,8 @@ def test_gateway_records_provenance_and_reuses_item_cache(admin_user):
     assert second_warnings == []
     assert resolver.call_count == 1
     assert first[0].evidence["source_record_id"] == second[0].evidence["source_record_id"]
-    record = SourceRecord.objects.get()
+    record = item.source_records.get(provider="crossref", operation="lookup_doi")
+    assert str(record.pk) == str(first[0].evidence["source_record_id"])
     assert record.status == SourceRecord.Status.SUCCEEDED
     assert record.raw_response["candidate_snapshot"][0]["value"] == "规训与惩罚"
     assert record.raw_response["payload"]["message"]["title"] == ["规训与惩罚"]
@@ -83,7 +84,7 @@ def test_gateway_records_failure_without_breaking_manual_ingestion(admin_user):
 
     assert candidates == []
     assert warnings and "network_error" not in warnings[0]
-    record = SourceRecord.objects.get()
+    record = item.source_records.get(provider="crossref", operation="lookup_doi")
     assert record.status == SourceRecord.Status.FAILED
     assert record.error_code == "network_error"
     assert "offline" in record.error_message

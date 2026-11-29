@@ -75,7 +75,13 @@ router.register(
     basename="library-conversations",
 )
 
+from .external_library import ReaderGrantView, ReaderQuoteFocus, ReaderSchemaView, ReaderToolView
+
 urlpatterns = [
+    path("quotes/<uuid:asset_id>/focus/", ReaderQuoteFocus.as_view(), name="reader-quote-focus"),
+    path("library-tools/v1/openapi.json", ReaderSchemaView.as_view(), name="library-reader-schema"),
+    path("library-tools/v1/access/", ReaderGrantView.as_view(), name="library-reader-grant"),
+    path("library-tools/v1/", ReaderToolView.as_view(), name="library-reader-tools"),
     path("guest-records/import/", GuestRecordsImportView.as_view(), name="reader-guest-import"),
     path("groups/", ReaderGroupsView.as_view(), name="reader-groups"),
     path("groups/accept/", ReaderGroupAcceptView.as_view(), name="reader-group-accept"),

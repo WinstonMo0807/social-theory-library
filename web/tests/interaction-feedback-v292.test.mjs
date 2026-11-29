@@ -132,5 +132,6 @@ test("reader and curation mutations use synchronous action guards", async () => 
   const readingPath = await readFile(new URL("../components/admin/curation/reading-path-workbench.tsx", import.meta.url), "utf8"); assert.match(readingPath, /startAction\(actionKey\)/); assert.match(readingPath, /finishAction\(actionKey\)/);
   assert.match(saveWork, /pressed=\{Boolean\(effectiveSavedId\)\}/);
   assert.match(saveTopic, /usePublicSession\(\)/);
-  assert.match(saveTopic, /pressed=\{Boolean\(effectiveSavedId\)\}/);
+  assert.match(saveTopic, /aria-pressed=\{Boolean\(current\?\.saved\)\}/);
+  assert.match(saveTopic, /command\.current = controller/);
 });

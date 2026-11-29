@@ -274,8 +274,8 @@ def test_delete_and_privacy_erasure_keep_tombstones_and_cannot_recreate_old_comm
     assert {row["record"]["id"] for row in exported["records"]} == {first["record"]["id"], copied["record"]["id"]}
     targets = [privacy.target_of(row, "plans") for row in PersonalReadingPlan.objects.filter(user=reader_user)]
     removal = operation(reader_user, "erase", targets=targets)
-    privacy_command(reader_user, removal, "confirm")
-    run(removal)
+    confirmed = privacy_command(reader_user, removal, "confirm")
+    run(confirmed)
     assert not PersonalReadingPlan.objects.filter(user=reader_user).exists()
     assert PlanCommandReceipt.objects.filter(user=reader_user, record__isnull=True).count() == 2
     for replay in (path_plans.create_follow(reader_user, raw), path_plans.copy_plan(reader_user, first["record"]["id"], copy_raw)):

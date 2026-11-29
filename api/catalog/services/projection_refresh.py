@@ -174,12 +174,15 @@ def _mark_job_states_waiting(job: ProcessingJob, *, reason: str) -> None:
     )
 
 
-def _nas_projection_executor_available() -> bool:
+def _local_projection_executor_available() -> bool:
     from catalog.models import CapabilityExecutor
     from common.task_runtime import live_executors
 
     return any(
-        row.kind == CapabilityExecutor.Kind.NAS
+        row.kind in {
+            CapabilityExecutor.Kind.NAS,
+            CapabilityExecutor.Kind.MAC_NATIVE,
+        }
         for row in live_executors(
             "projection",
             require_capacity=False,
@@ -189,7 +192,7 @@ def _nas_projection_executor_available() -> bool:
 
 
 def dispatch_projection_demand(demand) -> bool:
-    """Lease one exact demand before putting it on the NAS-consumed queue."""
+    """Lease one exact demand before putting it on the bounded Celery queue."""
 
     from catalog.models import CapabilityExecutor
     from common.task_runtime import (
@@ -205,7 +208,10 @@ def dispatch_projection_demand(demand) -> bool:
             require_capacity=True,
             task_kind="projection_refresh",
         )
-        if row.kind == CapabilityExecutor.Kind.NAS
+        if row.kind in {
+            CapabilityExecutor.Kind.NAS,
+            CapabilityExecutor.Kind.MAC_NATIVE,
+        }
     ]
     for executor in executors:
         lease = claim_specific_demand(
@@ -293,7 +299,7 @@ def _schedule_job_capability(job: ProcessingJob):
         job.refresh_from_db()
 
     attempt_number = job.attempt + 1
-    nas_available = _nas_projection_executor_available()
+    local_worker_available = _local_projection_executor_available()
     result = queue_or_wait(
         owner_type="ProcessingJob",
         owner_key=str(job.id),
@@ -307,14 +313,14 @@ def _schedule_job_capability(job: ProcessingJob):
         priority=20,
         publication_blocking=False,
         preferred_queue="celery",
-        dispatch=dispatch_projection_demand if nas_available else None,
+        dispatch=dispatch_projection_demand if local_worker_available else None,
     )
-    if not nas_available and result.demand.state == CapabilityDemand.State.READY:
+    if not local_worker_available and result.demand.state == CapabilityDemand.State.READY:
         CapabilityDemand.objects.filter(pk=result.demand.pk).update(
             state=CapabilityDemand.State.WAITING_FOR_CAPABILITY,
-            last_error_code="nas_projection_executor_missing",
+            last_error_code="local_projection_executor_missing",
             last_error_message=(
-                "No live NAS executor advertises projection capability."
+                "No live local Celery executor advertises projection capability."
             ),
             updated_at=timezone.now(),
         )
@@ -329,17 +335,17 @@ def _schedule_job_capability(job: ProcessingJob):
                 "demand_id": str(result.demand.id),
                 "demand_state": result.demand.state,
                 "attempt": attempt_number,
-                "executor_available": nas_available,
+                "executor_available": local_worker_available,
             }
         )
         stats["capability_runtime"] = runtime
         locked.stats = stats
         locked.save(update_fields=["stats", "updated_at"])
-    if not nas_available:
+    if not local_worker_available:
         job.refresh_from_db()
         _mark_job_states_waiting(
             job,
-            reason="projection capability has no live NAS executor",
+            reason="projection capability has no live local Celery executor",
         )
     return result
 
@@ -813,6 +819,7 @@ def _fulltext_projection(assets: list[Asset], tracked: dict, *, catalog_revision
                 asset,
                 is_public=asset.edition.state == "published",
                 catalog_revision=catalog_revision if catalog_revision and catalog_revision.edition_id == asset.edition_id else None,
+                verify_existing=True,
             )
         except (httpx.HTTPError, RuntimeError, TimeoutError) as exc:
             # Search failures belong to this projection. Public metadata and

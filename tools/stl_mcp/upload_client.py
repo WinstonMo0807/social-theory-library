@@ -2,7 +2,7 @@
 
 Example: python upload_client.py book.pdf --ocr skip
 Resume:  python upload_client.py --resume <request UUID>
-Credentials come from STL_MCP_TOKEN or the Windows DPAPI helper, never argv.
+Credentials come from environment or the OS vault, never argv.
 """
 import argparse
 import asyncio
@@ -29,9 +29,13 @@ def file_spec(path):
 
 
 def load_state(args):
-    STATE.mkdir(parents=True, exist_ok=True)
+    directory = STATE
+    if os.environ.get("STL_MCP_CANDIDATE_CONFIG"):
+        import hashlib
+        directory = STATE / "candidate" / hashlib.sha256(args.endpoint.encode()).hexdigest()[:16]
+    directory.mkdir(parents=True, exist_ok=True)
     request_id = str(UUID(args.resume or args.request_id)) if args.resume or args.request_id else str(uuid4())
-    path = STATE / f"{request_id}.json"
+    path = directory / f"{request_id}.json"
     if path.exists():
         data = json.loads(path.read_text(encoding="utf-8"))
     else:
@@ -50,6 +54,15 @@ def load_state(args):
 
 def upload_url(endpoint, relative):
     origin = urlsplit(endpoint)
+    configured = os.environ.get("STL_MCP_CANDIDATE_CONFIG")
+    if configured:
+        from candidate_endpoint import configuration
+        allowed = configuration(configured)["mcp_url"]
+        if endpoint != allowed:
+            raise ValueError("候选上传入口与受信配置不符。")
+        if not relative.startswith("/mcp/uploads/") or any(c in relative for c in ("?", "#", "\\", ".")):
+            raise ValueError("服务端返回了非上传路径。")
+        return f"{origin.scheme}://{origin.netloc}{relative}"
     if origin.scheme != "https" or origin.hostname != "books.winstonmo.com" or origin.username or origin.password:
         raise ValueError("凭据只能发送到已配置的书库HTTPS域名。")
     if origin.port not in {None, 443} or origin.path != "/mcp" or origin.query or origin.fragment:
@@ -99,11 +112,20 @@ async def transfer(http, endpoint, state, prepared):
 
 
 async def run(args):
+    if args.candidate_config:
+        from candidate_endpoint import configuration
+        os.environ["STL_MCP_CANDIDATE_CONFIG"] = str(Path(args.candidate_config).resolve())
+        args.endpoint = configuration(args.candidate_config)["mcp_url"]
     # Validate the origin before starting any credential-bearing request.
     upload_url(args.endpoint, "/mcp/uploads/")
     path, state = load_state(args)
     print(json.dumps({"request_id": state["request_id"], "files": len(state["files"]), "resume_record": str(path)}, ensure_ascii=False), flush=True)
-    async with httpx2.AsyncClient(headers={"Authorization": "Bearer " + read_token()}, timeout=180,
+    if os.environ.get("STL_MCP_CANDIDATE_CONFIG"):
+        from candidate_endpoint import candidate_token
+        token = candidate_token()
+    else:
+        token = read_token()
+    async with httpx2.AsyncClient(headers={"Authorization": "Bearer " + token}, timeout=180,
                                   follow_redirects=False) as http:
         async with Client(streamable_http_client(args.endpoint, http_client=http), mode="legacy", read_timeout_seconds=180) as client:
             result = await client.call_tool("stl_prepare_uploads", {
@@ -131,6 +153,7 @@ def main():
     parser.add_argument("--ocr", help="网站OCR策略，不填沿用网站默认")
     parser.add_argument("--duplicates", help="网站重复处理策略，不填沿用网站默认")
     parser.add_argument("--endpoint", default="https://books.winstonmo.com/mcp")
+    parser.add_argument("--candidate-config", help="独立本机候选配置；不读取生产钥匙串")
     try:
         asyncio.run(run(parser.parse_args()))
     except Exception as error:

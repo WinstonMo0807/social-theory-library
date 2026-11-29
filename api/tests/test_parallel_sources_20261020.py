@@ -47,7 +47,7 @@ def page_url(asset, edition, **params):
 
 
 @pytest.mark.django_db
-def test_versions_use_published_translation_chain_and_secondary_identity(api_client):
+def test_versions_use_published_translation_chain_and_secondary_identity(reader_client):
     original, primary, _, _ = publish()
     _, secondary, source, _ = publish(original, primary=False)
     translation, _, translated, _ = publish(parent=original)
@@ -56,8 +56,8 @@ def test_versions_use_published_translation_chain_and_secondary_identity(api_cli
     draft_link.translation_of = original
     draft_link.save(update_fields=["translation_of"])
     Edition.objects.filter(pk=primary.pk).update(state="withdrawn")
-    result = api_client.get("/api/catalog/parallel/versions/", {"asset_id": source.pk})
-    assert result.status_code == 200 and result["Cache-Control"] == "private, no-store"
+    result = reader_client.get("/api/catalog/parallel/versions/", {"asset_id": source.pk})
+    assert result.status_code == 200 and set(result["Cache-Control"].split(", ")) == {"private", "no-store", "no-transform"}
     ids = {row["asset_id"] for row in result.data["versions"]}
     assert {str(source.pk), str(translated.pk), str(indirect.pk)} <= ids
     assert str(excluded.pk) not in ids
@@ -67,51 +67,51 @@ def test_versions_use_published_translation_chain_and_secondary_identity(api_cli
 
 
 @pytest.mark.django_db
-def test_versions_distinguish_real_metadata_and_current_authorization(api_client, admin_user):
+def test_versions_distinguish_real_metadata_and_current_authorization(reader_client, admin_user):
     work, source_edition, source, _ = publish(fulltext=False)
     _, hidden, restricted, _ = publish(work, primary=False, access="restricted")
     metadata = Edition.objects.create(work=work, state="published", is_primary=False, public_slug=f"metadata-{uuid4()}")
     activate_catalog_revision(metadata, fulltext_ready=False)
-    response = api_client.get("/api/catalog/parallel/versions/", {"asset_id": source.pk})
+    response = reader_client.get("/api/catalog/parallel/versions/", {"asset_id": source.pk})
     assert response.status_code == 200
     items = {row["edition_id"]: row for row in response.data["versions"]}
     assert items[str(source_edition.pk)]["state"] == "metadata_only"
     assert items[str(source_edition.pk)]["asset_id"] == str(source.pk)
     assert items[str(metadata.pk)]["asset_id"] is None
     assert items[str(hidden.pk)]["asset_id"] is None
-    scan = api_client.get("/api/catalog/parallel/segments/", {"asset_id": source.pk, "page": 1})
+    scan = reader_client.get("/api/catalog/parallel/segments/", {"asset_id": source.pk, "page": 1})
     assert scan.status_code == 200 and scan.data["state"] == "text_unavailable" and scan.data["segments"] == []
-    api_client.force_authenticate(admin_user)
-    authorized = api_client.get("/api/catalog/parallel/versions/", {"asset_id": source.pk})
+    reader_client.force_authenticate(admin_user)
+    authorized = reader_client.get("/api/catalog/parallel/versions/", {"asset_id": source.pk})
     item = next(row for row in authorized.data["versions"] if row["edition_id"] == str(hidden.pk))
     assert item["asset_id"] == str(restricted.pk) and item["state"] == "available"
 
 
 @pytest.mark.django_db
-def test_segment_pagination_and_focus_retain_exact_reference(api_client):
+def test_segment_pagination_and_focus_retain_exact_reference(reader_client):
     texts = [f"Paragraph {index:02d}" for index in range(23)]
     _, edition, asset, page = publish(text="\n".join(texts))
     spans, start = [], 0
     for index, text in enumerate(texts):
         spans.append(span_for(edition, page, text, start, index))
         start += len(text) + 1
-    response = api_client.get(page_url(asset, edition))
+    response = reader_client.get(page_url(asset, edition))
     assert response.status_code == 200 and response.data["state"] == "ready"
     assert len(response.data["segments"]) == 20
     assert response.data["next_offset"] == 20 and response.data["next_page"] == 2
-    focused = api_client.get(page_url(asset, edition, focus=str(spans[21].pk)))
+    focused = reader_client.get(page_url(asset, edition, focus=str(spans[21].pk)))
     assert focused.status_code == 200 and focused.data["offset"] == 20
     chosen = focused.data["segments"][1]
     assert chosen["id"] == str(spans[21].pk) and chosen["text"] == texts[21]
     assert chosen["reference"]["source_status"] == "available"
     assert chosen["reference"]["document_revision_id"] == str(edition.active_catalog_revision.document_revision_id)
     assert f"edition_id={edition.pk}" in chosen["reference"]["cover_url"]
-    assert api_client.get(page_url(asset, edition, document_revision_id=str(uuid4()))).status_code == 409
-    assert api_client.get(page_url(asset, edition, focus=str(uuid4()))).status_code == 404
+    assert reader_client.get(page_url(asset, edition, document_revision_id=str(uuid4()))).status_code == 409
+    assert reader_client.get(page_url(asset, edition, focus=str(uuid4()))).status_code == 404
 
 
 @pytest.mark.django_db
-def test_page_range_focus_inside_passage_uses_its_segment_window(api_client):
+def test_page_range_focus_inside_passage_uses_its_segment_window(reader_client):
     texts = [f"Actual paragraph {index:02d} with a selectable middle" for index in range(23)]
     _, edition, asset, page = publish(text="\n\n".join(texts))
     passages, start = [], 0
@@ -121,25 +121,25 @@ def test_page_range_focus_inside_passage_uses_its_segment_window(api_client):
         start += len(text) + 2
     selected = passages[21]
     focus = f"{asset.pk}:1:range:{selected.start_offset + 8}:{selected.end_offset - 4}"
-    response = api_client.get(page_url(asset, edition, focus=focus))
+    response = reader_client.get(page_url(asset, edition, focus=focus))
     assert response.status_code == 200 and response.data["offset"] == 20
     assert response.data["segments"][1]["text"] == selected.text
     assert response.data["segments"][1]["reference"]["selection_start"] == selected.start_offset
     gap = f"{asset.pk}:1:range:{passages[20].end_offset}:{selected.start_offset + 1}"
-    assert api_client.get(page_url(asset, edition, focus=gap)).status_code == 404
+    assert reader_client.get(page_url(asset, edition, focus=gap)).status_code == 404
     Passage.objects.filter(pk=selected.pk).update(text="Changed text no longer at this range")
-    assert api_client.get(page_url(asset, edition, focus=focus)).status_code == 409
+    assert reader_client.get(page_url(asset, edition, focus=focus)).status_code == 409
 
 
 @pytest.mark.django_db
-def test_unstructured_and_empty_pages_never_invent_paragraphs(api_client):
+def test_unstructured_and_empty_pages_never_invent_paragraphs(reader_client):
     _, edition, asset, _ = publish(text="Unstructured true page text")
-    response = api_client.get(page_url(asset, edition))
+    response = reader_client.get(page_url(asset, edition))
     assert response.data["state"] == "unstructured"
     assert response.data["segments"][0]["text"] == "Unstructured true page text"
     assert "页内文字" in response.data["segments"][0]["label"]
-    assert api_client.get(page_url(asset, edition, page=2)).data["state"] == "empty"
-    assert api_client.get(page_url(asset, edition, page=3)).status_code == 404
+    assert reader_client.get(page_url(asset, edition, page=2)).data["state"] == "empty"
+    assert reader_client.get(page_url(asset, edition, page=3)).status_code == 404
 
 
 @pytest.mark.django_db
@@ -161,7 +161,7 @@ def test_private_read_access_never_becomes_public_calibration_permission(admin_u
 
 
 @pytest.mark.django_db
-def test_candidates_bound_exact_file_recheck_text_and_never_confirm(api_client, monkeypatch):
+def test_candidates_bound_exact_file_recheck_text_and_never_confirm(reader_client, monkeypatch):
     work, left, left_asset, left_page = publish(text="Source claim")
     _, right, right_asset, right_page = publish(work, primary=False, text="Target claim")
     span = span_for(right, right_page)
@@ -176,7 +176,7 @@ def test_candidates_bound_exact_file_recheck_text_and_never_confirm(api_client, 
                 "warnings": [{"code": "dense_unavailable", "message": "向量检索暂不可用。"}]}
 
     monkeypatch.setattr(parallel, "retrieve_discovery_channel", retrieve)
-    response = api_client.post("/api/catalog/parallel/candidates/", {"left_reference": {**ref(left, left_asset, left_page), "evidence_span_id": None},
+    response = reader_client.post("/api/catalog/parallel/candidates/", {"left_reference": {**ref(left, left_asset, left_page), "evidence_span_id": None},
         "target_asset_id": str(right_asset.pk), "target_document_revision_id": str(right.active_catalog_revision.document_revision_id)}, format="json")
     assert response.status_code == 200 and response.data["state"] == "partial"
     assert calls[0][2] == {"_asset_id": str(right_asset.pk)} and calls[0][4]["limit"] == 24
@@ -187,7 +187,7 @@ def test_candidates_bound_exact_file_recheck_text_and_never_confirm(api_client, 
 
 
 @pytest.mark.django_db
-def test_candidates_return_at_most_six_and_old_revision_never_retrieves(api_client, monkeypatch):
+def test_candidates_return_at_most_six_and_old_revision_never_retrieves(reader_client, monkeypatch):
     work, left, left_asset, left_page = publish()
     texts = [f"Target {index}" for index in range(7)]
     _, right, right_asset, right_page = publish(work, primary=False, text="\n".join(texts))
@@ -206,17 +206,17 @@ def test_candidates_return_at_most_six_and_old_revision_never_retrieves(api_clie
     monkeypatch.setattr(parallel, "retrieve_discovery_channel", retrieve)
     body = {"left_reference": ref(left, left_asset, left_page), "target_asset_id": str(right_asset.pk),
             "target_document_revision_id": str(uuid4())}
-    assert api_client.post("/api/catalog/parallel/candidates/", body, format="json").status_code == 409
+    assert reader_client.post("/api/catalog/parallel/candidates/", body, format="json").status_code == 409
     assert calls == []
     body["target_document_revision_id"] = str(right.active_catalog_revision.document_revision_id)
-    response = api_client.post("/api/catalog/parallel/candidates/", body, format="json")
+    response = reader_client.post("/api/catalog/parallel/candidates/", body, format="json")
     assert response.status_code == 200 and response.data["state"] == "ready"
     assert len(response.data["candidates"]) == 6
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("result", ["unavailable", "empty", "withdrawn_during_retrieval"])
-def test_candidate_failures_do_not_manufacture_alignment(api_client, monkeypatch, result):
+def test_candidate_failures_do_not_manufacture_alignment(reader_client, monkeypatch, result):
     work, left, left_asset, left_page = publish()
     _, right, right_asset, _ = publish(work, primary=False)
 
@@ -228,7 +228,7 @@ def test_candidate_failures_do_not_manufacture_alignment(api_client, monkeypatch
         return {"rows": [], "warnings": []}
 
     monkeypatch.setattr(parallel, "retrieve_discovery_channel", retrieve)
-    response = api_client.post("/api/catalog/parallel/candidates/", {"left_reference": ref(left, left_asset, left_page),
+    response = reader_client.post("/api/catalog/parallel/candidates/", {"left_reference": ref(left, left_asset, left_page),
         "target_asset_id": str(right_asset.pk), "target_document_revision_id": str(right.active_catalog_revision.document_revision_id)}, format="json")
     if result == "withdrawn_during_retrieval":
         assert response.status_code == 404

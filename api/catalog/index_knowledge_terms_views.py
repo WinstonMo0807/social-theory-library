@@ -35,7 +35,7 @@ class KnowledgeTermInput(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) != set(self.fields):
-            raise serializers.ValidationError("每条术语须保留完整名称、语言、类别与来源状态。")
+            raise serializers.ValidationError({"non_field_errors": ["每条术语须保留完整名称、语言、类别与来源状态。"]})
         return super().to_internal_value(data)
 
 

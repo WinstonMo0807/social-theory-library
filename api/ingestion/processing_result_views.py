@@ -169,6 +169,8 @@ def export_file(manifest, rows, file_format):
 
 
 class ProcessingResultView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET",)
+
     permission_classes = [IsLibraryStaff]
 
     def current_actor(self, request):

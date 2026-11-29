@@ -22,7 +22,7 @@ export function ArticleMetadataFields({ value, owner, onChange, onPortrait }: { 
     <label>公开策划者机构<input maxLength={240} value={data.curator_affiliation} onChange={event => update({ curator_affiliation: event.target.value })} /></label>
     <label>策展人头像<select data-stl-select value={data.curator_account_id ? String(data.curator_account_id) : "separate"} onChange={event => update({ curator_account_id: event.target.value === "separate" ? null : owner, curator_portrait_id: null })}>
       {data.curator_account_id && data.curator_account_id !== owner ? <option value={data.curator_account_id}>保留原策展人的账号头像</option> : null}
-      <option value={owner}>使用我的账号头像</option><option value="separate">单独设置</option>
+      <option value={owner}>使用账号头像</option><option value="separate">单独设置</option>
     </select></label>
     {data.curator_account_id ? <p>账号头像更新后，已发布的策展署名也会同步更新。</p> : <section data-content-section><header data-section-heading>选择公开头像</header><InlineMediaPicker selectedRenditionId={data.curator_portrait_id} kind="portrait" onSelect={(id, url) => onPortrait(id, url)} />{data.curator_portrait_id ? <button type="button" onClick={() => onPortrait(null, "")}>移除公开头像</button> : null}</section>}
   </section>;

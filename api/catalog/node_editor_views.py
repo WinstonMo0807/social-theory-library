@@ -32,6 +32,8 @@ class NodeSaveReceipt(serializers.Serializer):
 
 
 class NodeSaveReceiptView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET",)
+
     permission_classes = [CanAccessBackOffice]
     receipt_serializer = NodeSaveReceipt
     action = "node_editor_save"

@@ -7,7 +7,7 @@ import pytest
 from django.core.cache import cache
 from django.http import Http404
 from django.utils import timezone
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from catalog.models import EditorialRevision, KnowledgeNode
 from catalog.services import editorial_issues as ledger
@@ -91,9 +91,10 @@ def test_discard_receipt_is_scoped_idempotent_and_keeps_saved_version(admin_user
     issue, other = new_issue(admin_user), new_issue(admin_user)
     row = candidate(issue, admin_user)
     data = {"request_id": str(uuid4()), "token": row["token"]}
-    for target, actor in ((other, admin_user), (issue, reader_user)):
-        with pytest.raises(ValidationError):
-            materials.dismiss(target.pk, actor, data)
+    with pytest.raises(ValidationError):
+        materials.dismiss(other.pk, admin_user, data)
+    with pytest.raises(PermissionDenied):
+        materials.dismiss(issue.pk, reader_user, data)
     before = ledger.edit_version("recommendation_issue", issue.pk)
     assert materials.dismiss(issue.pk, admin_user, data) == materials.dismiss(issue.pk, admin_user, data)
     assert AuditEvent.objects.filter(action=materials.ACTION, request_id=data["request_id"]).count() == 1

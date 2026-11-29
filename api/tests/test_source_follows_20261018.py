@@ -1,5 +1,6 @@
 """Synthetic PDF 17 source-status/follow cases, authored for unified acceptance only."""
 from uuid import uuid4
+from tests.v304_helpers import replace_fixture_revision
 import pytest
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
@@ -40,7 +41,7 @@ def test_source_metadata_comes_from_active_snapshot_and_known_physical_page():
     revision.snapshot = {"work": {"title": "合成已公开题名"}, "edition": {"version_label": "合成正式版本"},
                          "contributions": [{"role": "author", "person": {"preferred_name": "合成公开作者"}},
                             {"role": "author", "scope": {"kind": "chapter"}, "person": {"preferred_name": "仅一章作者"}}]}
-    revision.save(update_fields=["snapshot"])
+    revision = replace_fixture_revision(revision)
     span.page.printed_label = "ix"
     span.page.save(update_fields=["printed_label"])
     source = sources.resolve_public_source(f"/reader/{asset.pk}?page=1&token=DO_NOT_RETAIN")
@@ -64,7 +65,7 @@ def test_invalid_source_never_claims_current_readability(mutation):
         other, other_asset, _ = fixture()
         revision = edition.active_catalog_revision
         revision.reader_asset = other_asset
-        revision.save(update_fields=["reader_asset"])
+        revision = replace_fixture_revision(revision)
     else:
         field, value = {"private": ("access_status", "private"), "original": ("kind", "original"), "invalid": ("validation_status", "invalid")}[mutation]
         setattr(asset, field, value)

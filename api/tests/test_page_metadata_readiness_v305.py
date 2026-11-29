@@ -12,6 +12,7 @@ def page_fixture(access_status="public", *, fulltext_ready=False):
     edition = Edition.objects.create(work=work, state="published", public_slug=f"page-{work.pk}")
     asset = Asset.objects.create(
         edition=edition, kind="normalized", status="ready", validation_status="valid",
+        file=f"assets/{work.pk}.pdf",
         access_status=access_status, sha256=str(work.pk).replace("-", "") * 2, page_count=1,
     )
     page = Page.objects.create(
@@ -28,9 +29,9 @@ def page_fixture(access_status="public", *, fulltext_ready=False):
     return edition, asset, page
 
 
-def test_metadata_only_reader_exposes_page_labels_without_unpublished_text(api_client):
+def test_metadata_only_reader_exposes_page_labels_without_unpublished_text(reader_client):
     _edition, asset, page = page_fixture()
-    response = api_client.get(f"/api/catalog/assets/{asset.pk}/pages/1/")
+    response = reader_client.get(f"/api/catalog/assets/{asset.pk}/pages/1/")
     assert response.status_code == 200
     assert response.data["printed_label"] == "iv"
     assert response.data["citation_page_label"] == "iv"
@@ -39,14 +40,14 @@ def test_metadata_only_reader_exposes_page_labels_without_unpublished_text(api_c
     assert response.data["text_source"] == "none"
     assert response.data["text"] == "" and response.data["blocks"] == [] and response.data["chapter_title"] == ""
     assert "尚未激活" not in str(response.data)
-    assert api_client.get(f"/api/catalog/assets/{asset.pk}/search/", {"q": "OCR"}).status_code == 404
+    assert reader_client.get(f"/api/catalog/assets/{asset.pk}/search/", {"q": "OCR"}).status_code == 404
     page.refresh_from_db()
     assert page.text == "尚未激活的 OCR 文字" and page.blocks.count() == 1
 
 
-def test_formal_fulltext_revision_restores_page_text_and_blocks(api_client):
+def test_formal_fulltext_revision_restores_page_text_and_blocks(reader_client):
     _edition, asset, page = page_fixture(fulltext_ready=True)
-    response = api_client.get(f"/api/catalog/assets/{asset.pk}/pages/1/")
+    response = reader_client.get(f"/api/catalog/assets/{asset.pk}/pages/1/")
     assert response.status_code == 200 and response.data["text_available"] is True
     assert response.data["text"] == page.text and response.data["blocks"][0]["text"] == "尚未激活的文本块"
     assert response.data["chapter_title"] == page.chapter_title
@@ -57,7 +58,7 @@ def test_formal_fulltext_revision_restores_page_text_and_blocks(api_client):
 def test_page_metadata_keeps_file_permissions(api_client, reader_user, access):
     edition, asset, _page = page_fixture(access)
     endpoint = f"/api/catalog/assets/{asset.pk}/pages/1/"
-    assert api_client.get(endpoint).status_code == 404
+    assert api_client.get(endpoint).status_code == 401
     api_client.force_authenticate(reader_user)
     assert api_client.get(endpoint).status_code == (200 if access == "registered" else 404)
     edition.state = "withdrawn"
@@ -66,7 +67,7 @@ def test_page_metadata_keeps_file_permissions(api_client, reader_user, access):
 
 
 @pytest.mark.parametrize("ineligible", ["draft", "no_revision", "superseded", "other_edition"])
-def test_page_metadata_requires_own_active_catalog_revision(api_client, ineligible):
+def test_page_metadata_requires_own_active_catalog_revision(reader_client, ineligible):
     edition, asset, _page = page_fixture()
     if ineligible == "draft":
         edition.state = "draft"
@@ -82,31 +83,31 @@ def test_page_metadata_requires_own_active_catalog_revision(api_client, ineligib
         other_edition, _other_asset, _other_page = page_fixture()
         edition.active_catalog_revision = other_edition.active_catalog_revision
         edition.save(update_fields=["active_catalog_revision", "updated_at"])
-    assert api_client.get(f"/api/catalog/assets/{asset.pk}/pages/1/").status_code == 404
+    assert reader_client.get(f"/api/catalog/assets/{asset.pk}/pages/1/").status_code == 404
 
 
-def test_unselected_asset_does_not_expose_page_metadata(api_client):
+def test_unselected_asset_does_not_expose_page_metadata(reader_client):
     edition, _selected, _page = page_fixture()
     unselected = Asset.objects.create(
         edition=edition, kind="normalized", status="ready", validation_status="valid",
         access_status="public", sha256="a" * 64, version=2,
     )
     Page.objects.create(asset=unselected, index=1, text_source="none", printed_label="99")
-    assert api_client.get(f"/api/catalog/assets/{unselected.pk}/pages/1/").status_code == 404
+    assert reader_client.get(f"/api/catalog/assets/{unselected.pk}/pages/1/").status_code == 404
 
 
 @pytest.mark.parametrize("fulltext_ready", [False, True])
-def test_access_text_capability_matches_formal_page_content(api_client, settings, fulltext_ready):
+def test_access_text_capability_matches_formal_page_content(reader_client, settings, fulltext_ready):
     settings.ALLOW_LOCAL_PUBLIC_ASSET_ACCESS = True
     settings.REQUIRE_CLOUD_FOR_PUBLICATION = False
     edition, asset, _page = page_fixture(fulltext_ready=fulltext_ready)
     edition.ocr_status = "succeeded"
     edition.save(update_fields=["ocr_status", "updated_at"])
-    access = api_client.get(f"/api/distribution/assets/{asset.pk}/access/")
+    access = reader_client.get(f"/api/distribution/assets/{asset.pk}/access/")
     assert access.status_code == 200
     assert access.data["ocr_status"] == "succeeded"
     assert access.data["ocr_text_available"] is fulltext_ready
-    page = api_client.get(f"/api/catalog/assets/{asset.pk}/pages/1/")
+    page = reader_client.get(f"/api/catalog/assets/{asset.pk}/pages/1/")
     assert page.data["text_available"] is fulltext_ready
 
 

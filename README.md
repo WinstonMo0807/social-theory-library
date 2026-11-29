@@ -4,6 +4,7 @@
 
 <h1 align="center">Social Theory Library</h1>
 <p align="center"><strong>社会理论书库 · 让每一个观点，都有原文可循。</strong></p>
+<p align="center"><strong>4.1.0</strong> · <a href="docs/stl4/RELEASE_4_1.md">Mac 公网发布记录</a></p>
 <p align="center">
   <a href="https://books.winstonmo.com">访问书库</a> ·
   <a href="docs/architecture/README.md">架构与管理端指南</a> ·

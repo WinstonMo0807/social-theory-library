@@ -9,8 +9,11 @@ from catalog.services.query_lexicon.operations import query_lexicon_workspace
 
 @pytest.mark.django_db
 def test_rule_categories_and_access_filters_preserve_global_counts():
+    QueryLexiconGeneration.objects.filter(status="active").update(status="retired")
     generation = QueryLexiconGeneration.objects.create(status="active", normalization_version="fixture", source_registry_version="fixture", entry_count=4)
-    QueryLexiconState.objects.create(active_generation=generation, normalization_version="fixture", source_registry_version="fixture")
+    QueryLexiconState.objects.update_or_create(key="default", defaults={
+        "active_generation": generation, "normalization_version": "fixture", "source_registry_version": "fixture",
+    })
     rows = [("canonical", True, True), ("alias", True, True), ("translation", False, True), ("search_variant", False, False)]
     for index, (kind, public, admin) in enumerate(rows):
         QueryLexiconEntry.objects.create(generation=generation, entity_type="knowledge_node", entity_id=uuid4(), term=f"fixture {index}",

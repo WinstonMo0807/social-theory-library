@@ -22,12 +22,18 @@ def _caps(text):
 
 
 def automatic_nodes(asset, nodes):
-    from .document_outline import CONTENTS, ENTRY, TRAILING_PAGE, HEADING, _node, _parents, _tree_order
+    from .document_outline import CONTENTS, ENTRY, TRAILING_PAGE, HEADING, PARSER_VERSION, _node, _parents, _tree_order
     pages = list(asset.pages.order_by("index").prefetch_related("blocks"))
+    from .outline_slash_contents import SLASH_ENTRY, printed_slash_pages
+    slash_pages = printed_slash_pages({p.index: p.text or "" for p in pages if not p.is_text_manual})
     by_page, repeated = {}, defaultdict(set)
     labels = OutlineLabels([{"index": p.index, "printed_label": p.printed_label,
         "label_segment": p.label_segment} for p in pages], (asset.validation_details or {}).get("page_mapping"))
     for page in pages:
+        # Stored machine rectangles can predate a manual replacement of this page.
+        if page.is_text_manual:
+            by_page[page.index] = []
+            continue
         width, height = page.width or 1, page.height or 1
         rows = []
         for item in page.blocks.all():
@@ -46,7 +52,7 @@ def automatic_nodes(asset, nodes):
     contents_pages = {node.get("contents_page") for node in nodes if node.get("contents_page")}
     contents = []
     for number, rows in by_page.items():
-        if number not in contents_pages and not any(CONTENTS.fullmatch(row["text"]) for row in rows[:8]):
+        if number not in slash_pages and number not in contents_pages and not any(CONTENTS.fullmatch(row["text"]) for row in rows[:8]):
             continue
         contents_pages.add(number)
         # Numeric ends on both halves identify two independent TOC columns.
@@ -56,14 +62,16 @@ def automatic_nodes(asset, nodes):
             if two_columns:
                 row["column"] = int(row["x"] >= 520)
         for row in group_ocr_rows(rows, "two" if two_columns else "single"):
-            match = ENTRY.match(row["text"]) or TRAILING_PAGE.match(row["text"])
+            slash_match = SLASH_ENTRY.fullmatch(row["text"]) if number in slash_pages else None
+            match = slash_match or ENTRY.match(row["text"]) or TRAILING_PAGE.match(row["text"])
             if match:
                 title = _clean(match["title"])
                 if len(title) >= 2 and not title.isdecimal():
                     contents.append({"title": title, "label": match["label"], "contents_page": number,
                                      "x": row["x"] - (520 if row.get("column") == 1 else 0)})
     # Existing native bookmarks remain useful only when their own observations passed.
-    native = [deepcopy(n) for n in nodes if n.get("calibration_status") == "native"]
+    native = [deepcopy(n) for n in nodes if n.get("calibration_status") == "native"
+              or n.get("source") == "printed_contents" and n.get("printed_sequence_proof")]
     suppressed = {key for key, occurrences in repeated.items() if len(occurrences) >= max(3, len(pages) * .08)}
     candidates = []
     for number, rows in by_page.items():
@@ -86,7 +94,8 @@ def automatic_nodes(asset, nodes):
             if following:
                 nxt = min(following, key=lambda r:r["y"])
                 candidates.append({**row, "text": text + " " + nxt["text"], "y2": nxt["y2"], "joined": True})
-    selected, unresolved, occupied = [], [], set()
+    selected, unresolved = [], []
+    occupied = {(_key(n["title"]), n["pdf_page"]) for n in native}
     if contents:
         anchors = []
         for index, entry in enumerate(contents):
@@ -135,6 +144,9 @@ def automatic_nodes(asset, nodes):
                 continue
             occupied.add(identity)
             level = min(6, min(range(len(indents)), key=lambda i:abs(indents[i] - entry["x"])) + 1)
+            if entry["contents_page"] in slash_pages and HEADING.match(title):
+                from .document_outline import _level
+                level = _level(title)
             node = _node(asset, index, title, row["page"], source="printed_contents", level=level,
                          label=entry["label"], contents_page=entry["contents_page"],
                          locator={**row["locator"], "algorithm":"docling-title-match", "observed_title":row["text"]})
@@ -159,7 +171,7 @@ def automatic_nodes(asset, nodes):
             selected.append(node)
         if not selected:
             selected = [deepcopy(n) for n in nodes if n.get("pdf_page") and n.get("source") == "generated_heading"
-                        and n.get("calibration_status") == "generated"]
+                        and n.get("calibration_status") == "generated" and (_key(n["title"]), n["pdf_page"]) not in occupied]
     selected = _parents(selected)
     targets = {(_key(n["title"]), n["pdf_page"]): n["id"] for n in selected}
     replacements = {n["id"]: targets[(_key(n["title"]), n["pdf_page"])] for n in native
@@ -174,7 +186,7 @@ def automatic_nodes(asset, nodes):
             node["parent_id"] = None
     diagnostics = [{"code":"automatic_outline" if selected else "no_outline_detected",
                     "message":"目录已自动生成，可在后台修正。" if selected else "尚未识别到可定位的章节，可完成文字识别后重新生成，或在后台补充。",
-                    "algorithm":"outline-v9-docling-geometry"}]
+                    "algorithm":PARSER_VERSION}]
     if unresolved:
         diagnostics.append({"code":"unresolved_contents", "message":"这些条目尚无可靠落点，其余目录已生成。", "entries":unresolved})
     return _tree_order(selected), diagnostics

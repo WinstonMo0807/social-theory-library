@@ -1,5 +1,6 @@
 from io import BytesIO
 from hashlib import sha256
+from uuid import uuid4
 from unittest.mock import patch
 
 from botocore.exceptions import ClientError
@@ -449,7 +450,9 @@ def test_cleanup_failure_is_pending_then_retry_succeeds_and_is_idempotent(
         byte_size=len(payload),
     )
     asset.file.save("r2-cleanup.pdf", ContentFile(payload), save=True)
+    item_id = uuid4()
     item = UploadItem.objects.create(
+        id=item_id,
         batch=batch,
         source_filename="cleanup.pdf",
         processing_token="cleanup-token-123",
@@ -462,9 +465,8 @@ def test_cleanup_failure_is_pending_then_retry_succeeds_and_is_idempotent(
         staging_backend=UploadItem.StagingBackend.R2,
         staging_status=UploadItem.StagingStatus.CLEANUP_PENDING,
         staging_upload_id="cleanup-upload",
+        staging_object_key=f"staging/{item_id}.pdf",
     )
-    item.staging_object_key = f"staging/{item.pk}.pdf"
-    item.save(update_fields=["staging_object_key"])
     fake.objects[item.staging_object_key] = payload
     fake.fail_delete = ClientError(
         {"Error": {"Code": "SlowDown"}, "ResponseMetadata": {"HTTPStatusCode": 503}},

@@ -9,7 +9,10 @@ pytestmark=pytest.mark.django_db
 def setup_recall(monkeypatch):
     _,_,_,docs=fixture_source(2)
     calls=[]
-    monkeypatch.setattr(projection,'normalize_texts',lambda texts:{'texts':texts})
+    def normalize(texts, *, expected_artifact):
+        assert expected_artifact == 'test-embed'
+        return {'texts':texts}
+    monkeypatch.setattr(projection,'normalize_texts',normalize)
     monkeypatch.setattr(projection,'embed_texts',lambda *args,**kwargs:{'vectors':[[1.0]+[0.0]*383]})
     def search(method,path,payload,**kwargs):
         calls.append(payload)
@@ -31,9 +34,9 @@ def test_question_recalls_original_text_without_changing_the_semantic_question(m
     assert calls[0]['q']==question and calls[0]['attributesToSearchOn']==['normalized_text']
     assert [row['id'] for row in result['sparse']]==[str(docs[0].pk)]
     assert [row['id'] for row in result['dense']]==[str(docs[1].pk)]
-    assert len(calls)==3 and calls[-1]['hybrid']['semanticRatio']==1.0
+    assert len(calls)==2 and calls[-1]['hybrid']['semanticRatio']==1.0
     assert semantic_queries==[question]
-    assert calls[1]['q']==question.rstrip('？')
+    assert calls[-1]['q']==''
     assert all('scope_token IN' in ' '.join(call['filter']) for call in calls)
 
 

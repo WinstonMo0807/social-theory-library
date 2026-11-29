@@ -53,7 +53,7 @@ def test_reader_denied_and_editor_never_receives_processing_counts(api_client, a
 def test_mine_uses_actual_editor_and_job_requester(api_client, admin_user):
     other = User.objects.create_user(username="other-today", role="admin")
     own = topic_draft(admin_user)
-    topic_draft(other)
+    topic_draft(other, index=1)
     semantic = SemanticIndexJob.objects.create(operation="build", status="partial", requested_by=admin_user)
     ProcessingJob.objects.create(job_type="ocr", status="failed", created_by=other)
     api_client.force_authenticate(admin_user)

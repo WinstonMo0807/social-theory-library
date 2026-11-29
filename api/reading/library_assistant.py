@@ -776,7 +776,7 @@ def _stream_conversation_answer(
         )
         return
     if requested_profile not in {"stable", "experimental_v2"}:
-        yield sse_event("error", {"code": "invalid_retrieval_profile", "detail": "检索 profile 无效。"})
+        yield sse_event("error", {"code": "invalid_retrieval_profile", "detail": "请选择可用的检索方式。"})
         return
 
     try:

@@ -110,7 +110,7 @@ class WorkFileRightsInput(serializers.Serializer):
 
     def to_internal_value(self, data):
         if isinstance(data, dict) and set(data) - set(self.fields):
-            raise serializers.ValidationError("此操作只允许修改版权说明。")
+            raise serializers.ValidationError({"non_field_errors": ["此操作只允许修改版权说明。"]})
         return super().to_internal_value(data)
 
 

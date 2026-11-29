@@ -55,14 +55,13 @@ def test_late_delivery_does_not_resurrect_closed_backup_or_touch_existing_archiv
         (root / "database.sql").write_bytes(body)
         if late_phase == "dump":
             close()
-        return DatabaseDumpResult("database.sql", len(body), sha256(body).hexdigest(), {})
+        return DatabaseDumpResult("database.sql", len(body), sha256(body).hexdigest(), {}), [], []
 
     def checksum(path):
         close()
         return sha256(path.read_bytes()).hexdigest()
 
-    monkeypatch.setattr("distribution.tasks.create_database_dump", dump)
-    monkeypatch.setattr("distribution.tasks.applied_migration_heads", lambda: [])
+    monkeypatch.setattr("distribution.tasks.capture_backup_snapshot", dump)
     if late_phase == "checksum":
         monkeypatch.setattr("distribution.tasks._sha256", checksum)
     assert create_backup_archive.run(str(job.pk)) is None

@@ -14,6 +14,15 @@ export const scopeKeys = {
 export const scopeFilterKeys = Object.values(scopeKeys).flat();
 export const opinionFilterKeys = [...scopeFilterKeys, "document_type", "document_types", "source_type", "source_types", "theory", "theory_node_ids", "theories", "concept", "concepts", "language", "languages", "year", "years", "year_min", "year_max", "access", "availability"];
 
+export function opinionFilters(params: Record<string, string | string[] | undefined>): DiscoveryFilters {
+  const filters: DiscoveryFilters = {};
+  for (const key of opinionFilterKeys) {
+    if (key !== "work" && params[key]) filters[key] = params[key]!;
+  }
+  if (!filters.work_id && params.work) filters.work_id = params.work;
+  return filters;
+}
+
 export function opinionResultHref(query: string, filters: DiscoveryFilters) {
   const params = new URLSearchParams({ q: query });
   for (const [key, value] of Object.entries(filters)) if (opinionFilterKeys.includes(key)) {

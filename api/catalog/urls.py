@@ -18,7 +18,7 @@ from catalog.timeline_media_views import PublicTimelineImageView
 from catalog.timeline_merge_views import TimelineMergePreviewView, TimelineMergeView, TimelineMergeRecordView, TimelineMergeHistoryView, TimelineMergeReceiptView
 from catalog.scholar_work_views import ScholarWorkSelectionView
 from django.urls import path
-from .home_views import HomeView
+from .home_views import HomeView, WelcomeView
 from .knowledge_citation_views import KnowledgeEntryCitationView
 from .theory_directory_views import TheoryDirectoryView
 from .parallel_views import ParallelVersionsView, ParallelSegmentsView, ParallelCandidatesView
@@ -42,7 +42,7 @@ from .editorial_assistance_views import EditorialAssistanceDetailView, Editorial
 from .shared_curation_views import (CurationSourcesView, AdminEvidenceCurationView, PublishEvidenceCurationView,
     PublicEvidenceCurationView, AdminScholarRelationListView, AdminScholarRelationDetailView,
     PublishScholarRelationView, PublicScholarRelationListView, ArchiveScholarRelationView)
-from .bibliographic_candidate_views import BibliographicCandidatesView
+from .bibliographic_candidate_views import BibliographicCandidatesView, CurationWebSearchView
 from .curator_avatars import PublicCuratorAvatarView, AdminCuratorAvatarView
 from .editorial_issue_views import (PublicIssueListView, PublicIssueDetailView, SaveIssueReadingListView,
     AdminIssueListView, AdminIssueDetailView, AdminIssuePublishView, AdminIssueLinkView,
@@ -80,6 +80,12 @@ from .node_editor_views import NodeSaveReceiptView, KnowledgeRelationReceiptView
 from .media_views import WorkCoverMediaSelectionView, PublicCoverMetadataView, WorkRecommendationMediaSelectionView, PublicRecommendationMetadataView, RecommendationImageMetadataView
 from .publication_command_views import PublicationPrepareView, PublicationRollbackView, PublicationHistoryView
 from .knowledge_history_views import KnowledgeHistoryView
+from .intelligence_views import (
+    AdminAgentStagePacketView,
+    AdminAgentStageResultView,
+    AdminKnowledgeCompilationCommandView,
+    AdminKnowledgeCompilationView,
+)
 
 from .cataloging_views import CatalogingSessionListView, CatalogingSessionDetailView, CatalogingSessionAbandonView, CatalogingCandidateDecisionView, CatalogFieldContractView
 from .cataloging_views import CatalogingMetadataDecisionView, CatalogingMetadataImportView
@@ -187,6 +193,7 @@ from .research_views import (
 from .research_source_views import AdminResearchSourceRegistryView
 from .provider_secret_views import AdminProviderSecretView
 from .search_evaluation_views import (
+    ClaimBenchmarkAnnotationListCreateView,
     ClaimBenchmarkJudgmentDetailView,
     ClaimBenchmarkJudgmentListCreateView,
     SearchEvaluationRunDetailView,
@@ -268,6 +275,10 @@ from .theory_system_views import (
 )
 
 urlpatterns = [
+    path("admin/knowledge-compilations/<uuid:subscription_id>/", AdminKnowledgeCompilationView.as_view(), name="admin-knowledge-compilation"),
+    path("admin/knowledge-compilations/<uuid:subscription_id>/commands/", AdminKnowledgeCompilationCommandView.as_view(), name="admin-knowledge-compilation-command"),
+    path("admin/intelligence/artifacts/<uuid:artifact_id>/packet/", AdminAgentStagePacketView.as_view(), name="admin-agent-stage-packet"),
+    path("admin/intelligence/artifacts/<uuid:artifact_id>/result/", AdminAgentStageResultView.as_view(), name="admin-agent-stage-result"),
     path("admin/visual-review/", VisualReviewView.as_view(), name="admin-visual-review"),
     path("admin/visual-review/commands/<uuid:request_id>/", VisualReviewReceiptView.as_view(), name="admin-visual-review-receipt"),
     path("admin/editions/<uuid:edition_id>/field-decisions/", AssistantCommandView.as_view(), name="field-assistant-command"),
@@ -322,6 +333,7 @@ urlpatterns = [
     path("admin/recommendation-issues/<uuid:issue_id>/assistant/", EditorialAssistanceListView.as_view(), name="editorial-assistance-list"),
     path("admin/recommendation-issues/<uuid:issue_id>/assistant/commands/<uuid:request_id>/", EditorialAssistanceReceiptView.as_view(), name="editorial-assistance-receipt"),
     path("admin/recommendation-issues/<uuid:issue_id>/assistant/<uuid:job_id>/", EditorialAssistanceDetailView.as_view(), name="editorial-assistance-detail"),
+    path("admin/curation/web-search/", CurationWebSearchView.as_view(), name="admin-curation-web-search"),
     path("admin/bibliographic-candidates/", BibliographicCandidatesView.as_view(), name="admin-bibliographic-candidates"),
     path("recommendation-issues/", PublicIssueListView.as_view(), name="recommendation-issue-list"),
     path("recommendation-issues/<slug:slug>/", PublicIssueDetailView.as_view(), name="recommendation-issue-detail"),
@@ -890,6 +902,11 @@ urlpatterns = [
         name="admin-claim-benchmark-judgment-list",
     ),
     path(
+        "admin/claim-benchmark/annotations/",
+        ClaimBenchmarkAnnotationListCreateView.as_view(),
+        name="admin-claim-benchmark-annotation-list",
+    ),
+    path(
         "admin/claim-benchmark/judgments/<uuid:pk>/",
         ClaimBenchmarkJudgmentDetailView.as_view(),
         name="admin-claim-benchmark-judgment-detail",
@@ -959,6 +976,7 @@ urlpatterns = [
     path("scholars/", ScholarListView.as_view(), name="scholar-list"),
     path("scholars/<str:slug>/", ScholarDetailView.as_view(), name="scholar-detail"),
     path("search/", GlobalSearchView.as_view(), name="global-search"),
+    path("welcome/", WelcomeView.as_view(), name="catalog-welcome"),
     path("home/", HomeView.as_view(), name="catalog-home"),
     path("feedback/", PublicFeedbackView.as_view(), name="catalog-feedback"),
     path("admin/public-feedback/", AdminFeedbackListView.as_view(), name="catalog-admin-public-feedback"),

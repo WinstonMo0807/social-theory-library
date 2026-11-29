@@ -105,10 +105,10 @@ def test_preview_is_read_only_and_covers_direct_profile_and_publication_referenc
     with CaptureQueriesContext(connection) as captured:
         preview = person_merge_preview(source, target)
     assert all(not row["sql"].lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE", "CREATE", "DROP", "ALTER")) for row in captured)
-    assert preview["coverage"]["person_fk_types"] == 11
+    assert preview["coverage"]["person_fk_types"] == 12
     assert preview["coverage"]["preserved_audit_fk_types"] == 2
     assert preview["coverage"]["profile_fk_types"] == 7
-    assert len(preview["references"]) == 16
+    assert len(preview["references"]) == 17
     contributions = next(row for row in preview["references"] if row["model"] == "catalog.Contribution")
     assert contributions["source_count"] == contributions["target_count"] == 1
     assert contributions["collisions"][0]["source_id"] == str(relation.pk)

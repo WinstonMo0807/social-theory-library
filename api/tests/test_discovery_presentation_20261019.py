@@ -82,10 +82,10 @@ def test_context_rechecks_source_after_assembling_neighbours(monkeypatch):
     _, _, _, docs = fixture_source(2)
     original = discovery_projection.validate_discovery_results
     calls = 0
-    def withdrawing(channel, refs, access):
+    def withdrawing(channel, refs, access, **options):
         nonlocal calls
         calls += 1
-        return [] if calls >= 3 else original(channel, refs, access)
+        return [] if calls >= 3 else original(channel, refs, access, **options)
     monkeypatch.setattr(discovery_projection, "validate_discovery_results", withdrawing)
     with pytest.raises(NotFound):
         session_context(make_session(docs), str(docs[0].pk), ["public"])

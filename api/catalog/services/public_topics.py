@@ -539,6 +539,13 @@ def _paths(topic, editions, nodes, params, path, request):
     return output
 
 
+def topic_knowledge_relations(topic):
+    from catalog.services.public_scholars import published_node_relation
+    links = KnowledgeNodeTopic.objects.filter(topic_id=topic.pk, status="published", node__status="published"
+        ).select_related("node").order_by("node__sort_order", "node_id", "pk")
+    return [published_node_relation(link.node, link.relation_label) for link in links]
+
+
 def public_topic_detail(slug, params=None, *, request=None, preview_topic=None):
     from catalog.topic_associations import annotated_rows
     params = params or {}
@@ -617,6 +624,9 @@ def public_topic_detail(slug, params=None, *, request=None, preview_topic=None):
     result["unavailable_links"] = _unavailable(topic, nodes, editions, scholars, articles)
     result["unavailable_notice"] = "部分曾编入的关联目前不可公开访问；仅保留失效标识，不展示其名称或正文。" if result["unavailable_links"] else ""
     result["legacy"] = _legacy(topic)
+    from catalog.services.evidence_envelope import public_curated_claim_groups
+    result["knowledge_nodes"] = topic_knowledge_relations(topic)
+    result["curated_claims"] = public_curated_claim_groups(target_field="topic", target_id=topic.pk)
     return result
 
 

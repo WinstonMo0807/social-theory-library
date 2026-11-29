@@ -100,6 +100,8 @@ class RecommendationRefreshStopSerializer(serializers.Serializer):
 
 
 class RecommendationRefreshReceiptView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [CanPublishAuthority]
 
     def owner(self, request):

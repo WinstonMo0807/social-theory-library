@@ -16,7 +16,7 @@ from django.db.models import Case, DateTimeField, F, Max, Q, When
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.utils.text import slugify
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import APIException, ValidationError
 
 from catalog.models import (AboutPageBlock, EditorialRevision, EditorialRevisionMedia,
                             MediaRendition, RecommendationIssue, RecommendationIssueItem,
@@ -27,8 +27,9 @@ from catalog.services.media import DEFAULT_MEDIA_DISPLAY_USES, MEDIA_DISPLAY_USE
 from ingestion.models import AuditEvent
 
 
-class EditConflict(ValueError):
-    pass
+class EditConflict(APIException, ValueError):
+    status_code = 409
+    default_code = "conflict"
 
 
 def safe_image_url(value):
@@ -106,7 +107,7 @@ def _publish_revision(revision, actor):
 
 def _text(value, maximum=30000):
     if not isinstance(value, str) or len(value) > maximum:
-        raise ValidationError("内容必须为长度适当的文字。")
+        raise ValidationError(f"请输入文字，最多 {maximum} 个字符。")
     return value.strip()
 
 

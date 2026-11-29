@@ -81,6 +81,7 @@ type LibraryMessage = {
 type LibrarySource = {
   id?: string;
   source_id?: string;
+  source_key?: string;
   citation_number?: number;
   ordinal?: number;
   title?: string;
@@ -207,6 +208,37 @@ function ReaderConnectionForm({
 
 type ExploreAskProps = { initialQuestion?: string; initialScope?: LibraryScope };
 
+function ExternalReaderAccess({issue}: {issue: () => Promise<{token: string; tools_url: string; schema_url: string}>}) {
+  const [grant, setGrant] = useState<{token: string; tools_url: string; schema_url: string} | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const serial = useRef(0);
+  useEffect(() => () => { serial.current++; }, []);
+  async function generate() {
+    const request = ++serial.current;
+    setBusy(true); setMessage(""); setGrant(null);
+    try {
+      const next = await issue();
+      if (request === serial.current) setGrant(next);
+    } catch {
+      if (request === serial.current) setMessage("生成失败。请确认已登录，再试一次。");
+    } finally {
+      if (request === serial.current) setBusy(false);
+    }
+  }
+  return <details data-disclosure="collection" className="ask-reader-connection-settings"
+    onToggle={event => { if (!event.currentTarget.open) { serial.current++; setGrant(null); setBusy(false); setMessage(""); } }}>
+    <summary>让外部模型查书库</summary>
+    <p>先生成只读凭证。在模型的工具设置中导入下方的 OpenAPI 地址，验证方式选 Bearer，再粘贴凭证。凭证一小时内有效。模型可以查阅你有权阅读的馆藏。书中原文附页码，馆方解释附栏目链接。</p>
+    <button className="button secondary" type="button" disabled={busy} onClick={() => void generate()}>{busy ? "正在生成…" : "生成只读凭证"}</button>
+    {grant && <div className="ask-reader-connection-form"><label>OpenAPI 地址<input readOnly value={grant.schema_url} onFocus={event => event.target.select()} /></label>
+      <label>只读凭证（Bearer）<input readOnly type="password" autoComplete="off" value={grant.token} onFocus={event => event.target.select()} /></label>
+      <button className="button secondary" type="button" onClick={async () => { try { await navigator.clipboard.writeText(grant.token); setMessage("已复制只读凭证。"); }
+        catch { setMessage("请选中凭证并手动复制。"); } }}>复制凭证</button></div>}
+    {message && <p role="status">{message}</p>}
+  </details>;
+}
+
 export function ExploreAskClient(props: ExploreAskProps) {
   const bootstrap = useSessionBootstrap();
   const key = bootstrap.state.status === "authenticated" ? String(bootstrap.state.user?.id) : bootstrap.state.status;
@@ -303,7 +335,7 @@ function ExploreAskWorkspace({ initialQuestion = "", initialScope = GLOBAL_LIBRA
       queueMicrotask(() => {
         if (!cancelled) {
           setState("forbidden");
-          setStatusDetail(sessionState.message ?? "当前账户没有使用 Ask Library 的权限。");
+          setStatusDetail(sessionState.message ?? "这个账号还不能使用馆藏问答。");
         }
       });
       return () => { cancelled = true; };
@@ -686,7 +718,7 @@ function ExploreAskWorkspace({ initialQuestion = "", initialScope = GLOBAL_LIBRA
           <MessageCircle size={34} />
           <p>读者账户用于保存会话与来源记录。</p>
           <h2>登录后向书库提问</h2>
-          <p>回答只在模型服务可用时生成，并保留可核查的馆藏来源。</p>
+          <p>回答附有馆藏出处，可以点开核对原文。</p>
           <Link className="button" href="/login?next=/explore/ask">登录读者账户 <ArrowRight size={16} /></Link>
         </section>
       </>
@@ -707,6 +739,9 @@ function ExploreAskWorkspace({ initialQuestion = "", initialScope = GLOBAL_LIBRA
     );
   }
 
+  const externalAccess = owner && <ExternalReaderAccess key={owner} issue={() => privateRequest(
+    "/reading/library-tools/v1/access/", {method: "POST"}, getServerSessionCredential())} />;
+
   if (state === "unconfigured" && !conversations.length) {
     return (
       <section className="ask-configuration-workspace" aria-labelledby="ask-configuration-heading">
@@ -723,7 +758,7 @@ function ExploreAskWorkspace({ initialQuestion = "", initialScope = GLOBAL_LIBRA
             <li><Activity size={20} aria-hidden="true" /><p><strong>第 4 步　测试连接</strong><span>测试通过后即可直接询问已发布馆藏。</span></p></li>
             <li><CheckCircle2 size={20} aria-hidden="true" /><p><strong>第 5 步　开始馆藏问答</strong><span>回答保留馆藏来源，并允许返回原文。</span></p></li>
           </ol>
-          <div className="ask-configuration-policy"><ShieldCheck size={18} aria-hidden="true" /><p><strong>安全边界</strong><span>密钥不会保存在浏览器中。</span></p></div>
+          <div className="ask-configuration-policy"><ShieldCheck size={18} aria-hidden="true" /><p><strong>密钥保存在哪里？</strong><span>密钥不会保存在浏览器中。</span></p></div>
         </aside>
 
         <div className="ask-configuration-panel">
@@ -738,15 +773,16 @@ function ExploreAskWorkspace({ initialQuestion = "", initialScope = GLOBAL_LIBRA
             onSave={() => void savePersonalConnection()}
             onDelete={() => void removePersonalConnection()}
           />
+          {externalAccess}
           <section className="ask-configuration-guidance">
             <Settings2 size={22} aria-hidden="true" />
-            <div><h3>由你本人控制</h3><p>管理员不接收你的 API Key。保存并测试通过后，模型只会收到本次问题和已筛选的馆藏证据。</p></div>
+            <div><h3>模型会收到什么？</h3><p>保存并测试连接后，书库会把问题和检索到的原文发给所选模型。</p></div>
           </section>
           <footer>
-            <Link className="button secondary" href="/explore/opinions">暂用观点检索</Link>
-            <p className="ask-configuration-contact">模型服务由你本人配置；管理员只负责书库权限和运行边界。</p>
+            <Link className="button secondary" href="/explore/opinions">查找馆藏观点</Link>
+
           </footer>
-          <small>已有会话与来源仍可在服务恢复后继续查看。管理员也可以随时更换服务器端配置。</small>
+          <small>连接恢复后，可以继续查看以往的问答和出处。</small>
         </div>
       </section>
     );
@@ -775,17 +811,19 @@ function ExploreAskWorkspace({ initialQuestion = "", initialScope = GLOBAL_LIBRA
           onDelete={() => void removePersonalConnection()}
         />
       </details>
+      {externalAccess}
       <div className="ask-library-workspace">
       <aside className="ask-conversation-list" aria-label="书库问答会话">
         <header>
           <div><span>会话列表</span>{modelLabel ? <small>{modelLabel}</small> : null}</div>
-          <button type="button" disabled={!canGenerate} onClick={() => void startEmptyConversation()}><Plus size={16} />新建</button>
+          <button type="button" disabled={!canGenerate || isSending} onClick={() => void startEmptyConversation()}><Plus size={16} />新建</button>
         </header>
         <div>
           {conversations.map((conversation) => (
             <button
               className={conversation.id === activeConversationId ? "active" : ""}
               type="button"
+              disabled={isSending}
               onClick={() => void chooseConversation(conversation)}
               key={conversation.id}
             >
@@ -821,7 +859,7 @@ function ExploreAskWorkspace({ initialQuestion = "", initialScope = GLOBAL_LIBRA
             <div className="ask-empty-message">
               <MessageCircle size={28} />
               <h3>从馆藏中的一个问题开始</h3>
-              <p>回答会在适用时检索已发布馆藏。引用前请打开来源核对上下文。</p>
+              <p>回答里的出处可以点开，核对原文和页码。</p>
             </div>
           ) : null}
           {messages.map((message) => (
@@ -834,7 +872,7 @@ function ExploreAskWorkspace({ initialQuestion = "", initialScope = GLOBAL_LIBRA
                     {message.insufficient_evidence ? <small>馆藏证据不足，未使用模型常识补答</small> : null}
                     {message.evidence_count || message.source_count ? (
                       <button type="button" onClick={() => void showSources(message.id)}>
-                        <BookOpen size={14} />查看 {message.evidence_count ?? message.source_count} 条馆藏证据
+                        <BookOpen size={14} />查看 {message.evidence_count ?? message.source_count} 条馆藏证据{typeof message.source_count === "number" ? `（本次引用 ${message.source_count} 条）` : ""}
                       </button>
                     ) : null}
                   </footer>
@@ -855,7 +893,7 @@ function ExploreAskWorkspace({ initialQuestion = "", initialScope = GLOBAL_LIBRA
             disabled={isSending || !canGenerate}
           />
           <div>
-            <small>模型输出可能有误，引用前请核对来源原文。</small>
+            <small>正式引用前，请核对原页。</small>
             {isSending ? (
               <button type="button" className="button secondary" onClick={() => void stopGeneration()}><Square size={15} />停止</button>
             ) : (
@@ -876,7 +914,7 @@ function ExploreAskWorkspace({ initialQuestion = "", initialScope = GLOBAL_LIBRA
             const printedLabel = source.printed_label ?? source.printed_page_label;
             return (
               <article key={sourceId}>
-                <span>[{source.citation_number ?? source.ordinal ?? index + 1}]</span>
+                <span>[{source.source_key || `S${source.citation_number ?? source.ordinal ?? index + 1}`}] {source.cited ? "本次引用" : "找到的原文"}</span>
                 <h3>{source.work_title ?? source.title ?? "馆藏原文"}</h3>
                 <p>{printedLabel ? `书页 ${printedLabel}` : source.page_index ? `PDF 第 ${source.page_index} 页` : "页码待核对"}</p>
                 {source.passage_language ? <small>原文语言 {source.passage_language}</small> : null}

@@ -36,6 +36,8 @@ class TopicReceiptSerializer(serializers.Serializer):
 
 
 class TopicReceiptView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET",)
+
     permission_classes = [CanAccessBackOffice]
 
     @extend_schema(responses=TopicReceiptSerializer)
@@ -105,6 +107,8 @@ class TopicOrganizationPreviewSerializer(serializers.Serializer):
 
 
 class TopicOrganizationPreviewView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("POST",)
+
     permission_classes = [IsKnowledgeEditor]
 
     @extend_schema(request=TopicOrganizationInput, responses=TopicOrganizationPreviewSerializer)

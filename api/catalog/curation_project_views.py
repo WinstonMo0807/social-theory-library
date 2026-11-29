@@ -223,6 +223,8 @@ def apply_values(project, values):
 
 
 class CurationProjectView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("POST",)
+
     permission_classes = [CanAccessBackOffice]
 
     @extend_schema(operation_id="curation_project_directory", responses=ProjectDirectorySerializer, parameters=[OpenApiParameter(name, type=str) for name in ("q", "scope", "page")])
@@ -370,6 +372,8 @@ class ProjectStopSerializer(serializers.Serializer):
 
 
 class CurationProjectReceiptView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [CanAccessBackOffice]
 
     @extend_schema(responses=ProjectReceiptSerializer)

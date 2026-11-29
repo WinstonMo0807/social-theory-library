@@ -286,14 +286,16 @@ def test_public_submission_and_readback_recheck_anonymous_source_access(reader_u
 
 def test_public_list_requires_source_and_does_not_claim_unverified_total(api_client, reader_user, parallel_source):
     api_client.force_authenticate(None)
+    assert api_client.get("/api/reading/parallel-calibrations/public/").status_code == 401
+    api_client.force_authenticate(reader_user)
     assert api_client.get("/api/reading/parallel-calibrations/public/").status_code == 400
     response = api_client.get(f"/api/reading/parallel-calibrations/public/?left_asset={parallel_source[0][1].id}")
     assert response.status_code == 200
     assert response.data["count"] is None and response.data["results"] == []
-    assert response["Cache-Control"] == "no-store"
+    assert {"private", "no-store"} <= {item.strip() for item in response["Cache-Control"].split(",")}
 
 
-def test_public_list_rechecks_at_most_twenty_candidates_per_request(api_client, reader_user, parallel_source, monkeypatch):
+def test_public_list_rechecks_at_most_twenty_candidates_per_request(reader_client, reader_user, parallel_source, monkeypatch):
     left, right = parallel_source
     for _ in range(21):
         ParallelCalibration.objects.create(user=reader_user, left_asset=left[1], right_asset=right[1],
@@ -306,7 +308,7 @@ def test_public_list_rechecks_at_most_twenty_candidates_per_request(api_client, 
         return None  # This page's candidates were withdrawn; still offer the next page.
 
     monkeypatch.setattr(service, "calibration_output", current_output)
-    response = api_client.get(f"/api/reading/parallel-calibrations/public/?left_asset={left[1].id}")
+    response = reader_client.get(f"/api/reading/parallel-calibrations/public/?left_asset={left[1].id}")
     assert response.status_code == 200 and len(checked) == 20
     assert response.data["count"] is None and response.data["results"] == []
     assert response.data["next"] and response.data["notice"]

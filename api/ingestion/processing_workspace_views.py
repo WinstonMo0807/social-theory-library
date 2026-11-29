@@ -321,6 +321,8 @@ class ProcessingSourceView(EditorialErrorMixin, AdminPrivateResponseMixin, APIVi
 
 
 class ProcessingReceiptView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [IsLibraryStaff]
 
     @extend_schema(responses=ProcessingReceiptSerializer)

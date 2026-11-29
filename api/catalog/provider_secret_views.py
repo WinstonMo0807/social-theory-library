@@ -15,7 +15,7 @@ class CredentialVersionInput(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise serializers.ValidationError('只接受当前凭据管理字段。')
+            raise serializers.ValidationError({"non_field_errors": ['只接受当前凭据管理字段。']})
         return super().to_internal_value(data)
 
 
@@ -68,6 +68,8 @@ class CredentialSnapshot(serializers.Serializer):
 
 class AdminProviderSecretView(AdminPrivateResponseMixin, APIView):
     """Owner-only compatibility inventory; bound secrets use their atomic editor."""
+    editor_owner_methods = ("PATCH", "POST")
+
     permission_classes = [CanManageProviders]
 
     @extend_schema(parameters=[OpenApiParameter('page',int)], responses=CredentialSnapshot)

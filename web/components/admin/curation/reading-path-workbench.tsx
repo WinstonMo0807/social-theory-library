@@ -424,7 +424,7 @@ function ReadingPathEditor({owner}:{owner:string}) {
     if ((event?.nativeEvent as Event & { isComposing?: boolean })?.isComposing || composing.current) return false;
     const token = getServerSessionCredential();
     if (!token || !canEdit || routeBusy || (!editing && !canCreate)) return false;
-    if (!draftOnly && draft.status === "published" && editing?.status !== "published" && !(await confirmAction("保存并公开这条阅读路径？确认后读者就能看到它。"))) return false;
+    if (!draftOnly && draft.status === "published" && editing?.status !== "published" && !(await confirmAction("公开这条阅读路径？确认后，读者就可以打开。"))) return false;
     const actionKey = "save-reading-path";
     if (!startAction(actionKey)) return false;
     setEditConflict(false);

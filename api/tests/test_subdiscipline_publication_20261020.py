@@ -56,7 +56,7 @@ def source(branch, *, secondary=False):
     )
     asset = Asset.objects.create(
         edition=edition, kind="normalized", status="ready", validation_status="valid",
-        access_status="public", file="test/subdiscipline.pdf", sha256="a" * 64, page_count=1,
+        access_status="public", file="test/subdiscipline.pdf", sha256=sha256(str(edition.pk).encode()).hexdigest(), page_count=1,
     )
     page = Page.objects.create(
         asset=asset, index=1, text="用于隔离测试的来源段落", width=600, height=900, text_source="embedded",
@@ -92,7 +92,7 @@ def test_list_has_only_card_fields_and_no_full_relation_queries(api_client, djan
         rows = SubdisciplineListSerializer(
             Subdiscipline.objects.select_related("discipline").order_by("name"), many=True,
         ).data
-    fields = {"id", "name", "slug", "description", "hero_image", "research_object", "featured", "href", "discipline"}
+    fields = {"id", "name", "slug", "description", "hero_image", "research_object", "featured", "href", "discipline", "cover_media"}
     assert all(set(row) == fields for row in rows)
     assert next(row for row in rows if row["id"] != str(visible.pk))["discipline"] is None
     card = next(row for row in rows if row["id"] == str(visible.pk))

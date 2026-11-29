@@ -32,6 +32,7 @@ def test_saved_preview_uses_the_unchanged_editor_version_formula(api_client, adm
 def test_saved_change_and_duplicate_versions_reject_the_old_preview(api_client, admin_user):
     row, detail, field, _ = object_editor("topics", False)
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
     expected = api_client.get(detail).data["edit_version"]
     url = f"/api/catalog/admin/knowledge-preview/topic/{row.pk}/"
     assert api_client.get(url+f"?edit_version={expected}&edit_version={expected}").status_code == 409

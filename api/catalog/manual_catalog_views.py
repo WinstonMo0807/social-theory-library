@@ -78,9 +78,9 @@ class ManualFormSerializer(serializers.Serializer):
         permitted_work = {"title", "document_type", "language", "subtitle", "abstract"}
         permitted_bibliography = {"version_label", "publication_year", "publisher", "publication_place", "isbn", "doi", "series", "series_number", "container_title", "extent", "journal_title", "volume", "issue", "page_range", "degree_institution", "degree_type", "report_institution"}
         if not isinstance(data, dict) or not isinstance(data.get("work"), dict) or not isinstance(data.get("bibliography"), dict):
-            raise ValidationError("请提供完整的作品和版本字段。")
+            raise ValidationError({"non_field_errors": ["请提供完整的作品和版本字段。"]})
         if set(data) - set(self.fields) or set(data.get("work", {})) - permitted_work or set(data.get("bibliography", {})) - permitted_bibliography:
-            raise ValidationError("请通过完整馆藏编辑页修改其他书目字段。")
+            raise ValidationError({"non_field_errors": ["请通过完整馆藏编辑页修改其他书目字段。"]})
         return super().to_internal_value(data)
 
     def validate(self, attrs):
@@ -155,6 +155,8 @@ def form_for(edition):
 
 
 class ManualCatalogView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [CanEditMetadata]
 
     def handle_exception(self, error):
@@ -263,6 +265,8 @@ class ManualCancelSerializer(serializers.Serializer):
 
 
 class ManualCatalogReceiptView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [CanEditMetadata]
 
     @extend_schema(responses=ManualReceiptSerializer)

@@ -61,8 +61,8 @@ def test_multianchor_revision_and_withdrawal_revalidation(reader_user):
     assert [anchor["pdf_page"] for anchor in ref["anchors"]] == [1, 2]
     assert ref["anchors"][0]["bbox_unit"] == "source_page_coordinates"
     compact = research.compact_reference(ref)
-    edition.active_catalog_revision.fulltext_ready = False
-    edition.active_catalog_revision.save(update_fields=["fulltext_ready"])
+    edition.state = "withdrawn"
+    edition.save(update_fields=["state"])
     stale = research.resolve_reference(compact, reader_user)
     assert stale["source_status"] == "unavailable"
     assert not stale["quote"]
@@ -250,7 +250,7 @@ def test_private_analysis_rejects_remote_configuration_before_network(monkeypatc
     from ingestion.services.ai_client import AIServiceUnavailable
     from reading.local_analysis import generate_local
     monkeypatch.setattr("reading.local_analysis.current_ai_configuration", lambda capability: SimpleNamespace(
-        enabled=True, base_url="https://api.external.example", max_input_chars=1000))
+        enabled=True, provider="ollama", base_url="https://api.external.example", max_input_chars=1000))
     with pytest.raises(AIServiceUnavailable):
         generate_local(capability="claim_stance", task="test", prompt="test", payload={"private": "text"}, schema={})
 
@@ -487,7 +487,7 @@ def test_shared_discovery_revalidates_withdrawal_after_model_call(monkeypatch):
     monkeypatch.setattr("catalog.services.discovery_projection.discovery_candidates", lambda *args, **kwargs: {
         "sparse": [{"id": str(documents[0].id), "source_revision": documents[0].source_revision}], "dense": [],
         "warnings": [], "version": "test", "reranker_artifact": "test-model"})
-    def rerank(query, rows, limit, artifact):
+    def rerank(query, rows, limit, artifact, *, budget, contexts):
         asset.access_status = "private"
         asset.save(update_fields=["access_status"])
         return rows, []
@@ -496,12 +496,20 @@ def test_shared_discovery_revalidates_withdrawal_after_model_call(monkeypatch):
     assert result["rows"] == []
 
 
-def test_public_path_plan_does_not_follow_a_replaced_file(reader_user):
+def test_public_path_plan_does_not_follow_a_replaced_file(reader_user, admin_user, settings):
+    settings.THEORY_SYSTEM_ENABLED = True
     from catalog.models import Asset, CatalogPublicationRevision, DocumentRevision, ReadingPath, ReadingPathItem
     edition, old_asset, _spans, _ = fixture_source(count=1)
     path = ReadingPath.objects.create(title="公共路径", slug="private-plan-path", status="published")
     ReadingPathItem.objects.create(reading_path=path, work=edition.work, stage_name="阅读")
-    plan = research.generate_plan(reader_user, {"request_id": str(uuid4()), "goal": "版本核对", "reading_path_id": str(path.id)})
+    from catalog.services.public_reading_paths import capture_reading_path_publication
+    from reading import path_plans
+    from reading.research_models import PersonalReadingPlan
+    from tests.test_path_plans_20261021 import follow, copy
+    capture_reading_path_publication(path, actor=admin_user)
+    _, followed = follow(reader_user, path)
+    _, copied = copy(reader_user, followed["record"])
+    plan = PersonalReadingPlan.objects.get(pk=copied["record"]["id"])
     old = edition.active_catalog_revision
     old.status = "superseded"
     old.save(update_fields=["status"])
@@ -512,7 +520,7 @@ def test_public_path_plan_does_not_follow_a_replaced_file(reader_user):
         fulltext_ready=True, reader_asset=new_asset, document_revision=document, snapshot=old.snapshot, content_fingerprint="e" * 64)
     edition.active_catalog_revision = revision
     edition.save(update_fields=["active_catalog_revision"])
-    result = research.serialize_record(plan, reader_user)
+    result = path_plans.record_output(plan, reader_user)
     assert result["data"]["items"][0]["available"] is False
     assert result["data"]["items"][0]["reader_url"] is None
     assert result["data"]["items"][0]["asset_id"] == str(old_asset.id)
@@ -677,7 +685,7 @@ def test_private_ocr_cancellation_and_pinned_dns(settings, monkeypatch):
 
 def test_existing_ocr_gateway_private_bytes_subset_disables_proxy_and_redirects(settings, monkeypatch):
     import fitz
-    from ingestion.services.ocr_provider import _request_document_gateway
+    from ingestion.services.ocr_provider import _request_document_gateway, OCR_MODEL_ID
     monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example:8080")
     def post(url, **options):
         assert options["trust_env"] is False and options["follow_redirects"] is False
@@ -685,7 +693,7 @@ def test_existing_ocr_gateway_private_bytes_subset_disables_proxy_and_redirects(
         with fitz.open(stream=options["files"]["file"][1].read(), filetype="pdf") as subset:
             assert len(subset) == 1
         assert options["data"]["page_numbers"] == "1"
-        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"pages": [{"index": 1, "blocks": []}]})
+        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"engine":"RapidOCR","model":OCR_MODEL_ID,"model_revision":"fixture","pages":[{"index":1,"blocks":[]}]})
     monkeypatch.setattr("ingestion.services.ocr_provider.httpx.post", post)
     result = _request_document_gateway(None, base_url="http://127.0.0.1:8090", pdf_bytes=scanned_pdf_bytes(3), page_numbers=[3])
     assert result["pages"][0]["index"] == 3
@@ -743,20 +751,22 @@ def test_plan_budget_difficulty_dependency_and_completion_are_explainable(reader
 
 def test_plan_sampling_uses_exact_file_and_opt_out_ignores_other_history(reader_user, admin_user):
     from accounts.models import ReaderProfile
-    from catalog.models import ReadingPath, ReadingPathItem
     from reading.models import ReadingProgress
-    edition, asset, _spans, _ = fixture_source(count=15)
-    path = ReadingPath.objects.create(title="预算路径", slug="budget-path", status="published", difficulty="intermediate")
-    ReadingPathItem.objects.create(reading_path=path, work=edition.work)
+    edition, asset, spans, _ = fixture_source(count=15)
     ReadingProgress.objects.create(user=admin_user, asset=asset, progress_ratio=1, current_page=15)
-    body = {"goal": "阅读采样", "reading_path_id": str(path.id), "time_budget": "每周 2 小时"}
+    body = {"goal": "阅读采样", "references":[{"evidence_span_id": str(spans[0].pk)}], "time_budget": "每周 2 小时"}
     plan = research.generate_plan(reader_user, {**body, "request_id": str(uuid4())})
     payload = research.unpack(plan)
     item = payload["items"][0]
     assert item["prior_reading"]["recorded"] is False
-    assert item["difficulty"]["basis"] == "public_path_declared_level"
-    assert len(item["planning_estimate"]["sampled_pages"]) == 12
-    assert item["planning_estimate"]["total_pages"] == 15
+    assert item["difficulty"]["basis"] == "text_features_heuristic"
+    assert item["planning_estimate"]["method"] == "selected_text_counts"
+    assert item["planning_estimate"]["sampled_pages"] == []
+    from reading.plan_rules import estimate_items
+    whole_item = {**item, "reference":None}
+    estimate_items([whole_item], reader_user, payload["planning_policy"].copy())
+    assert len(whole_item["planning_estimate"]["sampled_pages"]) == 12
+    assert whole_item["planning_estimate"]["total_pages"] == 15
     assert payload["planning_policy"]["budget_minutes"] == 120 and payload["planning_policy"]["budget_period"] == "week"
     ReadingProgress.objects.create(user=reader_user, asset=asset, progress_ratio=1, current_page=15)
     ReaderProfile.objects.update_or_create(user=reader_user, defaults={"reading_preferences": {"research_personalization": False}})

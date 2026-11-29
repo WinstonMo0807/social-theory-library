@@ -59,7 +59,7 @@ def test_native_outline_preserves_hierarchy_and_same_page(source):
     assert len({node["id"] for node in nodes}) == 4
 
 
-def test_outline_task_is_idempotent_and_manifest_reads_adopted_tree(source, api_client):
+def test_outline_task_is_idempotent_and_manifest_reads_adopted_tree(source, reader_client):
     asset, _, _ = source
     request = uuid4()
     with patch("catalog.services.document_outline.dispatch_outline_job"):
@@ -68,7 +68,7 @@ def test_outline_task_is_idempotent_and_manifest_reads_adopted_tree(source, api_
     result = run_outline_job(job.pk, task_id=job.task_id)
     assert result.status == "succeeded"
     assert len(public_outline(asset)) == 4
-    manifest = api_client.get(f"/api/catalog/assets/{asset.pk}/manifest/")
+    manifest = reader_client.get(f"/api/catalog/assets/{asset.pk}/manifest/")
     assert manifest.status_code == 200
     assert [row["level"] for row in manifest.data["outline"]] == [1, 2, 2, 1]
     assert DocumentOutlineRevision.objects.filter(asset=asset, is_active=True).count() == 1
@@ -89,8 +89,12 @@ def test_corrected_page_text_prevents_unverified_native_auto_activation(source):
         job = queue_outline_rebuild(asset.pk, request_id=uuid4())
     result = run_outline_job(job.pk, task_id=job.task_id)
     assert result.status == "succeeded"
-    assert not asset.outline_revisions.filter(is_active=True).exists()
-    assert asset.outline_revisions.latest("revision").parser_version == "outline-v8"
+    # Current navigation can expose the reliable remainder of a book.
+    active = asset.outline_revisions.get(is_active=True)
+    assert active.nodes and all(node["pdf_page"] in {2, 3} for node in active.nodes)
+    assert active.reviewed is False and result.stats["needs_review"]
+    from catalog.services.document_outline import PARSER_VERSION
+    assert active.parser_version == PARSER_VERSION
 
 
 def test_candidates_preserve_manual_calibration_and_restore_history(source, admin_user):
@@ -124,7 +128,7 @@ def test_stale_edits_and_invalid_tree_do_not_replace_active_directory(source, ad
 
 
 @pytest.mark.parametrize("change", ["private", "document_revision"])
-def test_public_outline_does_not_serve_ineligible_content(source, api_client, admin_user, change):
+def test_public_outline_does_not_serve_ineligible_content(source, reader_client, admin_user, change):
     asset, document, _ = source
     revision = edit_outline(asset.pk, nodes=[{"title": "有资格才公开", "pdf_page": 1, "calibration_status": "confirmed"}], expected_revision=0, actor=admin_user)
     adopt_outline(asset.pk, revision_id=revision.pk, expected_revision=1, actor=admin_user)
@@ -139,7 +143,7 @@ def test_public_outline_does_not_serve_ineligible_content(source, api_client, ad
         adopted = asset.outline_revisions.get(is_active=True)
         adopted.document_revision = new
         adopted.save(update_fields=["document_revision"])
-    response = api_client.get(f"/api/catalog/assets/{asset.pk}/outline/")
+    response = reader_client.get(f"/api/catalog/assets/{asset.pk}/outline/")
     if change == "private":
         assert response.status_code == 404
     else:
@@ -246,7 +250,7 @@ def test_ocr_locator_preserves_pixels_and_rotated_crop_geometry(source, tmp_path
     assert locator["page_geometry"]["cropbox"] == [30, 40, 500, 700]
 
 
-def test_metadata_only_reader_keeps_native_bookmarks(source, api_client):
+def test_metadata_only_reader_keeps_native_bookmarks(source, reader_client):
     asset, _, _ = source
     with patch("catalog.services.document_outline.dispatch_outline_job"):
         job = queue_outline_rebuild(asset.pk, request_id=uuid4())
@@ -254,20 +258,20 @@ def test_metadata_only_reader_keeps_native_bookmarks(source, api_client):
     publication = asset.edition.active_catalog_revision
     publication.fulltext_ready = False
     publication.save(update_fields=["fulltext_ready"])
-    response = api_client.get(f"/api/catalog/assets/{asset.pk}/outline/")
+    response = reader_client.get(f"/api/catalog/assets/{asset.pk}/outline/")
     assert response.status_code == 200
     assert len(response.data["nodes"]) == 4
     assert all(row["source"] == "pdf_bookmark" for row in response.data["nodes"])
 
 
-def test_metadata_only_reader_keeps_explicitly_adopted_navigation(source, admin_user, api_client):
+def test_metadata_only_reader_keeps_explicitly_adopted_navigation(source, admin_user, reader_client):
     asset, _, _ = source
     manual = edit_outline(asset.pk, nodes=[{"title": "已校准目录", "pdf_page": 2, "calibration_status": "confirmed"}], expected_revision=0, actor=admin_user)
     adopt_outline(asset.pk, revision_id=manual.pk, expected_revision=1, actor=admin_user)
     publication = asset.edition.active_catalog_revision
     publication.fulltext_ready = False
     publication.save(update_fields=["fulltext_ready"])
-    response = api_client.get(f"/api/catalog/assets/{asset.pk}/outline/")
+    response = reader_client.get(f"/api/catalog/assets/{asset.pk}/outline/")
     assert response.status_code == 200
     assert response.data["nodes"][0]["title"] == "已校准目录"
 

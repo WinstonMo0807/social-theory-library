@@ -40,13 +40,15 @@ def test_ingestion_dispatch_survives_broker_failure_and_recovers(
         status="failed",
     ).exists()
 
-    with patch("ingestion.services.dispatch._task_for_kind") as task_for_kind:
+    with patch("ingestion.services.dispatch._task_for_kind") as task_for_kind, patch(
+        "ingestion.services.dispatch.broker_task_ids", return_value=set()
+    ):
         with django_capture_on_commit_callbacks(execute=True):
             recovered = recover_ingestion_dispatches()
 
     item.refresh_from_db()
     assert recovered["scheduled"] == 1
-    assert item.dispatch_task_id != first_task_id
+    assert item.dispatch_task_id == first_task_id
     assert item.dispatch_status == UploadItem.DispatchStatus.QUEUED
     assert item.error_code == ""
     task_for_kind.return_value.apply_async.assert_called_once_with(
@@ -63,6 +65,7 @@ def test_recovery_does_not_replace_a_successfully_queued_upload(admin_user, sett
     item = UploadItem.objects.create(
         batch=batch,
         source_filename="已在队列.pdf",
+        file="incoming/queued.pdf",
         status=UploadItem.Status.RECEIVED,
         dispatch_status=UploadItem.DispatchStatus.QUEUED,
         dispatch_task_id="durable-message-id",
@@ -72,13 +75,15 @@ def test_recovery_does_not_replace_a_successfully_queued_upload(admin_user, sett
         updated_at=timezone.now() - timedelta(hours=2),
     )
 
-    with patch("ingestion.services.dispatch._task_for_kind") as task_for_kind:
+    with patch("ingestion.services.dispatch._task_for_kind") as task_for_kind, patch(
+        "ingestion.services.dispatch.broker_task_ids", return_value={"durable-message-id"}
+    ):
         recovered = recover_ingestion_dispatches()
 
     item.refresh_from_db()
-    assert recovered == {"candidates": 0, "scheduled": 0, "reset": 0}
+    assert recovered == {"candidates": 1, "scheduled": 0, "reset": 0}
     assert item.dispatch_task_id == "durable-message-id"
-    task_for_kind.assert_not_called()
+    task_for_kind.return_value.apply_async.assert_not_called()
 
 
 def test_interactive_ingestion_tasks_have_a_dedicated_queue(settings):
@@ -89,6 +94,13 @@ def test_interactive_ingestion_tasks_have_a_dedicated_queue(settings):
         "queue": "ingestion",
     }
     assert settings.CELERY_TASK_ROUTES["ingestion.tasks.process_ocr_job"] == {"queue": "ingestion"}
+
+
+def test_intelligence_tasks_use_routes_instead_of_deprecated_task_queue(settings):
+    assert settings.CELERY_TASK_ROUTES["catalog.knowledge.refresh_compilations"] == {"queue": "intelligence"}
+    assert settings.CELERY_TASK_ROUTES["catalog.intelligence.refresh_source"] == {"queue": "intelligence"}
+    assert settings.CELERY_TASK_ROUTES["catalog.intelligence.structure"] == {"queue": "structure"}
+    assert settings.CELERY_TASK_ROUTES["catalog.intelligence.execute"] == {"queue": "intelligence"}
 
 
 @pytest.mark.django_db

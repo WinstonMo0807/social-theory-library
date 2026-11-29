@@ -24,6 +24,8 @@ class ScholarWorkSelectionPage(serializers.Serializer):
 
 
 class ScholarWorkSelectionView(PrivateAccountResponses, APIView):
+    editor_owner_methods = ("GET",)
+
     permission_classes = [CanAccessBackOffice]
 
     @extend_schema(parameters=[OpenApiParameter("kind", str, enum=["essential", "recommended"]),

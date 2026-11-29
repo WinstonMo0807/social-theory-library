@@ -38,6 +38,7 @@ from ingestion.services.files import canonical_pdf_filename
 from catalog.contracts.fields import required_fields
 
 from .admin_workflow import BIBLIOGRAPHY_FIELDS, WORK_FIELDS, record_step_decision
+from .contribution_scope import whole_edition_contribution
 from .canonical_identity import (
     CanonicalIdentityError,
     canonical_work_node_role,
@@ -116,14 +117,12 @@ def _require_all(model, identifiers, label: str) -> dict:
 
 
 def _approved_author_names(edition: Edition) -> list[str]:
-    return list(
-        edition.contributions.filter(
+    return [row.person.preferred_name
+        for row in edition.contributions.filter(
             role=Contribution.Role.AUTHOR,
             approved=True,
-        )
-        .order_by("order", "created_at")
-        .values_list("person__preferred_name", flat=True)
-    )
+        ).select_related("person").order_by("order", "created_at")
+        if whole_edition_contribution(row)]
 
 
 def _refresh_edition_metadata(edition: Edition) -> None:
@@ -134,7 +133,7 @@ def _refresh_edition_metadata(edition: Edition) -> None:
         for row in edition.contributions.filter(
             role__in=(Contribution.Role.CHIEF_EDITOR, Contribution.Role.EDITOR), approved=True,
         ).select_related("person").order_by("order", "created_at")
-        if (row.scope or {}).get("kind", "edition") == "edition"
+        if whole_edition_contribution(row)
     ))
     primary_names = authors or (editors if work.document_type == "book" else [])
     edition.canonical_filename = canonical_pdf_filename(
@@ -152,7 +151,7 @@ def _refresh_edition_metadata(edition: Edition) -> None:
             "report": "report",
             "chapter": "chapter",
             "other": "document",
-        }[work.document_type],
+        }.get(work.document_type, "document"),
         "title": work.title,
         "author": [{"literal": name} for name in authors],
         "editor": [{"literal": name} for name in editors],

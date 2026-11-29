@@ -183,18 +183,18 @@ export function ProcessingDiagnosticsPanel({
     ? diagnostics.summary.blocking_count
     : visibleItems.filter((item) => item.publication_blocking).length;
   const title = view === "overview"
-    ? "知识与智能新鲜度"
+    ? "编纂与索引状态"
     : view === "ai-models"
-      ? "AI Runtime 与模型配置"
+      ? "模型与服务"
       : view === "workers"
-        ? "任务能力与 Worker"
-        : "Projection 一致性";
+        ? "后台任务与运行设备"
+        : "索引同步情况";
   const description = view === "overview"
-    ? "从持久化 revision、任务需求和脱敏 Provider 配置判断下游是否真的可用。"
+    ? "查看哪些索引还没更新、哪些任务缺少运行设备，以及哪些问题会影响上架。"
     : view === "ai-models"
       ? "查看模型配置、服务状态、提示词和人工采纳记录。"
       : view === "workers"
-        ? "查看 capability 缺口、executor heartbeat、当前负载和可领取 backlog。"
+        ? "查看后台任务在哪台设备运行、最近一次连接时间，以及还在等待的任务。"
         : "比较内容版本与索引版本，查找尚未同步的内容。";
   const titleId = `processing-diagnostics-title-${view}`;
 
@@ -211,20 +211,20 @@ export function ProcessingDiagnosticsPanel({
             ? `${blockingCount} 项阻断`
             : issueCount
               ? `${issueCount} 项需处理`
-              : "当前一致"}
+              : "暂无待处理项"}
         </span>
       </header>
 
       {view === "overview" ? <div className="processing-diagnostics-summary" aria-label="处理中心诊断摘要">
         <div><DatabaseZap size={17} /><span>待同步索引</span><strong>{diagnostics.summary.stale_projection_count}</strong></div>
-        <div><Cpu size={17} /><span>缺少能力</span><strong>{diagnostics.summary.missing_capability_count}</strong></div>
-        <div><ServerCog size={17} /><span>Provider 降级</span><strong>{diagnostics.summary.provider_degradation_count}</strong></div>
-        <div>{diagnostics.summary.blocking_count ? <AlertTriangle size={17} /> : <CheckCircle2 size={17} />}<span>发布阻断</span><strong>{diagnostics.summary.blocking_count}</strong></div>
+        <div><Cpu size={17} /><span>缺少运行条件</span><strong>{diagnostics.summary.missing_capability_count}</strong></div>
+        <div><ServerCog size={17} /><span>服务降级</span><strong>{diagnostics.summary.provider_degradation_count}</strong></div>
+        <div>{diagnostics.summary.blocking_count ? <AlertTriangle size={17} /> : <CheckCircle2 size={17} />}<span>影响发布</span><strong>{diagnostics.summary.blocking_count}</strong></div>
       </div> : null}
 
       {view === "overview" && (diagnostics.functional_impacts ?? []).length ? (
         <section className="processing-diagnostic-section" id="processing-overview" aria-labelledby="processing-functional-impact-title">
-          <header><div><AlertTriangle size={17} /><h3 id="processing-functional-impact-title">当前用户功能影响</h3></div><strong>{diagnostics.functional_impacts?.length ?? 0}</strong></header>
+          <header><div><AlertTriangle size={17} /><h3 id="processing-functional-impact-title">受影响的功能</h3></div><strong>{diagnostics.functional_impacts?.length ?? 0}</strong></header>
           <div className="processing-diagnostic-list">
             {(diagnostics.functional_impacts ?? []).map((impact) => (
               <article className={`processing-diagnostic-item ${impact.severity}`} key={impact.id}>
@@ -318,7 +318,7 @@ export function ProcessingDiagnosticsPanel({
                 <b className={executor.heartbeat_fresh ? "healthy" : "offline"}>{executor.heartbeat_fresh ? "在线" : "离线或过期"}</b>
                 <span>{executor.capabilities.join("、") || "未声明能力"}</span>
                 <span>负载 {executor.current_load}/{executor.concurrency} · {timeLabel(executor.last_heartbeat_at)}</span>
-                <span>Backlog 可领取 {executor.backlog?.compatible_ready ?? 0} · 等待能力 {executor.backlog?.compatible_waiting ?? 0} · 已领取 {executor.backlog?.claimed ?? 0}</span>
+                <span>可领取任务 {executor.backlog?.compatible_ready ?? 0} · 等待能力 {executor.backlog?.compatible_waiting ?? 0} · 已领取 {executor.backlog?.claimed ?? 0}</span>
               </article>
             ))}
             {!diagnostics.executors.length ? <p>尚无已登记 executor。</p> : null}
@@ -331,7 +331,7 @@ export function ProcessingDiagnosticsPanel({
           模型地址和密钥由系统所有者在服务器或受保护设置中配置。此处仅显示配置状态。
         </p>
         <details data-disclosure="collection" id="processing-ai-runtime" open>
-          <summary>AI Runtime profiles <strong>{diagnostics.provider_profiles.length}</strong></summary>
+          <summary>模型服务配置 <strong>{diagnostics.provider_profiles.length}</strong></summary>
           <div className="processing-runtime-rows">
             {diagnostics.provider_profiles.map((profile) => (
               <article key={`${profile.capability}:${profile.profile}`}>
@@ -345,7 +345,7 @@ export function ProcessingDiagnosticsPanel({
           </div>
         </details>
         <details data-disclosure="collection">
-          <summary>Prompt Registry <strong>{diagnostics.prompt_registry?.active.length ?? 0}</strong></summary>
+          <summary>任务提示词 <strong>{diagnostics.prompt_registry?.active.length ?? 0}</strong></summary>
           <div className="processing-runtime-rows">
             {(diagnostics.prompt_registry?.active ?? []).map((prompt) => (
               <article key={prompt.id}>
@@ -356,23 +356,23 @@ export function ProcessingDiagnosticsPanel({
               </article>
             ))}
             {diagnostics.prompt_registry?.missing_active_for_task_profiles.length ? (
-              <p>缺少 active Prompt：{diagnostics.prompt_registry.missing_active_for_task_profiles.join("、")}</p>
+              <p>以下任务还没有启用提示词：{diagnostics.prompt_registry.missing_active_for_task_profiles.join("、")}</p>
             ) : null}
-            {!(diagnostics.prompt_registry?.active.length) ? <p>尚无已启用 Prompt。</p> : null}
+            {!(diagnostics.prompt_registry?.active.length) ? <p>还没有启用提示词。</p> : null}
           </div>
         </details>
         <details data-disclosure="collection">
-          <summary>人工接受表现 <strong>{(diagnostics.feedback_calibration ?? []).length}</strong></summary>
+          <summary>管理员采纳记录 <strong>{(diagnostics.feedback_calibration ?? []).length}</strong></summary>
           <div className="processing-runtime-rows">
             {(diagnostics.feedback_calibration ?? []).map((row) => (
               <article key={`${row.task_profile_key}:${row.provider}:${row.prompt_key}`}>
-                <div><strong>{row.task_profile_key || "未标注任务"}</strong><span>{row.prompt_key || "未标注 Prompt"}</span></div>
-                <b>{row.acceptance_rate === null ? "样本不足" : `接受率 ${Math.round(row.acceptance_rate * 100)}%`}</b>
-                <span>{row.provider || "未标注 Provider"} · {row.total} 次人工决定</span>
+                <div><strong>{row.task_profile_key || "未标注任务"}</strong><span>{row.prompt_key || "未记录提示词"}</span></div>
+                <b>{row.acceptance_rate === null ? "样本不足" : `采纳率 ${Math.round(row.acceptance_rate * 100)}%`}</b>
+                <span>{row.provider || "未记录服务方"} · {row.total} 次人工决定</span>
                 <span>采用 {row.decisions.accept ?? 0} · 修改后采用 {row.decisions.accept_with_edit ?? 0} · 拒绝 {row.decisions.reject ?? 0} · 稍后 {row.decisions.defer ?? 0}</span>
               </article>
             ))}
-            {!(diagnostics.feedback_calibration ?? []).length ? <p>尚无可校准的人工决定。</p> : null}
+            {!(diagnostics.feedback_calibration ?? []).length ? <p>管理员还没有审核这些建议。</p> : null}
           </div>
         </details>
       </div> : null}

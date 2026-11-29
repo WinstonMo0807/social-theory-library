@@ -11,8 +11,8 @@ test("public work and authenticated preview reuse one presentational component",
     readFile(new URL("../components/work-detail-view.tsx", import.meta.url), "utf8"),
   ]);
 
-  assert.match(publicPage, /<WorkDetailView work=\{work\} relatedWorks=\{relatedWorks\} footer=\{<SiteFooter \/>\}/);
-  assert.match(previewRoute, /<AdminWorkPagePreview editionId=\{editionId\} footer=\{<SiteFooter \/>\}/);
+  assert.match(publicPage, /<WorkDetailView[^>]+work=\{work\} footer=[\s\S]*?<SiteFooter/);
+  assert.match(previewRoute, /<AdminWorkPagePreview[^>]*editionId=\{editionId\} footer=\{<SiteFooter/);
   assert.match(previewPage, /<WorkDetailView[\s\S]*preview=\{\{/);
   assert.match(previewPage, /\/catalog\/admin\/page-preview\/editions\/\$\{editionId\}\//);
   assert.match(view, /草稿预览/);
@@ -57,12 +57,14 @@ test("admin preview keeps async server components outside the client module grap
 test("admin preview keeps reader, download, save and public links inactive", async () => {
   const view = await readFile(new URL("../components/work-detail-view.tsx", import.meta.url), "utf8");
 
-  assert.match(view, /preview \? \(/);
-  assert.match(view, /引用、保存、下载和公共 Reader 动作在管理员页面预览中不执行/);
-  assert.match(view, /preview \? association\.node\.name/);
-  assert.match(view, /!preview \? \(/);
-  assert.match(view, /<AssetDownloadButton assetId=\{work\.id\}/);
-  assert.match(view, /<SaveWorkButton workId=\{work\.workId\}/);
+  const evidence = await readFile(new URL("../components/work-detail-evidence.tsx", import.meta.url), "utf8");
+  assert.match(view, /Boolean\(!preview && work\.readerHref\)/);
+  assert.match(view, /!preview \? <div[^>]+><SaveWorkButton workId=\{work\.workId\}/);
+  assert.match(view, /preview \? <span>草稿预览<\/span> : <>[\s\S]*?<AssetDownloadButton assetId=\{asset\.id\}/);
+  assert.match(view, /excerpt && !preview/);
+  assert.match(view, /related\.map\(item => preview \? <div[\s\S]*?: <BookCard/);
+  assert.match(evidence, /preview \? association\.node\.name/);
+  assert.match(evidence, /preview \? <span>发布后可打开原文/);
 });
 
 test("public work routes preserve API 404 semantics without masking service failures", async () => {

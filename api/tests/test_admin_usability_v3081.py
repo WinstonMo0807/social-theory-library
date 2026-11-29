@@ -149,8 +149,14 @@ def test_restored_recommendation_requires_new_issue_publication(admin_user):
     assert len(service.issue_payload(issue, public=True)["items"]) == 1
     entry = recycle_object(item, actor=admin_user, kind="recommendation-item", name="测试推荐")
     assert service.issue_payload(issue, public=True)["items"] == []
+    from rest_framework.exceptions import ValidationError
+    with pytest.raises(ValidationError, match="所属策划仍公开"):
+        restore_object(entry.pk, actor=admin_user)
+    parent_entry = recycle_object(issue, actor=admin_user, kind="recommendation-issue", name=issue.title)
+    restore_object(parent_entry.pk, actor=admin_user)
     restore_object(entry.pk, actor=admin_user)
-    assert service.issue_payload(issue, public=True)["items"] == []
+    issue.refresh_from_db()
+    assert not service.published_issues().filter(pk=issue.pk).exists()
     payload = service.issue_payload(issue)
     assert len(payload["items"]) == 1
     service.save_issue(issue.pk, payload, admin_user)

@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.db import DatabaseError
 
 from accounts.models import User
-from catalog.models import Asset, CatalogPublicationRevision, Edition, EditorialRevision, KnowledgePublicationEvent, Page, Work
+from catalog.models import Asset, CatalogPublicationRevision, DocumentRevision, Edition, EditorialRevision, KnowledgePublicationEvent, Page, Work
 from catalog.services.editorial_revision import EditorialRevisionError
 from ingestion.models import AuditEvent
 from reading.models import Annotation, Bookmark, ReadingProgress, SavedItem
@@ -24,6 +24,7 @@ def pair(*, with_files=False):
         edition = Edition.objects.create(work=work, state="published", is_primary=index == 1, publication_mode="document" if with_files else "bibliographic",
                                           version_label=f"第{index}版", public_slug=f"primary-v306-{uuid4()}")
         normalized = None
+        document_revision = None
         if with_files:
             digest = sha256(str(edition.pk).encode()).hexdigest()
             original = Asset.objects.create(edition=edition, kind="original", status="ready", validation_status="valid",
@@ -32,12 +33,14 @@ def pair(*, with_files=False):
                                               file=SimpleUploadedFile(f"reader-{index}.pdf", b"%PDF-1.4 isolated-reader"), sha256=digest,
                                               source_asset=original, page_count=1)
             Page.objects.create(asset=normalized, index=1, text_source="none", printed_label="1", is_label_manual=True)
+            document_revision = DocumentRevision.objects.create(asset=normalized, revision=1, source_checksum=normalized.sha256,
+                text_checksum=sha256(b"").hexdigest(), is_active=True)
         snapshot = {"work": {"id": str(work.pk), "title": f"第{index}版已经公开的题名", "document_type": "book", "language": "zh-CN"},
                     "edition": {"id": str(edition.pk), "public_slug": edition.public_slug, "publication_mode": edition.publication_mode},
                     "contributions": [], "document": {"asset_id": str(normalized.pk), "asset_sha256": normalized.sha256, "page_count": 1} if normalized else {}}
         revision = CatalogPublicationRevision.objects.create(edition=edition, revision=1, status="active", metadata_ready=True,
                                                              activated_at=timezone.now(), snapshot=snapshot,
-                                                             reader_asset=normalized,
+                                                             reader_asset=normalized, document_revision=document_revision, fulltext_ready=with_files,
                                                              content_fingerprint=sha256(str(snapshot).encode()).hexdigest())
         edition.active_catalog_revision = revision
         edition.save(update_fields=["active_catalog_revision"])
@@ -85,7 +88,9 @@ def test_primary_selection_preserves_public_snapshots_urls_and_separates_async_r
     for edition in (old, target):
         public = api_client.get(f"/api/catalog/works/{edition.public_slug}/")
         assert public.status_code == 200
-        assert public.data["title"] == originals[target.pk]["work"]["title"]
+        assert public.data["edition"]["id"] == str(edition.pk)
+        assert public.data["title"] == originals[edition.pk]["work"]["title"]
+        assert public.data["editions"][0]["id"] == str(target.pk)
         assert "未发布且不得泄漏" not in str(public.data)
     assert select(api_client, target, planned).data["audit_id"] == result.data["audit_id"]
     assert EditorialRevision.objects.filter(target_id__in=[old.work_id, old.pk, target.pk]).count() == 2
@@ -246,7 +251,10 @@ def test_primary_selection_keeps_file_range_page_ids_and_private_relationships(a
     assert bytes(annotation.body_ciphertext) == b"private-test-payload" and not annotation.orphaned
     assert progress.last_position == {"page_id": str(page.pk)} and saved.work_id == work.pk
     api_client.force_authenticate(None)
-    ranged = api_client.get(f"/api/distribution/assets/{old_asset.pk}/file/", HTTP_RANGE="bytes=0-4")
+    file_url = f"/api/distribution/assets/{old_asset.pk}/file/"
+    assert api_client.get(file_url, HTTP_RANGE="bytes=0-4").status_code == 401
+    api_client.force_authenticate(reader_user)
+    ranged = api_client.get(file_url, HTTP_RANGE="bytes=0-4")
     assert ranged.status_code == 206
     assert b"".join(ranged.streaming_content) == b"%PDF-"
     ranged.close()

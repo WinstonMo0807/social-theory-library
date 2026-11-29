@@ -78,6 +78,8 @@ import { MaterialAssistantProvider, MaterialAssistantEntry } from "./material-as
 import { AssistantCommandsProvider } from "./assistant-commands";
 import { CatalogFieldLocksProvider, CatalogFieldLockButton, type CatalogLockFields } from "./catalog-field-locks";
 import { WorkflowLivePreview } from "./workflow-live-preview";
+import { CurationWebSearch } from "./curation-web-search";
+import { CurationSidebar } from "./curation-sidebar";
 import { BibliographicCandidatePanel } from "./bibliographic-candidate-panel";
 import { FieldAssistantControl, ASSISTED_WORK_FIELDS, ASSISTED_BIBLIOGRAPHY_FIELDS, FILL_FIELD_LABELS, type AssistantFieldName, type AssistedFieldFill } from "./field-assistant-control";
 import { PublicationRetryControl } from "./publication-retry-control";
@@ -320,7 +322,7 @@ type BodyProps = {
   beforeFieldAction: () => Promise<boolean>;
   assistantContextKey: string;
   assistantFormContext: Record<string, unknown>;
-  fillSuggestion: (selection: AssistedFieldFill) => void;
+  fillSuggestion: (selection: AssistedFieldFill) => boolean;
   pendingFillFields: string[];
   undoFill: (field: string) => void;
   knowledgeDraft: Record<string, unknown>;
@@ -361,7 +363,7 @@ function WorkflowFieldAssistant({ fieldName, query, ...props }: BodyProps & { fi
     } else {
       const field = fieldName === "topic" ? "topics" : "nodes";
       const rows = entities(props.knowledgeDraft[field]);
-      if (!rows.some(row => row.id === entity.id)) props.update("knowledge", field, [...rows, { id: entity.id, name: entity.name, status: "draft", ...(field === "nodes" ? {role:"general_mention",strength:"medium"} : {}) }]);
+      if (!rows.some(row => row.id === entity.id)) props.update("knowledge", field, [...rows, { id: entity.id, name: entity.name, status: "draft", ...(field === "nodes" ? {node_type:"theory_tradition",role:"general_mention",strength:"medium"} : {}) }]);
     }
     props.message("已填入当前对象关联，尚未保存。可以继续填写或在新标签页完善草稿。");
   };
@@ -497,9 +499,9 @@ function ContributorsBody(props: BodyProps) {
 
 function ClassificationBody({ draft, canEdit, update }: BodyProps) {
   return <fieldset className="workflow-classification" disabled={!canEdit}>
-    <EntityPicker label="主要学科" endpoint="/catalog/admin/disciplines/" values={entities(draft.primary_disciplines)} onChange={(next) => update("classification", "primary_disciplines", next.slice(-1))} />
-    <EntityPicker label="相关学科" endpoint="/catalog/admin/disciplines/" values={entities(draft.related_disciplines)} onChange={(next) => update("classification", "related_disciplines", next)} />
-    <EntityPicker label="子学科" endpoint="/catalog/admin/subdisciplines/" values={entities(draft.subdisciplines)} onChange={(next) => update("classification", "subdisciplines", next)} />
+    <div data-field="primary_disciplines"><EntityPicker label="主要学科" endpoint="/catalog/admin/disciplines/" values={entities(draft.primary_disciplines)} onChange={(next) => update("classification", "primary_disciplines", next.slice(-1))} /></div>
+    <div data-field="related_disciplines"><EntityPicker label="相关学科" endpoint="/catalog/admin/disciplines/" values={entities(draft.related_disciplines)} onChange={(next) => update("classification", "related_disciplines", next)} /></div>
+    <div data-field="subdisciplines"><EntityPicker label="子学科" endpoint="/catalog/admin/subdisciplines/" values={entities(draft.subdisciplines)} onChange={(next) => update("classification", "subdisciplines", next)} /></div>
     <p className="workflow-classification-note">可随时保存草稿。核对后选择确认本节，未选分类也可以确认为不适用。</p>
   </fieldset>;
 }
@@ -531,7 +533,7 @@ function FileBody({ draft, context, canEdit, errors, inspectPdf, fileAction, bus
 }
 
 function ReaderBody({ draft, canEdit, update, inspectPdf }: BodyProps) {
-  return <div className="workflow-reader"><CatalogAvailability value={draft.availability}/><CanonicalField name="reader_rendition_policy" label="阅读文件策略" value={fieldValue(draft, "reader_rendition_policy") || "auto"} onChange={(next) => update("reader", "reader_rendition_policy", next)} options={[{ value: "auto", label: "自动，优先稳定可读文件" }, { value: "original", label: "原始 PDF" }, { value: "ocr", label: "优先已验证 OCR PDF" }]} disabled={!canEdit} help="智能内容处理异常时，已经就绪的阅读文件仍可发布。" /><button type="button" onClick={inspectPdf}><Eye size={14} />打开文件检查器</button></div>;
+  return <div className="workflow-reader"><CatalogAvailability value={draft.availability}/><CanonicalField name="reader_rendition_policy" label="阅读文件策略" value={fieldValue(draft, "reader_rendition_policy") || "auto"} onChange={(next) => update("reader", "reader_rendition_policy", next)} options={[{ value: "auto", label: "自动，优先稳定可读文件" }, { value: "original", label: "原始 PDF" }, { value: "ocr", label: "优先已验证 OCR PDF" }]} disabled={!canEdit} help="即使内容分析失败，已就绪的阅读文件仍可发布。" /><button type="button" onClick={inspectPdf}><Eye size={14} />打开文件检查器</button></div>;
 }
 
 function PublicationBody({ draft, context, permissions, goToIssue, saveDraft, preview, preflight: runPreflight, preparation, publish, withdraw, publishing, busy }: BodyProps) {
@@ -654,10 +656,24 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
   const scopedEndpoint = mode === "maintenance"
     ? `${endpoint}${maintenanceQuery}`
     : endpoint;
+  const readPayload = useCallback((raw: unknown) => {
+    const next = normalizePayload(raw, mode, itemId, workId);
+    if (mode === "maintenance" && (next.context.work_id !== workId ||
+        (maintenanceEditionId && next.context.edition_id !== maintenanceEditionId))) {
+      throw new Error("返回的馆藏与当前编辑版本不一致。请刷新后核对书名和版本。");
+    }
+    if (mode === "intake" && itemId && next.context.item_id !== itemId) {
+      throw new Error("收到的是另一份上架草稿。请刷新后再继续。");
+    }
+    return next;
+  }, [mode, itemId, workId, maintenanceEditionId]);
   const currentDirtyCount = dirtyFieldCount(dirty);
-  const assistantFormContext = drafts ? {
+  const assistantFormContext: Record<string,unknown> = drafts ? {
     ...Object.fromEntries(Object.keys(ASSISTED_WORK_FIELDS).map((field) => [field, fieldValue(drafts.work, field)])),
     ...Object.fromEntries(Object.keys(ASSISTED_BIBLIOGRAPHY_FIELDS).map((field) => [field, fieldValue(drafts.bibliography, field)])),
+    claimKinds: Array.isArray(drafts.curation.curated_claims) ? drafts.curation.curated_claims.map(row => asString(row?.kind)).filter(Boolean) : [],
+    topics: entities(drafts.knowledge.topics).map(row => row.name),
+    theories: entities(drafts.knowledge.nodes).filter(row => [row.node_type, row.type, row.kind].includes("theory_tradition")).map(row => row.name),
     document_type: fieldValue(drafts.work, "document_type"),
     authors: normalizeItems(drafts.contributors.items, "display_name").filter((person) => asString(person.role, "author") === "author").map((person) => asString(person.display_name)),
     translators: normalizeItems(drafts.contributors.items, "display_name").filter((person) => asString(person.role) === "translator").map((person) => asString(person.display_name)),
@@ -701,7 +717,7 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
 
   const applyRemote = useCallback((raw: unknown, preserveDirty: boolean) => {
     setPublicationPreview(null);
-    const nextPayload = normalizePayload(raw, mode, itemId, workId);
+    const nextPayload = readPayload(raw);
     const wasLoaded = loadedWorkspace.current;
     loadedWorkspace.current = true;
     const remoteDrafts = draftsFromPayload(nextPayload);
@@ -712,7 +728,7 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
       if (typeof window !== "undefined" && window.location.hash) return stepFromHash(window.location.hash, current);
       return wasLoaded ? current : mode === "maintenance" ? "work" : nextPayload.workflow.current_step;
     });
-  }, [itemId, mode, workId]);
+  }, [readPayload, itemId, mode, workId]);
 
   const refresh = useCallback(async (preserveDirty = true) => {
     if (!token || (mode === "intake" ? !itemId : !workId)) return false;
@@ -756,10 +772,10 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
   const inspectDiff = useCallback(async()=>{
     if(operationRef.current)return;
     const key="compare";if(!beginOperation(key))return;
-    try{const raw=await ownerRequest(scopedEndpoint,{},token);const next=normalizePayload(raw,mode,itemId,workId);setDiffRemote({raw,drafts:draftsFromPayload(next)});}
+    try{const raw=await ownerRequest(scopedEndpoint,{},token);const next=readPayload(raw);setDiffRemote({raw,drafts:draftsFromPayload(next)});}
     catch(reason){setMessage(reason instanceof Error?reason.message:"暂不能核对差异，输入保留。");}
     finally{finishOperation(key);}
-  },[beginOperation,finishOperation,ownerRequest,scopedEndpoint,token,mode,itemId,workId]);
+  },[readPayload, beginOperation,finishOperation,ownerRequest,scopedEndpoint,token,mode,itemId,workId]);
   function applyDiff(choices:Record<string,boolean>,takeRemote:boolean){
     if(!diffRemote||!draftsRef.current||pendingRecovery.current)return;
     const nextDirty:DirtyFields=takeRemote?{}:Object.fromEntries(Object.entries(dirtyRef.current).map(([step,fields])=>[step,(fields||[]).filter(field=>choices[`${step}:${field}`]!==false)]));
@@ -777,23 +793,23 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
       if(result.owner_id!==owner||result.request_id!==id||result.work_id!==target.work_id||result.edition_id!==target.edition_id||!["applied","cancelled"].includes(result.state))throw Error("原请求结果不匹配。");
       clearSaveRecovery();
       if(result.state==="applied"&&target.edition_id!==payload.context.edition_id){setMessage("原请求已保存在原出版版本；当前主版本已变化，请在右侧版本列表查看。");}
-      else if(result.state==="applied"){const raw=await ownerRequest(scopedEndpoint,{},token);setDiffRemote({raw,drafts:draftsFromPayload(normalizePayload(raw,mode,itemId,workId))});setMessage("原保存已完成，请核对最新内容，避免重复采用候选。");}
+      else if(result.state==="applied"){const raw=await ownerRequest(scopedEndpoint,{},token);setDiffRemote({raw,drafts:draftsFromPayload(readPayload(raw))});setMessage("原保存已完成，请核对最新内容，避免重复采用候选。");}
       else setMessage("未执行的原请求已停止，当前输入仍保留。");
     }catch(reason){setMessage(reason instanceof Error?reason.message:"暂不能查询原保存结果。");}
     finally{finishOperation(key);}
-  },[payload,beginOperation,finishOperation,ownerRequest,owner,token,clearSaveRecovery,scopedEndpoint,mode,itemId,workId]);
+  },[readPayload, payload,beginOperation,finishOperation,ownerRequest,owner,token,clearSaveRecovery,scopedEndpoint,mode,itemId,workId]);
 
   const manualRefresh = useCallback(async () => {
     const key = "refresh";
     if (!beginOperation(key)) return;
     setMessage("");
     try {
-      if(dirtyFieldCount(dirtyRef.current)){const raw=await ownerRequest(scopedEndpoint,{},token);setDiffRemote({raw,drafts:draftsFromPayload(normalizePayload(raw,mode,itemId,workId))});}
+      if(dirtyFieldCount(dirtyRef.current)){const raw=await ownerRequest(scopedEndpoint,{},token);setDiffRemote({raw,drafts:draftsFromPayload(readPayload(raw))});}
       else if (await refresh(true)) setMessage("已按服务器最新状态刷新。");
     } catch(reason){setMessage(reason instanceof Error?reason.message:"暂不能读取最新内容，输入仍保留。");} finally {
       finishOperation(key);
     }
-  }, [beginOperation, finishOperation, refresh, ownerRequest, scopedEndpoint, token, mode, itemId, workId]);
+  }, [readPayload, beginOperation, finishOperation, refresh, ownerRequest, scopedEndpoint, token, mode, itemId, workId]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -849,19 +865,19 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
     if (selection.field_name === "author" || selection.field_name === "translator") {
       const rows = normalizeItems(draftsRef.current?.contributors.items, "display_name");
       const key = `${selection.field_name}:${selection.selected_entity_id}`;
-      if (!selection.selected_entity_id) return;
+      if (!selection.selected_entity_id) return false;
       if (rows.some((row) => row.person_id === selection.selected_entity_id && row.role === selection.field_name)) {
-        setMessage("这位人物已在当前职责中，原有填写保持不变，不会重复添加。");
-        return;
+        setMessage("这位人物已列在当前职责下。");
+        return false;
       }
       pendingFills.current[key] = selection;
       setPendingFillFields(Object.keys(pendingFills.current));
       const nextRows = fillContributor(rows, { id: selection.selected_entity_id, name: selection.selected_value }, selection.field_name, { assistant_fill_key: key });
       beforeFills.current[key] = nextRows.length === rows.length ? rows[nextRows.findIndex(row => row.assistant_fill_key === key)] : null;
       update("contributors", "items", nextRows);
-      setMessage(`已填入${FILL_FIELD_LABELS[selection.field_name]}，尚未保存。已有人员与职责保持不变，请核对后点击“保存书目修改”。`);
+      setMessage(`已填入${FILL_FIELD_LABELS[selection.field_name]}。核对后可保存书目。`);
       goToStep("contributors");
-      return;
+      return true;
     }
     const step = selection.field_name in ASSISTED_WORK_FIELDS ? "work" : "bibliography";
     if (!pendingFills.current[selection.field_name]) beforeFills.current[selection.field_name] = draftsRef.current?.[step][selection.field_name] ?? "";
@@ -874,6 +890,7 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
     update(step, selection.field_name, selection.selected_value);
     setMessage(`已填入${FILL_FIELD_LABELS[selection.field_name]}，尚未保存。可以直接修改，再点击顶部“保存书目修改”。`);
     goToStep(step, selection.field_name);
+    return true;
   }, [goToStep, update]);
 
   const undoFill = useCallback((field: string) => {
@@ -956,7 +973,7 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
   }, [dirty, payload?.candidates, researchSuggestions]);
   const inspectField = useCallback((field: string, title = "字段候选与证据") => {
     const items = allCandidates.filter((candidate) => candidateMatches(candidate, field) || asString(candidate.source_name) === field);
-    setInspector({ kind: "candidate", title, description: "候选不会自动成为正式知识。请核对来源和冲突后作出决定。", items });
+    setInspector({ kind: "candidate", title, description: "候选不会自动成为正式知识。请先核对出处和有出入的地方，再决定是否采用。", items });
   }, [allCandidates]);
   const inspectSuggestions = useCallback((items: WorkflowCandidate[], title: string) => {
     setInspector({ kind: "candidate", title, description: "研究建议只提供证据和线索。确认前不会写入当前公开内容。", items });
@@ -1001,7 +1018,7 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
       const result = await ownerRequest(`/catalog/admin/library/works/${payload.context.work_id}/edits/`, {
         method: "POST", body: JSON.stringify({ ...body, request_id: saveRequest.current.id }),
       }, token);
-      const nextPayload = normalizePayload(result, mode, itemId, workId);
+      const nextPayload = readPayload(result);
       dirtyRef.current = {};
       setDirty({});
       pendingFills.current = {};
@@ -1027,7 +1044,7 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
     } finally {
       finishOperation(operationKey);
     }
-  }, [applyRemote, beginOperation, finishOperation, focusFirstIssue, goToStep, itemId, mode, payload, token, workId, ownerRequest, recoveryKey, clearSaveRecovery]);
+  }, [readPayload, applyRemote, beginOperation, finishOperation, focusFirstIssue, goToStep, itemId, mode, payload, token, workId, ownerRequest, recoveryKey, clearSaveRecovery]);
 
   const saveStep = useCallback(async (step: WorkflowStepKey, confirm: boolean) => { await saveEdits(confirm ? step : undefined); }, [saveEdits]);
   const saveAllDirty = useCallback((leaveHref = "") => saveEdits(undefined, leaveHref), [saveEdits]);
@@ -1060,7 +1077,7 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
     if (!beginOperation(operationKey)) return;
     try {
       const result = await ownerRequest(scopedEndpoint, {}, token);
-      const nextPayload = normalizePayload(result, mode, itemId, workId);
+      const nextPayload = readPayload(result);
       if (dirtyFieldCount(dirtyRef.current)) {
         setMessage("检查期间又有未保存修改，请先保存草稿。");
         return;
@@ -1078,7 +1095,7 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
     } finally {
       finishOperation(operationKey);
     }
-  }, [applyRemote, beginOperation, finishOperation, goToStep, itemId, mode, payload, scopedEndpoint, token, workId, ownerRequest]);
+  }, [readPayload, applyRemote, beginOperation, finishOperation, goToStep, itemId, mode, payload, scopedEndpoint, token, workId, ownerRequest]);
 
   const publishEditorialRevision = useCallback(async () => {
     const revision = payload?.editorial_revision;
@@ -1145,9 +1162,9 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
     if (!beginOperation(operationKey)) return;
     try {
       const result = await ownerRequest(`${endpoint}sections/curation/${maintenanceQuery}`, { method: "PATCH", body: JSON.stringify({ data: { ...draftsRef.current.curation, skipped: true }, skip: true, confirm_section: true }) }, token);
+      const nextPayload = readPayload(result);
       setDirty((current) => ({ ...current, curation: [] }));
       dirtyRef.current = { ...dirtyRef.current, curation: [] };
-      const nextPayload = normalizePayload(result, mode, itemId, workId);
       applyRemote(result, true);
       setMessage("已跳过策展，可以继续发布。");
       goToStep(
@@ -1158,7 +1175,7 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "暂不策展操作失败。");
     } finally { finishOperation(operationKey); }
-  }, [applyRemote, beginOperation, endpoint, finishOperation, goToStep, itemId, maintenanceQuery, mode, token, workId, ownerRequest]);
+  }, [readPayload, applyRemote, beginOperation, endpoint, finishOperation, goToStep, itemId, maintenanceQuery, mode, token, workId, ownerRequest]);
 
   const goToIssue = useCallback((issue: WorkflowIssue) => {
     let step = issue.step;
@@ -1283,7 +1300,7 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
     }
     const operationKey = `candidate-${candidate.id}`;
     if (!beginOperation(operationKey)) {
-      setMessage("另一个后台操作仍在进行，候选决定尚未提交。");
+      setMessage("书库正在处理另一项操作。请稍后再提交这次选择。");
       return false;
     }
     try {
@@ -1404,6 +1421,21 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
   const requiredActions = [...new Map(payload.workflow.steps.flatMap((step) => step.issues
     .filter((issue) => issue.severity === "blocker")
     .map((issue) => [JSON.stringify([issue.code || issue.message, issue.field || "", issue.action_target || ""]), { ...issue, step: issue.step || step.key }] as const))).values()];
+  const pdfAvailable = Boolean(payload.context.pdf_preview_url || payload.context.preview_url || itemId);
+  const primaryDiscipline = entities(drafts.classification.primary_disciplines)[0]?.name;
+  const firstBlocker = requiredActions[0];
+  const pageAdvice = {
+    classification: {label: primaryDiscipline ? "子学科" : "主要学科",
+      reason: primaryDiscipline ? `目前选了“${primaryDiscipline}”。如果研究问题有更具体的归属，可再选子学科。` : "对照题名和简介，选出这篇文献主要回答哪个学科的问题。",
+      action: primaryDiscipline ? "查看子学科" : "选择学科",
+      run: () => goToStep("classification",primaryDiscipline ? "subdisciplines" : "primary_disciplines")},
+    file: {label:"版本与文件", reason: asString(drafts.file.error_message) || (pdfAvailable ? "可打开当前版本的文件，核对扉页和版权页。" : "这一版还没有可预览的文件。可在文件栏查看现有记录。"),
+      action:pdfAvailable ? "打开文件" : undefined, run:pdfAvailable ? inspectPdf : undefined},
+    reader: {label:"阅读与页码", reason:pdfAvailable ? "抽查一个目录标题，核对跳转的原页和印刷页码。" : "这一版还没有可核对页码的阅读文件。",
+      action:pdfAvailable ? "查看阅读文件" : undefined, run:pdfAvailable ? inspectPdf : undefined},
+    publication: {label:firstBlocker ? "上架前待处理" : "发布前预览",reason:firstBlocker?.message || "查看读者将看到的书目、版本和关联知识。",action:firstBlocker ? "定位问题" : "打开预览",
+      run:firstBlocker ? () => goToIssue(firstBlocker) : openPreview},
+  };
   return (
     <AssistantCommandsProvider key={`${owner}:${payload.context.edition_id}`} owner={owner} editionId={asString(payload.context.edition_id)} version={asString(payload.editing?.edit_version)} onGuard={changeAssistantGuard} onRecovered={() => refresh(true)}><CatalogFieldLocksProvider key={`${owner}:${payload.context.edition_id}`} owner={owner} workId={asString(payload.context.work_id)} editionId={asString(payload.context.edition_id)} version={asString(payload.editing?.edit_version)} fields={(payload.editing?.field_locks || []) as CatalogLockFields} disabled={!baseCanEdit || Boolean(busy) || currentDirtyCount>0 || assistantGuard} onChanged={() => refresh(true)} onGuard={changeFieldLockGuard}><MaterialAssistantProvider dirty={currentDirtyCount>0} disabled={Boolean(busy)||!canEdit} save={saveAllDirty} preview={<WorkflowLivePreview owner={owner} drafts={drafts} context={payload.context} token={token} savedAt={savedAt} dirty={currentDirtyCount>0} returnHref={previewReturnHref} onLocate={goToStep}/>}><ResearchSuggestionCapabilityContext.Provider value={canRunResearch}>
     <ResearchWorkspaceContext.Provider value={researchWorkspace}>
@@ -1431,7 +1463,14 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
           const sectionCanEdit = canEdit && !busy;
           return <section className={`workflow-section presentation-${presentation} status-${step.status}`} id={`workflow-section-${step.key}`} key={step.key} data-step={step.key}><button className="workflow-section-heading" type="button" aria-expanded={expanded} onClick={() => goToStep(step.key)}><span>{step.status === "complete" || step.status === "skipped" ? <Check size={15} /> : expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</span><div><small>{statusLabel(step.status)}</small><h2>{({work:"作品信息",contributors:"贡献者",bibliography:"出版信息",knowledge:"关联知识",curation:"策划"} as Record<string,string>)[step.key] || step.label}</h2>{presentation === "summary" ? <p>{typeof step.summary === "string" ? step.summary : summaryFor(step.key, drafts[step.key])}</p> : presentation === "preview" ? <p>{step.next_action || "可直接进入编辑，也可稍后处理。"}</p> : null}</div><b>{step.issues.length ? `${step.issues.length} 项` : ""}</b></button>{expanded ? <div className="workflow-section-content">{step.key !== "publication" ? <div className="workflow-backend-issues">{step.issues.map((issue) => <QualityIssue key={issue.code || issue.message} message={sectionDirty ? `上次保存检查：${issue.message} 本次修改尚未保存。` : issue.message} tone={sectionDirty ? "info" : issue.severity === "blocker" ? "blocker" : issue.severity === "info" ? "info" : "warning"} onActivate={() => goToIssue(issue)} />)}</div> : null}<WorkflowSectionBody editVersion={asString(payload.editing?.edit_version)} step={step.key} draft={drafts[step.key]} documentType={documentType} candidates={allCandidates} canEdit={sectionCanEdit} context={payload.context} permissions={payload.permissions} errors={localErrors} update={update} inspectField={inspectField} inspectPdf={inspectPdf} fileAction={fileAction} curationConfirm={() => saveStep("curation", true)} curationSkip={() => skipCuration()} refresh={() => refresh(true)} message={setMessage} goToIssue={goToIssue} saveDraft={() => void saveAllDirty()} beforeFieldAction={async () => { if (currentDirtyCount) { setMessage("请先保存本页，再执行此操作。"); return false; } return true; }} knowledgeDraft={drafts.knowledge} confirmKnowledge={() => saveStep("knowledge", true)} assistantContextKey={assistantContextKey} assistantFormContext={assistantFormContext} fillSuggestion={fillSuggestion} pendingFillFields={pendingFillFields} undoFill={undoFill} preview={openPreview} preflight={() => void runPublicationPreflight()} preparation={currentDirtyCount ? null : publicationPreview} publish={(intent) => void performPublish(intent, false)} withdraw={() => void performWithdraw()} publishing={busy === "publish"} busy={busy} research={{ mode, itemId, workId, token, suggestions: allCandidates, onInspect: inspectSuggestions, onUpdated: refreshAfterMutation, onMessage: setMessage }} />{step.key !== "publication" && step.key !== "curation" && step.key !== "file" ? <footer className="workflow-section-actions"><ActionButton className="button" state={busy === `save-${step.key}` ? "pending" : "idle"} pendingLabel="正在确认" disabled={Boolean(busy) || !sectionCanEdit} onClick={() => void saveStep(step.key, true)}><FileCheck2 size={14} />确认本节内容</ActionButton></footer> : null}</div> : null}</section>;
         })}</div>
-        {editionId && ["work", "bibliography"].includes(active) ? <BibliographicCandidatePanel editionId={editionId} token={token} formContext={assistantFormContext} disabled={!canEdit || Boolean(busy)} onFill={fillSuggestion} onUndo={undoFill} pendingFields={pendingFillFields} /> : null}
+        {editionId && owner && payload.permissions.can_edit !== false && <CurationSidebar
+          key={JSON.stringify([owner,editionId])} step={active} stepLabel={payload.workflow.steps.find(step=>step.key===active)?.label || active}
+          issues={payload.workflow.steps.find(step=>step.key===active)?.issues.map(issue=>issue.message) || []}
+          pageAdvice={active in pageAdvice ? pageAdvice[active as keyof typeof pageAdvice] : undefined}
+          formContext={assistantFormContext} onNavigate={goToStep} dirty={currentDirtyCount>0} pendingFills={pendingFillFields} undoFill={undoFill}>
+          {canRunResearch && <CurationWebSearch owner={owner} editionId={editionId} token={token} title={asString(assistantFormContext.title)} abstract={asString(assistantFormContext.abstract)} context={assistantFormContext} step={active}/>}
+          {["work","bibliography","contributors"].includes(active) && <details data-disclosure="collection" data-version-tools><summary>核对整条书目与版本</summary><BibliographicCandidatePanel editionId={editionId} token={token} formContext={assistantFormContext} disabled={!canEdit || Boolean(busy)} canLookupExternal={canRunResearch} onFill={fillSuggestion} onUndo={undoFill} pendingFields={pendingFillFields}/></details>}
+        </CurationSidebar>}
       </div>
       {inspector ? <WorkflowInspector selection={inspector} token={token} onClose={() => setInspector(null)} onDecision={decideCandidate} onVerify={verifyCandidate} /> : <aside className="workflow-v306-preview" id="workflow-current-preview" aria-label="当前版本预览与建议">
         <section className="workflow-v306-identity" aria-label="当前作品与出版版本"><h2>版本与状态</h2>

@@ -1,6 +1,7 @@
 """Deferred display-use projection for editorial bibliography, without rewriting old revisions."""
 from copy import deepcopy
 from uuid import uuid4
+from tests.v304_helpers import replace_fixture_revision
 import pytest
 from django.utils import timezone
 from catalog.models import Edition, RecommendationIssue, RecommendationIssueItem
@@ -20,7 +21,7 @@ def material(actor, settings, tmp_path, uses):
     edition, revision = published_edition('合成策划引用书目')
     revision.snapshot = {'work':{'id':str(edition.work_id),'title':'合成策划引用书目',
         'cover_media':{'primary_rendition_id':str(cover.pk),'display_uses':uses}},'edition':{'public_slug':edition.public_slug}}
-    revision.save()
+    revision = replace_fixture_revision(revision)
     return edition, cover
 
 

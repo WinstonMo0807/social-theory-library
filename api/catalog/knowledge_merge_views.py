@@ -91,6 +91,8 @@ class NodeMergeRows(serializers.Serializer):
 
 
 class MergePrivateView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [CanMergeAuthority]
 
     def initial(self, request, *args, **kwargs):

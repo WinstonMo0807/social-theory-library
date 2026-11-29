@@ -1,11 +1,14 @@
 """Whole bibliographic records, using local evidence or explicit free lookup."""
 from collections import OrderedDict
 from hashlib import sha256
+from html import unescape
 import json
 from urllib.parse import quote
 
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils.html import strip_tags
+from django.utils.text import Truncator
 from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -40,6 +43,7 @@ class BibliographicLookupSerializer(serializers.Serializer):
     edition_id = serializers.UUIDField()
     query = serializers.CharField(max_length=600, allow_blank=True, required=False, default="")
     allow_external = serializers.BooleanField(required=False, default=False)
+    preferred_source = serializers.BooleanField(required=False, default=False)
     form_context = serializers.DictField(required=False, default=dict)
 
     def validate_form_context(self, value):
@@ -136,7 +140,22 @@ class BibliographicCandidatesView(AdminPrivateResponseMixin, APIView):
                 return Response({"detail": "当前账户没有外部资料查询权限。", "code": "external_lookup_forbidden"}, status=403)
             from catalog.services.bibliographic_sources import lookup_sources
             item = UploadItem.objects.filter(edition=edition).order_by("-created_at").first()
-            for values, state in lookup_sources(context, title, item=item):
+            from django.utils import timezone
+            # Reuse only a successful, unexpired registry lookup for this exact draft.
+            ready_providers = []
+            if data["preferred_source"]:
+                from ingestion.services.provider_gateway import _enabled
+                now = timezone.now()
+                known = {c.source_record.provider for c in candidates
+                    if (c.evidence or {}).get("bibliographic_context_fingerprint") == fingerprint
+                    and c.source_record_id and c.source_record.status == "succeeded"
+                    and c.source_record.expires_at and c.source_record.expires_at > now
+                    and c.source_record.provider in {"crossref", "openlibrary"}}
+                ready_providers = sorted(provider for provider in known if _enabled(provider))
+            for provider in ready_providers:
+                sources.append({"key":provider,"state":"ready","message":"已找到这次填写对应的缓存书目。"})
+            lookups = [] if ready_providers else lookup_sources(context, title, item=item, **({"preferred": True} if data["preferred_source"] else {}))
+            for values, state in lookups:
                 sources.append(state)
                 if not values: continue
                 # Reuse the existing candidate ledger so a later explicit
@@ -162,8 +181,55 @@ class BibliographicCandidatesView(AdminPrivateResponseMixin, APIView):
                 results.extend(_group_candidates(stored))
         else:
             sources.extend({"key": source, "state": "not_checked", "message": "点击查找免费来源后才会联网。"} for source in ("openlibrary", "crossref"))
+        results = list({row["id"]: row for row in results}.values())
         from catalog.contracts.fields import FIELD_CONTRACTS
         work_fields = [name for name, contract in FIELD_CONTRACTS.items() if contract.domain_object == "work"]
         locks = FieldLock.objects.filter(Q(edition=edition) | Q(edition__work_id=edition.work_id, field_name__in=work_fields)).values_list("field_name", flat=True).distinct()
         return Response({"owner_id": str(request.user.pk), "results": results, "current_values": current, "locked_fields": list(locks), "confirmed_fields": sorted(confirmed),
                          "context_fingerprint": fingerprint, "sources": sources, "external_requested": data["allow_external"], "manual_available": True})
+
+
+CURATION_REFERENCE_SITES = {"stanford": "plato.stanford.edu", "wikidata": "www.wikidata.org", "pku_sociology": "sociology.pku.edu.cn"}
+
+
+class CurationWebSearchInput(serializers.Serializer):
+    source = serializers.ChoiceField(choices=["web", "douban", "baidu", *CURATION_REFERENCE_SITES], default="web")
+    edition_id = serializers.UUIDField(required=False, allow_null=True)
+    query = serializers.CharField(min_length=2, max_length=300)
+
+
+class CurationWebSearchView(AdminPrivateResponseMixin, APIView):
+    permission_classes = [CanEditMetadata, CanRunEnrichment]
+
+    @extend_schema(request=CurationWebSearchInput, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        from catalog.services.field_enrichment.web import WebSearchError, configured_web_search_adapter
+
+        serializer = CurationWebSearchInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        edition_id = serializer.validated_data.get("edition_id")
+        if edition_id:
+            get_object_or_404(Edition, pk=edition_id)
+        try:
+            from urllib.parse import urlsplit
+            source = serializer.validated_data["source"]
+            if source in {"douban", "baidu"}:
+                from catalog.services.field_assistant.entry_lookup import lookup_entry
+                entry = lookup_entry(source, serializer.validated_data["query"])
+                return Response({"owner_id":str(request.user.pk), "edition_id":str(edition_id) if edition_id else None, **entry})
+            domain = CURATION_REFERENCE_SITES.get(source)
+            query = serializer.validated_data["query"]
+            if source in {"stanford", "wikidata"}:
+                from catalog.services.field_assistant.reference_sources import search_reference
+                results, record = search_reference(source, query)
+            else:
+                results, record = configured_web_search_adapter().search(f"site:{domain} {query}" if domain else query, limit=6)
+            if domain:
+                results = [row for row in results if (urlsplit(row.url).hostname or "").lower() == domain]
+        except WebSearchError as error:
+            return Response({"status": error.code, "message": str(error), "results": []}, status=503)
+        return Response({"owner_id": str(request.user.pk), "edition_id": str(edition_id) if edition_id else None,
+                         "source_record_id": str(record.pk) if record else None,
+                         "results": [{"title": unescape(strip_tags(row.title)), "url": row.url,
+                                      "snippet": Truncator(" ".join(unescape(strip_tags(row.snippet)).split())).chars(360)}
+                                     for row in results][:6]})

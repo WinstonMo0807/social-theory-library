@@ -81,7 +81,8 @@ def test_preparing_legacy_image_does_not_select_or_publish_it(media_context,api_
     assert api_client.post(path,command,format="json").data==first.data
     assert not EditorialRevision.objects.filter(target_type=kind,target_id=target.pk).exists()
     assert api_client.get(path).data["current"] is None
-    assert file.read()==original;file.close()
+    with file.open("rb") as saved:
+        assert saved.read() == original
 
 
 def test_saved_page_preview_is_versioned_private_and_read_only(media_context,api_client,admin_user):

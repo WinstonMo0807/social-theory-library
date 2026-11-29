@@ -38,6 +38,9 @@ def test_matching_owner_does_not_grant_reader_edit_or_publish_capability(api_cli
 
 def test_original_revision_owner_and_replay_remain_bound(api_client, admin_user, reader_user):
     row, url, field, _ = object_editor("topics", True)
+    from catalog.models import KnowledgeNode, KnowledgeNodeTopic
+    node = KnowledgeNode.objects.create(node_type="concept", canonical_name_zh="用于主题发布测试的概念", slug="topic-evidence-concept", status="published")
+    KnowledgeNodeTopic.objects.create(topic=row, node=node, status="published")
     api_client.force_authenticate(admin_user)
     version = api_client.get(url).data["edit_version"]
     saved = api_client.patch(url, {field: "新内容"}, format="json", HTTP_IF_MATCH=version, HTTP_X_EDITOR_OWNER=str(admin_user.pk))

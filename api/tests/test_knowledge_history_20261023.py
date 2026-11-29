@@ -65,6 +65,7 @@ def test_restore_preserves_original_and_creates_only_an_editable_draft(api_clien
     source = historical(row, target, field)
     row.editorial_status = "archived"; row.save()
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
     body = command(row, target, action="restore", source_revision_id=str(source.pk))
     response = api_client.post(url(row), body, format="json")
     assert response.status_code == 202, response.data

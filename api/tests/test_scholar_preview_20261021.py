@@ -26,7 +26,8 @@ def published_quotes(scholar, actor, count=13):
         offset = page.text.index(text)
         spans.append(EvidenceSpan.objects.create(document_revision=revision.document_revision, page=page, page_number=1,
             original_text=text, normalized_text=text, start_offset=offset, end_offset=offset + len(text), content_hash=sha256(text.encode()).hexdigest()))
-    saved = shared_curation.save_curation("scholar", scholar.pk, {"items": [
+    current = shared_curation.curation_payload("scholar", scholar.pk)
+    saved = shared_curation.save_curation("scholar", scholar.pk, {"edit_version": current["edit_version"], "items": [
         {"source_type": "span", "source_id": str(span.pk), "group_title": "Synthetic sources"} for span in spans]}, actor)
     shared_curation.publish_curation("scholar", scholar.pk, saved["edit_version"], actor)
     return saved["items"]

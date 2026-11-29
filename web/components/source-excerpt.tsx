@@ -37,7 +37,7 @@ export function SourceExcerpt({ text, label = "原文节选", location, marginal
   return <section className={styles.excerpt} aria-label={label}>
     <header className={styles.header}><strong>{label}</strong>{location ? <span>{location}</span> : null}</header>
     <div className={styles.toolbar}>
-      <details ref={settings} className={styles.settings} onKeyDown={event => { if(event.key === "Escape" && settings.current?.open) { event.preventDefault(); event.stopPropagation(); settings.current.open = false; settings.current.querySelector("summary")?.focus(); } }}><summary><SlidersHorizontal size={15} />格式清洗</summary><div className={styles.popover}>
+      <details data-action-menu ref={settings} className={styles.settings}><summary><SlidersHorizontal size={15} />格式清洗</summary><div className={styles.popover} data-menu-stay-open>
         {!preserveLayout&&<label><input type="checkbox" checked={join} onChange={event => { setJoin(event.target.checked); setCopied(false); setManual(false); }} />合并 OCR 段内空行</label>}
         {marginalia.length ? <label><input type="checkbox" checked={omit} onChange={event => { setOmit(event.target.checked); setCopied(false); setManual(false); }} />隐藏已知页眉、页码</label> : null}
         <p>只整理显示，不改写文字或原件。</p>

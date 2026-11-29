@@ -2,6 +2,7 @@
 from copy import deepcopy
 from uuid import uuid4
 
+from tests.v304_helpers import replace_fixture_revision
 import pytest
 
 from catalog.discovery_index_models import DiscoveryDocument
@@ -27,7 +28,7 @@ def responsibility_source():
 
 
 def discovery_documents(edition, asset):
-    generation = SemanticIndexVersion.discovery_objects.create(uid=f"acceptance-{uuid4()}", provider="local", status="active", dimensions=384)
+    generation = SemanticIndexVersion.discovery_objects.create(uid=f"acceptance-{uuid4()}", index_family="discovery", provider="local", status="active", dimensions=384)
     header = source_header("edition", edition)
     documents = []
     for page in asset.pages.order_by("index"):
@@ -98,7 +99,7 @@ def test_invalid_chapter_and_withdrawn_outline_never_become_whole_authors():
     for row in active.snapshot["contributions"]:
         if row["role"] == "author":
             row["scope"]["chapters"][0]["outline_revision_id"] = str(uuid4())
-    active.save(update_fields=["snapshot"])
+    active = replace_fixture_revision(active)
     assert ContributionProjection(edition).for_range(asset.pk, active.document_revision_id, 1)["authors"] == []
     assert ContributionProjection(edition).matching_ranges([people[1].pk]) == []
 
@@ -125,9 +126,15 @@ def test_discovery_prefilters_exact_document_before_rank_and_refreshes_old_autho
 
 def test_legacy_index_capability_returns_chinese_warning_without_broad_recall(monkeypatch):
     edition, asset, _, people, _ = responsibility_source()
-    discovery_documents(edition, asset)
-    monkeypatch.setattr("catalog.services.discovery_projection.meili", lambda *args, **kwargs: [])
-    monkeypatch.setattr("catalog.services.discovery_projection.normalize_texts", lambda values: {"texts": values})
+    generation, _, _ = discovery_documents(edition, asset)
+    def legacy_index(method, path):
+        assert method == "GET"
+        if path == f"/indexes/{generation.uid}":
+            return {"uid":generation.uid}
+        assert path == f"/indexes/{generation.uid}/settings/filterable-attributes"
+        return []
+    monkeypatch.setattr("catalog.services.discovery_projection.meili", legacy_index)
+    monkeypatch.setattr("catalog.services.discovery_projection.normalize_texts", lambda values, *, expected_artifact: {"texts": values})
     result = discovery_candidates("合成章节", "passages", {"authors": [str(people[1].pk)]}, ["public"])
     assert not result["sparse"] and not result["dense"]
     assert result["warnings"] == [{"code": "author_scope_index_pending", "message": "当前索引尚未支持准确章节范围，需通过现有索引任务更新后再按章节作者检索。"}]
@@ -144,7 +151,7 @@ def test_library_and_claim_hydration_do_not_restore_stale_cached_authors():
     from catalog.services.claims.indexing import _current_claim_hits
     edition, asset, active, _, _ = responsibility_source()
     active.snapshot["contributions"] = []
-    active.save(update_fields=["snapshot"])
+    active = replace_fixture_revision(active)
     page = asset.pages.get(index=1)
     base = {"id": f"passage:{uuid4()}", "asset_id": str(asset.pk), "page_start": 1,
             "snippet": page.text, "authors": ["旧缓存作者"], "document_revision_id": str(active.document_revision_id)}

@@ -1,3 +1,4 @@
+from hashlib import sha256
 """PDF58–60 acceptance definitions; execute only during unified acceptance."""
 from copy import deepcopy
 from types import SimpleNamespace
@@ -10,7 +11,7 @@ from catalog.models import Asset, Edition, EditorialRevision, KnowledgeNode, Pag
 from catalog.services.editorial_drafts import save_object_editorial_patch
 from catalog.services.public_reading_paths import capture_reading_path_publication, diff_reading_path_snapshots, preview_reading_path, public_reading_path_snapshot
 from catalog.services.reading_paths import ReadingPathStructureError, normalize_reading_path_stage_groups, reading_path_stage_groups, stage_groups_from_items, sync_reading_path_stage_groups
-from .v304_helpers import activate_catalog_revision
+from .v304_helpers import activate_catalog_revision, replace_fixture_revision
 
 pytestmark = pytest.mark.django_db
 URL = "/api/catalog/theory-system/reading-paths/"
@@ -23,7 +24,7 @@ def source(*, fulltext=True, title="合成路径材料"):
     asset = None
     if fulltext:
         asset = Asset.objects.create(edition=edition, kind="normalized", status="ready", validation_status="valid",
-            file="acceptance-only/synthetic.pdf", sha256="a" * 64, page_count=2, access_status="public", is_current=True)
+            file=f"acceptance-only/{edition.pk}.pdf", sha256=sha256(edition.pk.bytes).hexdigest(), page_count=2, access_status="public", is_current=True)
         Page.objects.create(asset=asset, index=1, text="Synthetic first chapter.")
         Page.objects.create(asset=asset, index=2, text="Synthetic second chapter.")
     revision = activate_catalog_revision(edition, reader_asset=asset, fulltext_ready=fulltext)
@@ -105,14 +106,10 @@ def test_historical_versions_and_replaced_document_do_not_switch_sources(admin_u
     assert current["items"][0]["source_status"] == "withdrawn"
     history = public_reading_path_snapshot(path.pk, revision=str(first.pk))
     assert not history["is_current_revision"] and history["latest_revision"]["id"] == str(second.pk)
-    fresh = deepcopy(edition.active_catalog_revision)
-    fresh.pk = None
-    fresh.revision += 1
+    fresh = edition.active_catalog_revision
     fresh.document_revision = None
     fresh.fulltext_ready = False
-    fresh.save()
-    edition.active_catalog_revision = fresh
-    edition.save(update_fields=["active_catalog_revision"])
+    replace_fixture_revision(fresh)
     assert public_reading_path_snapshot(path.pk, revision=str(first.pk))["items"][0]["reader_url"] is None
     assert public_reading_path_snapshot(path.pk, revision=str(first.pk))["items"][0]["source_status"] == "revision_changed"
 

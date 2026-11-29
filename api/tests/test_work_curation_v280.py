@@ -173,6 +173,7 @@ def test_contextual_placement_enforces_work_identity_and_path_permissions(
     public_path, public_stage = make_path("已发布路径", status_value="published")
 
     api_client.force_authenticate(editor)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(editor.pk))
     draft_created = api_client.post(
         f"/api/catalog/admin/works/{work.id}/reading-path-placements/",
         {
@@ -234,8 +235,9 @@ def test_contextual_placement_enforces_work_identity_and_path_permissions(
         {},
         format="json",
     )
-    assert advanced_published.status_code == 200
-    assert not ReadingPathItem.objects.filter(reading_path=public_path).exists()
+    assert advanced_published.status_code == 400
+    assert "路径尚无阅读材料" in str(advanced_published.data)
+    assert ReadingPathItem.objects.filter(reading_path=public_path, work=work).exists()
 
 
 @pytest.mark.django_db
@@ -288,15 +290,19 @@ def test_public_reading_path_filters_unpublished_work_and_node_but_admin_keeps_t
 
     public = api_client.get(f"/api/catalog/theory-system/reading-paths/{path.slug}/")
     assert public.status_code == 200
-    assert [row["id"] for row in public.data["items"]] == [item_ids[0], item_ids[2]]
-    assert [row["id"] for row in public.data["stages"]] == [stage_ids[0], stage_ids[2]]
+    assert [row["id"] for row in public.data["items"]] == item_ids
+    available = [row for row in public.data["items"] if row["source_status"] != "unavailable"]
+    assert [row["id"] for row in available] == [item_ids[0], item_ids[2]]
+    for index in (1, 3):
+        material = public.data["items"][index]
+        assert material["node_id"] is None and material["work_id"] is None and material["title"] == "当前不可用的材料"
+    assert str(draft_work.pk) not in str(public.data) and str(draft_node.pk) not in str(public.data)
+    assert set(stage_ids).issubset({row["id"] for row in public.data["stages"]})
 
     api_client.force_authenticate(admin_user)
     admin = api_client.get(f"/api/catalog/admin/theory-system/reading-paths/{path.id}/")
     assert admin.status_code == 200
     assert [row["id"] for row in admin.data["items"]] == item_ids
-    # The advanced editor keeps intentionally empty stages. Public output only
-    # exposes stages with a visible target, while Admin returns the full path.
     assert set(stage_ids).issubset({row["id"] for row in admin.data["stages"]})
 
 
@@ -307,6 +313,9 @@ def test_work_recommendation_override_is_capability_guarded_deduplicated_and_use
 ):
     editor = make_editor("recommendation-editor@example.test")
     work = make_work("推荐 Override 期刊论文", published=True)
+    # Transaction tests may flush the six policies originally seeded by migration 0009.
+    from catalog.services.recommendations import ensure_default_policies
+    ensure_default_policies()
     policy = RecommendationPolicy.objects.get(
         placement=RecommendationPolicy.Placement.HOME_FEATURED
     )
@@ -394,6 +403,7 @@ def test_advanced_reading_path_editor_saves_stages_and_multiple_items_with_confl
     second = make_work("阶段一作品乙")
     third = make_work("阶段二作品")
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
     expected = path.updated_at.isoformat()
 
     saved = editorial_request(api_client, "patch",

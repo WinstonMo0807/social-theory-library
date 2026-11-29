@@ -40,12 +40,13 @@ test("Reader client work adapters and domain presentation types have no server r
     assert.ok(adapter.importClause.namedBindings.elements.some(item => item.propertyName?.text === "adaptApiWork" && item.name.text === "adaptWork"));
     assert.ok(imports.every(node => !/\.server$|server-request$/.test(node.moduleSpecifier.text)), `${name} imports server transport`);
   }
-  const pureModules = ["lib/public-data-adapters.ts", "lib/api/public-catalog.ts", ...readdirSync(path.join(root, "lib/api"))
+  const pureModules = ["lib/public-data-adapters.ts", "lib/media-usage.ts", "lib/api/public-catalog.ts", ...readdirSync(path.join(root, "lib/api"))
     .filter(name => name.endsWith(".types.ts")).map(name => `lib/api/${name}`)];
   for (const name of pureModules) {
     for (const node of source(name).statements) {
       if (!ts.isImportDeclaration(node)) continue;
-      assert.ok(node.importClause.isTypeOnly, `${name} has a runtime import`);
+      const sharedMediaPolicy = name === "lib/public-data-adapters.ts" && node.moduleSpecifier.text === "./media-usage";
+      assert.ok(node.importClause.isTypeOnly || sharedMediaPolicy, `${name} has an unexpected runtime import`);
       assert.ok(!/server-api$|\.server$|server-request$/.test(node.moduleSpecifier.text), `${name} references server transport`);
     }
   }

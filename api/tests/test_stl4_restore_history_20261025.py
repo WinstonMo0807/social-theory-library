@@ -100,6 +100,8 @@ def test_api_cursor_scope_owner_and_archive_filters(superadmin_user, admin_user,
     assert client.get(URL,{'page':2}).status_code==400
     assert client_for(admin_user).get(URL).status_code==403
     assert client_for(reader_user).get(URL).status_code==403
-    assert client.get(URL,HTTP_X_EDITOR_OWNER=str(reader_user.pk)).status_code==403
+    switched=APIClient()
+    switched.force_authenticate(superadmin_user)
+    assert switched.get(URL,HTTP_X_EDITOR_OWNER=str(reader_user.pk)).status_code==403
     with patch('distribution.restore_history_views.report_window',return_value={'source_status':'available','source_identity':'different-directory'}):
         assert client.get(URL,{'backup_id':str(backup.pk),'cursor':first.data['next_cursor']}).status_code==409

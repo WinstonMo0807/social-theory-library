@@ -10,6 +10,7 @@ from rest_framework.exceptions import ValidationError, NotFound
 from common.capabilities import Capability, has_capability
 from catalog.models import Asset, Edition, KnowledgePublicationEvent
 from ingestion.models import AuditEvent, ProcessingJob
+from .processing_outcomes import STAGES
 from .ocr_provider import normalize_task_options, ocr_runtime_config
 from .processing import (
     queue_ocr_job, processing_workload_paused, request_processing_job_pause,
@@ -154,7 +155,7 @@ def progress_row(job, *, actor, event=None, edition=None, legacy_controls=False)
         "service_activity": activity,
         "stale": job.status == "running" and (timezone.now() - (job.heartbeat_at or job.updated_at)).total_seconds() > 90,
         "error": job.error_message if job.status == "failed" else "",
-        "warnings": [str(stats[key]) for key in ["ocr_pdf_warning", "page_label_warning", "front_matter_warning", "theory_suggestion_warning"] if stats.get(key)],
+        "warnings": [message for key, _, message, _ in STAGES if stats.get(key)],
         "source_asset_id": str(stats.get("requested_asset_id") or stats.get("text_source_asset_id") or job.asset_id or ""),
         "result_asset_id": str(job.asset_id or ""), "public_result": public,
         "task_options": stats.get("task_options"), "protected_page_indexes": stats.get("protected_page_indexes", []),
@@ -274,7 +275,7 @@ def start_catalog_ocr(data, actor):
         identity += ":" + json.dumps(options, sort_keys=True)
     if "align_concepts" in data:
         if type(data["align_concepts"]) is not bool:
-            raise ValidationError({"align_concepts": ["请明确是否在识别后进行概念对齐。"]})
+            raise ValidationError({"align_concepts": ["请选择识别完成后是否匹配已有概念。"]})
         identity += f":align_concepts={data['align_concepts']}"
     fingerprint = sha256((identity if targets is None else f"{identity}:{targets}").encode()).hexdigest()
     receipt = AuditEvent.objects.filter(actor=actor, action="catalog.ocr.start", request_id=request_id).first()
@@ -304,7 +305,7 @@ def start_catalog_ocr(data, actor):
         raise ValueError("所选页均有人工文字保护或按策略跳过已核验页，没有需要识别的页面。")
     active = ProcessingJob.objects.filter(edition=edition, job_type="ocr", status__in=ACTIVE).first()
     if active:
-        raise ValueError("此版本已有未结束的识别任务，请先核对并完成或取消它。")
+        raise ValueError("这个版本已有识别任务。请等它完成，或先取消再试。")
     else:
         job = queue_ocr_job(asset, actor=actor, force=True)
         job.idempotency_key = f"catalog-ocr:{actor.pk}:{request_id}"

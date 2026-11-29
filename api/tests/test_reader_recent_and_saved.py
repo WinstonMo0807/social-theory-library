@@ -22,6 +22,7 @@ def create_readable_work(index):
         file=f"public/reader-center-test-{index}.pdf",
         sha256=f"{index:064x}",
         status=Asset.Status.READY,
+        validation_status=Asset.ValidationStatus.VALID,
         page_count=20,
         is_current=True,
     )
@@ -78,6 +79,7 @@ def test_continue_reading_uses_only_the_latest_asset_for_each_work(
         file="public/reader-center-test-10-second.pdf",
         sha256=f"{11:064x}",
         status=Asset.Status.READY,
+        validation_status=Asset.ValidationStatus.VALID,
         page_count=20,
         is_current=True,
     )

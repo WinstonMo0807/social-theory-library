@@ -19,18 +19,20 @@ test("public Work adapts CuratedClaim envelopes without exposing DerivedClaim", 
 });
 
 test("Work renders only non-empty curated groups and links evidence to its Reader page", async () => {
-  const [view, styles] = await Promise.all([
+  const [detail, view, styles] = await Promise.all([
     readFile(new URL("../components/work-detail-view.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../components/work-detail-evidence.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/editorial-v2.css", import.meta.url), "utf8"),
   ]);
 
+  assert.match(detail, /<WorkDetailEvidence work=\{work\} preview=\{Boolean\(preview\)\}/);
   assert.match(view, /title: "核心观点"/);
   assert.match(view, /title: "主要批评"/);
   assert.match(view, /title: "主要回应"/);
   assert.match(view, /group\.claims\.length \? \(/);
-  assert.match(view, /<summary>查看依据/);
+  assert.match(view, /data-section-heading>查看依据/);
   assert.match(view, /href=\{evidence\.reader_url\}/);
-  assert.match(view, /预览中不打开公开 Reader/);
+  assert.match(view, /preview \? <span>发布后可打开原文/);
   assert.match(styles, /\.work-curated-claim-list/);
   assert.match(styles, /var\(--stl2-paper-strong\)/);
   assert.match(styles, /var\(--stl2-line\)/);

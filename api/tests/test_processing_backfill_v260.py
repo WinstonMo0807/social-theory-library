@@ -542,31 +542,27 @@ def test_ocr_job_persists_and_dispatches_resumable_page_batches(
         "ingestion.services.processing.detect_publication_places",
         return_value=[],
     ) as publication_places:
-        run_ocr_job(str(job.id), task_id="ocr-batch-1")
-        job.refresh_from_db()
-        assert job.status == ProcessingJob.Status.PENDING
-        assert job.attempt == 1
-        assert job.stats["processed_pages"] == 2
-        second_task_id = job.task_id
-
-        run_ocr_job(str(job.id), task_id=second_task_id)
-        job.refresh_from_db()
-        assert job.status == ProcessingJob.Status.PENDING
-        assert job.attempt == 1
-        assert job.stats["processed_pages"] == 4
-        third_task_id = job.task_id
-
-        run_ocr_job(str(job.id), task_id=third_task_id)
+        task_id = "ocr-batch-1"
+        for processed in range(1, 6):
+            run_ocr_job(str(job.id), task_id=task_id)
+            job.refresh_from_db()
+            assert job.attempt == 1
+            assert job.stats["processed_pages"] == processed
+            assert normalized.pages.filter(text_source=Page.TextSource.OCR).count() == processed
+            if processed < 5:
+                assert job.status == ProcessingJob.Status.PENDING
+                assert job.task_id != task_id
+                task_id = job.task_id
 
     job.refresh_from_db()
     edition.refresh_from_db()
     normalized.refresh_from_db()
-    assert requested_batches == [[1, 2], [3, 4], [5]]
-    assert len(dispatched) == 2
+    assert requested_batches == [[1], [2], [3], [4], [5]]
+    assert len(dispatched) == 4
     assert job.status == ProcessingJob.Status.SUCCEEDED
     assert job.progress == 100
     assert job.attempt == 1
-    assert job.stats["completed_batches"] == 3
+    assert job.stats["completed_batches"] == 5
     assert job.stats["processed_pages"] == 5
     assert normalized.pages.filter(text_source=Page.TextSource.OCR).count() == 5
     assert normalized.pages.get(index=1).blocks.count() == 1

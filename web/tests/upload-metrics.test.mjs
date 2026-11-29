@@ -75,7 +75,7 @@ test("accepted uploads continue into live identification and publication actions
   );
 
   assert.match(source, /\/ingestion\/items\/\$\{itemId\}\//);
-  assert.match(source, /setTimeout\(refresh, 2500\)/);
+  assert.match(source, /data\.batch\?\.items\.some\(uploadNeedsRefresh\)\s*\?\s*3000\s*:\s*null/);
   assert.match(source, /识别书目信息/);
   assert.match(source, /disciplines: "学科"/);
   assert.match(source, /theory_schools: "理论流派"/);
@@ -93,18 +93,18 @@ test("new upload batches submit explicit intake policies without rewriting resum
   assert.match(source, /useState<AccessPolicy>\("public"\)/);
   assert.match(source, /useState<OcrStrategy>\("auto"\)/);
   assert.match(source, /useState<DuplicatePolicy>\("review"\)/);
-  assert.match(source, /const externalEnrichmentEnabled = false/);
-  assert.match(source, /const aiSuggestionsEnabled = false/);
-  assert.match(source, /label: batchLabel\.trim\(\)/);
-  assert.match(source, /access_policy: accessPolicy/);
-  assert.match(source, /ocr_strategy: ocrStrategy/);
-  assert.match(source, /duplicate_policy: duplicatePolicy/);
-  assert.match(source, /external_enrichment_enabled: externalEnrichmentEnabled/);
-  assert.match(source, /ai_suggestions_enabled: aiSuggestionsEnabled/);
+  assert.match(source, /const externalEnrichmentEnabled\s*=\s*workspace\.data\?\.batch\?\.external_enrichment_enabled\s*\?\?\s*false/);
+  assert.match(source, /const aiSuggestionsEnabled\s*=\s*workspace\.data\?\.batch\?\.ai_suggestions_enabled\s*\?\?\s*false/);
+  assert.match(source, /label:\s*batchLabel\.trim\(\)/);
+  assert.match(source, /access_policy:\s*accessPolicy/);
+  assert.match(source, /ocr_strategy:\s*ocrStrategy/);
+  assert.match(source, /duplicate_policy:\s*duplicatePolicy/);
+  assert.match(source, /external_enrichment_enabled:\s*externalEnrichmentEnabled/);
+  assert.match(source, /ai_suggestions_enabled:\s*aiSuggestionsEnabled/);
   assert.match(source, /自动检测（推荐）/);
   assert.match(source, /上传只解析本地文件与馆内资料/);
   assert.match(source, /原批次策略不会被改写/);
-  assert.match(source, /freshItems = waiting\.filter\(\(item\) => !item\.sessionId\)/);
+  assert.match(source, /freshItems = waiting\.filter\(\(item\) => !item\.sessionId\s*&&\s*!item\.resumeBatchId\)/);
 });
 
 test("one-stop upload pairs same-name structured metadata without blocking the PDF", async () => {
@@ -119,5 +119,6 @@ test("one-stop upload pairs same-name structured metadata without blocking the P
   assert.match(source, /同名 PDF 或元数据文件不唯一，请改为一一对应的文件名/);
   assert.match(source, /\/ingestion\/items\/\$\{itemId\}\/metadata-import\//);
   assert.match(source, /PDF 已上传；配套元数据未导入/);
-  assert.match(source, /配套文件只生成待审候选，不会直接覆盖馆藏/);
+  assert.match(source, /导入后仅生成待审候选/);
+  assert.match(source, /配套元数据已生成 \$\{created\} 个待审候选/);
 });

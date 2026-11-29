@@ -315,6 +315,7 @@ def test_direct_scholar_publication_verifies_reviewable_person_and_exposes_publi
         authority_status=Person.AuthorityStatus.NEEDS_REVIEW,
     )
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
 
     published = editorial_request(api_client, "patch",
         f"/api/catalog/admin/scholars/{profile.id}/",
@@ -334,6 +335,7 @@ def test_direct_scholar_publication_verifies_reviewable_person_and_exposes_publi
     assert event.changed_fields == ["authority_status"]
     assert published.data["public_eligible"] is True
     api_client.force_authenticate(user=None)
+    api_client.credentials()
     assert api_client.get(f"/api/catalog/scholars/{profile.slug}/").status_code == 200
 
 
@@ -389,6 +391,7 @@ def test_scholar_publication_does_not_revive_rejected_authority(
         authority_status=Person.AuthorityStatus.REJECTED,
     )
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
 
     rejected = editorial_request(api_client, "patch",
         f"/api/catalog/admin/scholars/{profile.id}/",
@@ -487,7 +490,7 @@ def test_scholar_public_control_reports_active_legacy_fallback():
 
 @pytest.mark.parametrize("with_passage", [True, False])
 def test_evidence_envelope_reader_locator_resolves_to_highlightable_focus(
-    api_client,
+    reader_client,
     with_passage,
 ):
     _work, _edition, asset, _page, passage, span = _evidence_source(
@@ -505,7 +508,7 @@ def test_evidence_envelope_reader_locator_resolves_to_highlightable_focus(
         f"/reader/{asset.id}?page=1&passage={focus_id}"
     )
 
-    focus = api_client.get(f"/api/catalog/passages/{focus_id}/focus/")
+    focus = reader_client.get(f"/api/catalog/passages/{focus_id}/focus/")
     assert focus.status_code == 200
     assert focus.data["asset_id"] == str(asset.id)
     assert focus.data["page_index"] == 1

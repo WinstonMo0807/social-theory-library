@@ -105,6 +105,8 @@ class MergeRows(serializers.Serializer):
 
 
 class MergePrivateView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [IsKnowledgeEditor]
 
     def initial(self, request, *args, **kwargs):

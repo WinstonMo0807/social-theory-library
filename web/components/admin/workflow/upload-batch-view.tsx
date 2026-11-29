@@ -15,8 +15,31 @@ export function UploadBatchView({rows,label,onLabel,saveLabel,addFiles,locked,pe
   const totalBytes=rows.reduce((sum,row)=>sum+row.size,0),sentBytes=rows.reduce((sum,row)=>sum+row.size*Math.min(100,Math.max(0,row.progress))/100,0),progress=totalBytes?Math.floor(sentBytes/totalBytes*100):0;
   const shown=rows.filter(row=>filter==="all"||row.category===filter),canPause=rows.some(row=>row.transferState&&["uploading","waiting"].includes(row.transferState)),canResume=rows.some(row=>row.transferState==="paused");
   const selectedRows=rows.filter(row=>selected.includes(row.id)),selectedIds=selectedRows.map(row=>row.id);
+  const dragDepth = useRef(0);
   function choose(){if(!locked&&!pending)input.current?.click();}
-  const dropzone=(<section className={`${styles.dropzone} ${dragging?styles.dragging:""}`} tabIndex={0} aria-label="选择文件或拖入此处上传" onKeyDown={event=>{if(event.target===event.currentTarget&&["Enter"," "].includes(event.key)){event.preventDefault();choose();}}} onDragOver={event=>{event.preventDefault();if(!locked)setDragging(true);}} onDragLeave={()=>setDragging(false)} onDrop={event=>{event.preventDefault();setDragging(false);if(!locked&&!pending)addFiles(event.dataTransfer.files);}}><img className={styles.dropIllustration} src="/visual/stl4/admin/upload-documents-final-r2.png" alt="" /><div><h2>选择文件或拖入此处上传</h2><p>支持 PDF 格式，可一次选择多个文件。</p></div><div><button disabled={locked||pending} onClick={choose}>选择文件</button><small>最多 {maxFiles} 个文件，单个不超过 {formatUploadBytes(maxBytes)}</small></div><input ref={input} hidden multiple type="file" accept=".pdf,application/pdf,.ris,.bib,.bibtex,.json,.yaml,.yml" onChange={event=>{addFiles(event.target.files);event.currentTarget.value="";}}/></section>);
+  const dropzone=(<section className={`${styles.dropzone} ${dragging?styles.dragging:""}`} tabIndex={0} aria-label="选择文件或拖入此处上传" onKeyDown={event => {
+      if (event.target !== event.currentTarget || !["Enter", " "].includes(event.key)) return;
+      event.preventDefault();
+      choose();
+    }}
+    onDragEnter={event => {
+      event.preventDefault();
+      if (locked || pending || !event.dataTransfer.types.includes("Files")) return;
+      dragDepth.current += 1;
+      setDragging(true);
+    }}
+    onDragOver={event => event.preventDefault()}
+    onDragLeave={event => {
+      event.preventDefault();
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (!dragDepth.current) setDragging(false);
+    }}
+    onDrop={event => {
+      event.preventDefault();
+      dragDepth.current = 0;
+      setDragging(false);
+      if (!locked && !pending && event.dataTransfer.files.length) addFiles(event.dataTransfer.files);
+    }}><img className={styles.dropIllustration} src="/visual/stl4/admin/upload-documents-final-r2.png" alt="" /><div><h2>选择文件或拖入此处上传</h2><p>支持 PDF 格式，可一次选择多个文件。</p></div><div><button disabled={locked||pending} onClick={choose}>选择文件</button><small>最多 {maxFiles} 个文件，单个不超过 {formatUploadBytes(maxBytes)}</small></div><input ref={input} hidden multiple type="file" accept=".pdf,application/pdf,.ris,.bib,.bibtex,.json,.yaml,.yml" onChange={event=>{addFiles(event.target.files);event.currentTarget.value="";}}/></section>);
   const processingPolicy=(<section data-content-section className={styles.policy}><header data-section-heading>本批处理方式、访问范围与配套元数据</header>{policy}{metadata}</section>);
   const batchActions=(<div className={styles.actions}><button disabled={!pending||!canPause} onClick={()=>pauseAll()}><Pause size={14}/>暂停全部传输</button>{canResume?<button disabled={!pending} onClick={()=>resumeAll()}><Play size={14}/>继续上传</button>:null}<button disabled={pending||locked||!rows.some(row=>row.retryTarget)} onClick={()=>retryAll()}><RefreshCw size={14}/>全部重试</button><button disabled={pending||locked||!rows.length} onClick={()=>setClearOpen(true)}>清空列表</button></div>);
   const batchSummary=(<section className={styles.batch}><header><label><span className="sr-only">批次名称</span><input aria-label="批次名称" maxLength={240} value={label} disabled={pending||locked} onChange={event=>onLabel(event.target.value)} placeholder="填写批次名称"/><Pencil size={15} aria-hidden/>{saveLabel?<button disabled={locked||pending} onClick={saveLabel}>保存名称</button>:null}</label><div className={styles.batchDesktopActions}>{batchActions}</div><details data-action-menu className={styles.batchMobileActions}><summary aria-label="批次操作"><MoreHorizontal size={17}/></summary><div data-menu-panel>{batchActions}</div></details></header><div className={styles.summary}><p>共 {rows.length} 个文件　|　已接收 {count("done")}　|　处理中 {count("active")}　|　失败 {count("failed")}　|　暂停 {count("paused")}</p><div><strong>{progress}%</strong><small>文件传输进度</small></div></div><div className={styles.progress} role="progressbar" aria-label="文件传输总体进度" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><i style={{width:`${progress}%`}}/></div><small>上传、识别和正式发布分别处理，传输完成后可进入书目复核；后台识别的暂停与继续在文件详情中操作。</small>{processingHref?<div className={styles.actions}><Link href={processingHref} target="_blank" rel="noopener">管理本批文件的后台任务 ↗</Link><small>在新页核对并批量暂停、继续或取消，当前上传不受影响。</small></div>:null}</section>);

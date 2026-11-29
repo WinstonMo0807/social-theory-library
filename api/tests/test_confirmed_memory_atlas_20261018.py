@@ -114,8 +114,8 @@ def test_source_withdrawal_hides_quote_and_keeps_own_body_and_history(reader_use
     current = research.serialize_record(memory, reader_user)["data"]
     assert current["origin_note"]["quote"] == note.quote
     assert current["sources"][0]["document_revision_id"] == str(edition.active_catalog_revision.document_revision_id)
-    edition.active_catalog_revision.fulltext_ready = False
-    edition.active_catalog_revision.save(update_fields=["fulltext_ready"])
+    edition.state = "withdrawn"
+    edition.save(update_fields=["state"])
     current = research.serialize_record(memory, reader_user)["data"]
     assert current["source_status"] == "unavailable"
     assert current["body"] == "制度与社会关系"

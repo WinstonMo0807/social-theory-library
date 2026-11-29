@@ -11,7 +11,7 @@ pytestmark = pytest.mark.django_db
 def setup_link(kind):
     person = Person.objects.create(preferred_name="验收人物", authority_status="verified")
     scholar = ScholarProfile.objects.create(person=person, slug=f"link-{uuid4()}", editorial_status="published")
-    target = KnowledgeNode.objects.create(node_type="concept", canonical_name_zh="验收概念", slug=f"node-{uuid4()}", status="published") if kind == "node" else Topic.objects.create(name="验收主题", slug=f"topic-{uuid4()}", editorial_status="published")
+    target = KnowledgeNode.objects.create(node_type="concept", canonical_name_zh="验收概念", slug=f"node-{uuid4()}", status="published") if kind == "node" else Topic.objects.create(name=f"验收主题-{uuid4()}", slug=f"topic-{uuid4()}", editorial_status="published")
     return scholar, target, f"/api/catalog/admin/scholars/{scholar.pk}/links/{kind}/"
 
 

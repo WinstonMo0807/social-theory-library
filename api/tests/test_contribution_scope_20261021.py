@@ -39,6 +39,8 @@ def test_two_chapters_one_contributor_survive_workflow_save_and_snapshot(admin_u
     _save_contributors(edition, serializer.validated_data, admin_user)
     saved = edition.contributions.get()
     assert saved.scope == scope and len(saved.scope["chapters"]) == 2
+    assert edition.citation_data["author"] == []
+    assert person.preferred_name not in edition.canonical_filename
     snapshot, _ = catalog_snapshot(edition)
     assert snapshot["contributions"][0]["scope"] == scope
     # An older client omitting scope must preserve the explicit chapter responsibility.

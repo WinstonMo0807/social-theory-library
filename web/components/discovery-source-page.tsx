@@ -20,7 +20,7 @@ export function DiscoverySourcePage({item}:{item:DiscoveryPassage}) {
   return <div className={styles.source}>
     <div className={styles.tools}>{hint&&<span>{hint==='table'?'含表格或量表':hint==='figure'?'含图示':'含公式'} · 按原页核对</span>}<button type="button" aria-expanded={open} onClick={()=>setOpen(value=>!value)}><FileImage size={16}/>{open?'收起原页':'查看原页'} · PDF {item.pdf_page}</button></div>
     {open&&<SourcePageCanvas item={item} onClose={()=>setOpen(false)}/>}
-    {hint?<details className={styles.ocr}><summary>查看 OCR 文字对照</summary><p>列关系、公式和数字以原页为准。</p>{excerpt}</details>:excerpt}
+    {hint?<details data-disclosure="collection" className={styles.ocr}><summary>查看 OCR 文字对照</summary><p>列关系、公式和数字以原页为准。</p>{excerpt}</details>:excerpt}
   </div>;
 }
 

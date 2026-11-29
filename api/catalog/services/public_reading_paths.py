@@ -58,7 +58,7 @@ def _pinned_groups(groups):
         editions[str(edition.pk)] = edition
         preferred.setdefault(str(edition.work_id), edition)
     for row in rows:
-        if row.get("node"):
+        if row.get("node") and not row.get("work"):
             row["material_kind"] = "node"
             continue
         edition = editions.get(str(row.get("edition"))) if row.get("edition") else preferred.get(str(row.get("work")))
@@ -75,7 +75,7 @@ def _pinned_groups(groups):
 def capture_reading_path_publication(path, *, actor, revision=None, change_note="发布阅读路径"):
     """Called inside authorized publication, including the legacy direct writer."""
     from catalog.services.reading_paths import reading_path_stage_groups
-    ReadingPath.objects.select_for_update().get(pk=path.pk)
+    path = ReadingPath.objects.select_for_update().get(pk=path.pk)
     groups = _pinned_groups(reading_path_stage_groups(path))
     from catalog.path_editor import ensure_path_dependencies
     ensure_path_dependencies(groups)
@@ -160,8 +160,18 @@ def _projection(path, raw, selected, versions, *, request=None, preview=False, c
                 "href": None, "reader_url": None, "source_status": "unavailable", "reason": "", "prerequisite": "", "learning_goal": "",
                 "is_required": bool(row.get("is_required")), "position": row.get("position", local_order), "reading_order": order, "substitutes": []}
             node, edition = nodes.get(str(row.get("node"))), editions.get(str(row.get("edition")))
-            eligible = node is not None if row.get("node") else bool(edition and str(edition.work_id) == str(row.get("work")))
-            if eligible:
+            public_work = edition is not None and str(edition.work_id) == str(row.get("work"))
+            if row.get("node") and row.get("work"):
+                # Historical dual links have no attribution for the item's free text.
+                # Expose only the independent public catalog record.
+                if node:
+                    material.update(node_id=str(node.pk), title=node.canonical_name_zh,
+                        href=f"/theories/nodes/{node.slug}", source_status="available")
+                elif public_work:
+                    material.update(bibliography(edition), kind="work", source_status="no_fulltext")
+                if row.get("status") == "withdrawn":
+                    material["source_status"] = "withdrawn"
+            elif node is not None or public_work:
                 material.update(learning_goal=str(row.get("learning_goal") or ""), reason=str(row.get("recommendation_reason") or ""), prerequisite=str(row.get("prerequisite") or ""))
                 if node:
                     material.update(node_id=str(node.pk), title=node.canonical_name_zh, href=f"/theories/nodes/{node.slug}", source_status="available")
@@ -190,8 +200,9 @@ def _projection(path, raw, selected, versions, *, request=None, preview=False, c
             flat.append(material)
             order += 1
         output_stages.append(stage)
-    visible = {row["id"]: row for row in flat if row["source_status"] not in {"unavailable", "withdrawn"}}
     original = {str(row.get("id")): row for group in groups for row in group.get("items", [])}
+    ambiguous = {key for key, row in original.items() if row.get("work") and row.get("node")}
+    visible = {row["id"]: row for row in flat if row["id"] not in ambiguous and row["source_status"] not in {"unavailable", "withdrawn"}}
     for material in flat:
         material["dependencies"] = [{"item_id": str(relation["item_id"]), "kind": relation["kind"], "title": visible[str(relation["item_id"])]["title"], "reason": str(relation.get("reason") or "")} for relation in original.get(material["id"], {}).get("dependencies", []) if material["id"] in visible and str(relation.get("item_id")) in visible]
     discipline = context["disciplines"].get(_id(raw.get("primary_discipline")))

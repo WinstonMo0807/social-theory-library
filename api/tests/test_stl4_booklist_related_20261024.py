@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 from uuid import uuid4
 
+from tests.v304_helpers import replace_fixture_revision
 import pytest
 from django.utils import timezone
 from rest_framework.exceptions import NotFound
@@ -62,7 +63,7 @@ def test_public_links_use_snapshot_membership_and_current_visibility(reader_user
     person = Person.objects.create(preferred_name="合成署名", authority_status="verified")
     profile = ScholarProfile.objects.create(person=person, slug="synthetic-related-scholar", editorial_status="published")
     revision.snapshot.update(knowledge={"topics": [{"id": str(topic.pk)}]}, contributions=[{"person_id": str(person.pk), "role": "author"}])
-    revision.save(update_fields=["snapshot"])
+    revision = replace_fixture_revision(revision)
     result = booklist_related.related(SimpleNamespace(user=reader_user), row.pk, query(row, "topics"))
     assert [value["id"] for value in result["topics"]] == [str(topic.pk)]
     assert all(value["id"] != str(unrelated.pk) for value in result["topics"])

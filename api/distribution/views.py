@@ -392,8 +392,11 @@ class AssetFileView(APIView):
             )
             if response is None:
                 return Response({"detail": "本地阅读副本路径不在允许目录内。"}, status=503)
-            return response
-        if settings.PUBLIC_DEPLOYMENT_MODE:
+            # Some Mac gateways can stat network volumes but block on static file opens.
+            # Stream through the existing Range handler after the same proxy and path checks.
+            if not settings.PROXY_STREAM_LIBRARY_FILES:
+                return response
+        elif settings.PUBLIC_DEPLOYMENT_MODE:
             return Response(
                 {"detail": "公网文件请求必须经过受信任的文件代理。"},
                 status=503,

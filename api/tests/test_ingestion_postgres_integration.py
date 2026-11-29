@@ -191,12 +191,16 @@ def test_postgres_ocr_pdf_locks_only_asset_with_nullable_source_asset(
         validation_status=Asset.ValidationStatus.VALID,
         source_asset=original,
     )
+    from catalog.services.page_geometry import native_geometry
+    with fitz.open(stream=payload,filetype="pdf") as document:
+        geometry = native_geometry(document[0])
     page = Page.objects.create(
         asset=normalized,
         index=1,
         text="OCR source text",
         normalized_text="ocr source text",
         text_source=Page.TextSource.OCR,
+        geometry=geometry,
         width=595,
         height=842,
     )
@@ -411,7 +415,7 @@ def test_postgres_duplicate_upload_task_delivery_has_one_database_claim(
     ).count() == 1
 
 
-def test_postgres_interrupted_upload_worker_is_requeued_with_new_claim(
+def test_postgres_interrupted_upload_worker_resumes_original_claim(
     admin_user,
     settings,
 ):
@@ -434,14 +438,16 @@ def test_postgres_interrupted_upload_worker_is_requeued_with_new_claim(
         started_at=stale_time,
     )
 
-    with patch("ingestion.services.dispatch._task_for_kind") as task_factory:
+    with patch("ingestion.services.dispatch._task_for_kind") as task_factory, patch(
+        "ingestion.services.dispatch.broker_task_ids", return_value=set()
+    ):
         recovered = recover_ingestion_dispatches()
 
     item.refresh_from_db()
     assert recovered == {"candidates": 1, "scheduled": 1, "reset": 1}
     assert item.status == UploadItem.Status.RECEIVED
     assert item.dispatch_status == UploadItem.DispatchStatus.QUEUED
-    assert item.dispatch_task_id != old_task_id
+    assert item.dispatch_task_id == old_task_id
     task_factory.return_value.apply_async.assert_called_once_with(
         args=[str(item.id)],
         task_id=item.dispatch_task_id,

@@ -176,7 +176,9 @@ def test_discovery_recovery_keeps_original_generation_and_saved_fragments(status
     with patch("catalog.services.discovery_indexing._dispatch") as dispatch:
         with django_capture_on_commit_callbacks(execute=True):
             result = recover_interrupted_job(job.pk)
-        dispatch.assert_called_once_with(job.pk if status == "running" else str(job.pk), result.task_id)
+        dispatch.assert_called_once()
+        assert dispatch.call_args.args == (job.pk if status == "running" else str(job.pk), result.task_id)
+        assert dispatch.call_args.kwargs in ({}, {"countdown": 0})
     job.refresh_from_db(); state.refresh_from_db()
     assert job.status == "pending" and job.progress == 40 and job.stats["completed_units"] == 3
     assert (job.task_id == original_id) == (status == "pending")

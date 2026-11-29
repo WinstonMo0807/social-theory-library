@@ -19,7 +19,8 @@ def cleanup_item(admin_user, settings, tmp_path):
     asset.file.save("original.pdf", ContentFile(payload), save=True)
     item = UploadItem.objects.create(batch=UploadBatch.objects.create(created_by=admin_user),
         source_filename="synthetic.pdf", asset=asset, status="ready", staging_status="cleanup_pending",
-        staging_backend="r2", sha256=asset.sha256, byte_size=len(payload), staging_file_size=len(payload), file="incoming/synthetic.pdf")
+        staging_backend="r2", staging_object_key="staging/pending.pdf", sha256=asset.sha256,
+        byte_size=len(payload), staging_file_size=len(payload), file="incoming/synthetic.pdf")
     item.staging_object_key = f"staging/{item.pk}.pdf"
     item.save(update_fields=["staging_object_key"])
     return item, asset

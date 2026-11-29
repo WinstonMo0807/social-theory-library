@@ -93,50 +93,31 @@ def test_administrator_manages_ordinary_user_but_owner_controls_roles(
     api_client,
     settings,
 ):
+    from .test_admin_configuration import account_operation
+
     admin = _user("user-admin", User.Role.ADMIN)
     peer_admin = _user("peer-admin", User.Role.ADMIN)
     reader = _user("managed-reader", User.Role.READER)
     owner = _owner(settings)
 
     api_client.force_authenticate(admin)
-    renamed = api_client.patch(
-        f"/api/auth/users/{reader.id}/",
-        {"display_name": "Renamed reader"},
-        format="json",
-    )
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin.pk))
+    renamed = account_operation(api_client, reader, "update", {"display_name": "Renamed reader"})
     assert renamed.status_code == 200
-    role_denied = api_client.patch(
-        f"/api/auth/users/{reader.id}/",
-        {"role": User.Role.EDITOR},
-        format="json",
-    )
+    role_denied = account_operation(api_client, reader, "update", {"role": User.Role.EDITOR})
     assert role_denied.status_code == 403
-    owner_denied = api_client.patch(
-        f"/api/auth/users/{owner.id}/",
-        {"display_name": "not allowed"},
-        format="json",
-    )
+    owner_denied = account_operation(api_client, owner, "update", {"display_name": "not allowed"})
     assert owner_denied.status_code == 403
-    peer_admin_denied = api_client.patch(
-        f"/api/auth/users/{peer_admin.id}/",
-        {"is_active": False},
-        format="json",
-    )
+    peer_admin_denied = account_operation(api_client, peer_admin, "update", {"is_active": False})
     assert peer_admin_denied.status_code == 403
 
     api_client.force_authenticate(owner)
-    promoted = api_client.patch(
-        f"/api/auth/users/{reader.id}/",
-        {"role": User.Role.EDITOR},
-        format="json",
-    )
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(owner.pk))
+    promoted = account_operation(api_client, reader, "update", {"role": User.Role.EDITOR})
     assert promoted.status_code == 200
-    assert promoted.data["role"] == User.Role.EDITOR
-    reviewer_denied = api_client.patch(
-        f"/api/auth/users/{reader.id}/",
-        {"role": User.Role.REVIEWER},
-        format="json",
-    )
+    reader.refresh_from_db()
+    assert reader.role == User.Role.EDITOR
+    reviewer_denied = account_operation(api_client, reader, "update", {"role": User.Role.REVIEWER})
     assert reviewer_denied.status_code == 400
     owner_row = api_client.get(f"/api/auth/users/{owner.id}/")
     assert owner_row.status_code == 200
@@ -153,6 +134,7 @@ def test_profile_and_admin_updates_cannot_transfer_or_release_owner_identity(
     owner = _owner(settings)
 
     api_client.force_authenticate(reader)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(reader.pk))
     reader_claim = api_client.patch(
         "/api/auth/me/",
         {"email": "  WINSTON@EXAMPLE.TEST  "},
@@ -163,6 +145,7 @@ def test_profile_and_admin_updates_cannot_transfer_or_release_owner_identity(
     assert reader.email == "v301-identity-reader@example.test"
 
     api_client.force_authenticate(owner)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(owner.pk))
     owner_release = api_client.patch(
         "/api/auth/me/",
         {"email": "replacement@example.test"},
@@ -173,6 +156,7 @@ def test_profile_and_admin_updates_cannot_transfer_or_release_owner_identity(
     assert owner.email == "winston@example.test"
 
     api_client.force_authenticate(admin)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin.pk))
     admin_claim = api_client.patch(
         f"/api/auth/users/{reader.id}/",
         {"email": "Winston@Example.Test"},
@@ -422,7 +406,7 @@ def test_django_admin_site_is_owner_only(settings):
     assert middleware(owner_request).status_code == 200
 
 
-def test_editor_publish_and_owner_delete_are_enforced_on_ingestion_endpoints(
+def test_editor_publish_and_staff_recycle_are_enforced_on_ingestion_endpoints(
     api_client,
     settings,
 ):
@@ -434,8 +418,12 @@ def test_editor_publish_and_owner_delete_are_enforced_on_ingestion_endpoints(
     api_client.force_authenticate(editor)
     assert api_client.post(f"/api/ingestion/items/{missing_item}/publish/", {}).status_code == 404
 
-    api_client.force_authenticate(admin)
+    reader = _user("recycle-reader", User.Role.READER)
+    api_client.force_authenticate(reader)
     assert api_client.post(f"/api/ingestion/items/{missing_item}/delete/", {}).status_code == 403
+
+    api_client.force_authenticate(admin)
+    assert api_client.post(f"/api/ingestion/items/{missing_item}/delete/", {}).status_code == 404
 
     api_client.force_authenticate(owner)
     assert api_client.post(f"/api/ingestion/items/{missing_item}/delete/", {}).status_code == 404

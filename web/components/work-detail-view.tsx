@@ -10,6 +10,7 @@ import { SharedCitationButton } from "./shared-citation-overlay";
 import { WorkCitationPanel } from "./work-citation-panel";
 import { MediaPlacement } from "./media-placement";
 import { WorkDetailEvidence } from "./work-detail-evidence";
+import { WorkReaderSessionRefresh } from "./work-reader-session-refresh";
 import { BookCard, BookCover } from "./ui";
 import { Dialog } from "./ui/dialog";
 import { Tabs } from "./ui/tabs";
@@ -53,6 +54,8 @@ function WorkDetailContent({ work, relatedWorks = [], preview, footer }: Props) 
   const version = work.version;
   const versions = work.versions?.length ? work.versions : version ? [version] : [];
   const readable = Boolean(!preview && work.readerHref);
+  const loginRequired = !preview && !readable && version?.access_state === "registered";
+  const loginHref = `/login?next=${encodeURIComponent(`/works/${work.slug}`)}`;
   const translators = version?.contributors.filter(row => row.role === "translator" && row.scope?.kind !== "chapter").map(row => row.person.preferred_name).join("、");
   const tags = [...(work.theories ?? []).map(row => ({ ...row, href: `/theories/nodes/${row.slug}` })), ...(work.topics ?? []).map(row => ({ ...row, href: `/topics/${row.slug}` }))];
   const missing = [!work.author || work.author === "作者待补" ? "作者" : "", !version?.publication_year ? "出版年" : "", !version?.publisher ? "出版机构" : ""].filter(Boolean);
@@ -70,11 +73,11 @@ function WorkDetailContent({ work, relatedWorks = [], preview, footer }: Props) 
     { key: "versions", title: article ? "版本与获取" : "版本信息", content: <div className={article && relations?.journal_issues.length ? styles.issueLayout : undefined}><VersionTable versions={versions} selectedId={work.editionId} preview={Boolean(preview)} />{article ? <JournalIssues work={work} preview={Boolean(preview)} /> : null}</div> },
     { key: "chapters", title: article ? "章节与内容" : "章节预览", content: <WorkContents work={work} preview={Boolean(preview)} /> },
     { key: "scholars", title: "相关学者", content: <><ContributorRoles version={version} preview={Boolean(preview)} /><RelatedSidebar work={work} preview={Boolean(preview)} /></> },
-    { key: "related", title: "相关著作", content: <div className={styles.relatedBooks}>{related.length ? related.map(item => <BookCard key={item.workId || item.id} work={item} />) : <Empty>尚无已确认的相关公开著作。</Empty>}</div> },
+    { key: "related", title: "相关著作", content: <div className={styles.relatedBooks}>{related.length ? related.map(item => preview ? <div key={item.workId || item.id}><strong>{item.title}</strong><p>{item.author}</p></div> : <BookCard key={item.workId || item.id} work={item} />) : <Empty>尚无已确认的相关公开著作。</Empty>}</div> },
     { key: "concepts", title: "相关概念", content: <div className={styles.linkRows}>{relations?.concepts.length ? relations.concepts.map(row => <RelationLink key={row.id} href={`/theories/nodes/${row.slug}`} title={row.name} summary={row.summary} preview={Boolean(preview)} />) : <Empty>尚无已确认的公开概念关联。</Empty>}</div> },
     { key: "topics", title: "相关专题", content: <RelationCards work={work} kind="curations" preview={Boolean(preview)} /> },
     { key: "paths", title: "学习路径", content: <RelationCards work={work} kind="reading_paths" preview={Boolean(preview)} /> },
-    { key: "citation", title: article ? "摘要与引用" : "研究资料", content: <><WorkDetailEvidence work={work} preview={Boolean(preview)} />{preview ? <Empty>草稿预览不执行公共引用、收藏和下载。</Empty> : work.editionId ? <WorkCitationPanel editionId={work.editionId} /> : <Empty>当前尚无可引用的公开版本。</Empty>}</> },
+    { key: "citation", title: article ? "摘要与引用" : "研究资料", content: <><WorkDetailEvidence work={work} preview={Boolean(preview)} />{preview ? <Empty>发布后，读者可以在这里引用作品。</Empty> : work.editionId ? <WorkCitationPanel editionId={work.editionId} /> : <Empty>当前尚无可引用的公开版本。</Empty>}</> },
   ];
   const section = (key: string) => baseSections.find(row => row.key === key)!;
   const contributorDetails = <section data-content-section className={styles.contributorDetails}><header data-section-heading>版本责任者</header><ContributorRoles version={version} preview={Boolean(preview)} /></section>;
@@ -84,6 +87,7 @@ function WorkDetailContent({ work, relatedWorks = [], preview, footer }: Props) 
   ] : baseSections.filter(row => row.key !== "scholars" || mobile || active === "scholars").map(row => row.key === "citation" ? { ...row, content: <>{row.content}{contributorDetails}</> } : row);
   const mobileSections = [{ key: "summary", title: "内容简介", content: <Summary text={work.summary} /> }, ...sections];
   return <>
+    {!preview ? <WorkReaderSessionRefresh loginRequired={loginRequired} /> : null}
     <div className={`page-shell work-detail ${styles.page} ${article ? styles.article : ""}`} data-work-kind={article ? "article" : "book"} data-work-readable={readable}>
       {preview ? <div className="admin-page-preview-banner" role="status"><ShieldCheck size={16} /><strong>草稿预览</strong><span>{preview.draftRevision ? `已保存草稿第 ${preview.draftRevision.revision} 版` : "当前编目草稿"}{preview.draftRevision?.hasConflict ? "，存在待处理冲突" : "，尚未向读者公开"}</span><Link href={preview.returnHref}>返回编辑</Link></div> : null}
       <nav className={`breadcrumbs ${styles.breadcrumbs}`} aria-label="当前位置">{preview ? <span>前台页面效果 / {work.title}</span> : <><Link href="/home">首页</Link><span>›</span><Link href="/explore">书库检索</Link><span>›</span><span>{work.kind}</span><span>›</span><span aria-current="page">{work.title}</span></>}</nav>
@@ -104,7 +108,7 @@ function WorkDetailContent({ work, relatedWorks = [], preview, footer }: Props) 
         </aside>
         {tags.length ? <div className={styles.tags}>{tags.map(tag => preview ? <span key={tag.href}>{tag.name}</span> : <Link key={tag.href} href={tag.href}>{tag.name}</Link>)}</div> : null}
         {!article ? <div className={`work-summary ${styles.summary}`}><h2>内容简介</h2><Summary text={work.summary} /></div> : null}
-        {!preview && (!readable || missing.length > 0) ? <div className={styles.sourceNotice}><Info size={16} /><p>{!readable ? "当前版本暂无可在线阅读的公开文件，可查看书目信息及其他版本。" : ""}{missing.length > 0 ? ` ${missing.join("、")}信息尚待补充。` : ""}</p></div> : null}
+        {!preview && (!readable || missing.length > 0) ? <div className={styles.sourceNotice}><Info size={16} /><p>{loginRequired ? <>此版本须登录后在线阅读。<Link href={loginHref}>登录阅读</Link></> : !readable ? "当前版本暂无可在线阅读的文件，可查看书目信息及其他版本。" : ""}{missing.length > 0 ? ` ${missing.join("、")}信息尚待补充。` : ""}</p></div> : null}
       </section>
       <div className={`work-body ${styles.body}`}>
         {mobile && !article ? <div className={styles.accordions}>{mobileSections.map(row => <details data-disclosure="collection" key={row.key} open={Boolean(expanded[row.key])} onToggle={event => { const open = event.currentTarget.open; setExpanded(current => current[row.key] === open ? current : { ...current, [row.key]: open }); }}><summary>{row.title}<ChevronDown size={16} /></summary>{expanded[row.key] ? <div id={`work-section-${row.key}`}>{row.content}</div> : null}</details>)}</div> : <><Tabs className={styles.tabs} aria-label="作品详情" items={sections.map(row => ({ value: row.key, label: row.title, id: `work-tab-${row.key}`, panelId: `work-section-${row.key}` }))} value={active} onChange={setActive} />{sections.map(row => <section className={styles.tabPanel} id={`work-section-${row.key}`} role="tabpanel" aria-labelledby={`work-tab-${row.key}`} tabIndex={0} hidden={active !== row.key} key={row.key}>{active === row.key ? <><h2>{row.title}</h2>{row.content}</> : null}</section>)}</>}

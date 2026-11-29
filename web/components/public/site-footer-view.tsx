@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { NavigationLink as Link } from "../navigation-link";
 import { BrandImage } from "../brand-image";
 import type { SiteConfig } from "@/lib/site-config";
 

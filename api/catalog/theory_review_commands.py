@@ -32,7 +32,7 @@ class TheoryReviewInput(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - self.fields.keys():
-            raise ValidationError("审核请求含未知字段，请重新读取原任务。")
+            raise ValidationError({"non_field_errors": ["审核请求含未知字段，请重新读取原任务。"]})
         return super().to_internal_value(data)
 
 

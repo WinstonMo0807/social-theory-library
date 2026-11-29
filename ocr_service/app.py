@@ -27,12 +27,15 @@ from toc_layout import repair_contents
 app = FastAPI(title="Social Theory Library OCR", version="4.0.0-rapidocr-2")
 PRIMARY_LANGUAGE = os.getenv("OCR_PRIMARY_LANGUAGE", "ch")
 RENDER_DPI = int(os.getenv("OCR_RENDER_DPI", "180"))
+MIN_RENDER_LONG_EDGE = 2048
 MAX_PAGES = int(os.getenv("OCR_MAX_PAGES", "2000"))
 CPU_THREADS = max(1, min(int(os.getenv("OCR_CPU_THREADS", "1")), 4))
 MODEL_LOCK = threading.Lock()
 PROCESS_POOL_LOCK = threading.Lock()
 OCR_PROCESS_POOL = None
 RUNTIME_WORKER_PID = None
+RUNTIME_WORKER_TASKS = 0
+MAX_TASKS_PER_WORKER = 16
 REQUESTS = OrderedDict()
 REQUEST_GATE = asyncio.Lock()
 MAX_REQUESTS = 32
@@ -54,18 +57,20 @@ def ocr_process_pool() -> ProcessPoolExecutor:
             OCR_PROCESS_POOL = ProcessPoolExecutor(
                 max_workers=1,
                 mp_context=multiprocessing.get_context("spawn"),
+                max_tasks_per_child=MAX_TASKS_PER_WORKER,
             )
         return OCR_PROCESS_POOL
 
 
 def discard_ocr_process_pool(executor: ProcessPoolExecutor | None = None) -> None:
-    global OCR_PROCESS_POOL, RUNTIME_WORKER_PID
+    global OCR_PROCESS_POOL, RUNTIME_WORKER_PID, RUNTIME_WORKER_TASKS
     with PROCESS_POOL_LOCK:
         current = OCR_PROCESS_POOL
         if current is None or (executor is not None and current is not executor):
             return
         OCR_PROCESS_POOL = None
         RUNTIME_WORKER_PID = None
+        RUNTIME_WORKER_TASKS = 0
         for state in MODEL_STATUS["engines"].values():
             state.update(loaded=False, inference_success=False)
     current.shutdown(wait=False, cancel_futures=True)
@@ -80,7 +85,7 @@ def _execute_with_model_status(function, args, kwargs):
 
 
 async def run_in_ocr_process(function, /, *args, **kwargs):
-    global RUNTIME_WORKER_PID
+    global RUNTIME_WORKER_PID, RUNTIME_WORKER_TASKS
     executor = ocr_process_pool()
     job = partial(_execute_with_model_status, function, args, kwargs)
     try:
@@ -91,7 +96,15 @@ async def run_in_ocr_process(function, /, *args, **kwargs):
     # Spawned globals are separate. Return both successful and failed inference
     # state; a malformed PDF alone must not invalidate an already working engine.
     MODEL_STATUS.update(status)
+    RUNTIME_WORKER_TASKS = RUNTIME_WORKER_TASKS + 1 if worker_pid == RUNTIME_WORKER_PID else 1
     RUNTIME_WORKER_PID = worker_pid
+    if RUNTIME_WORKER_TASKS >= MAX_TASKS_PER_WORKER:
+        # Native allocations accumulated across page requests during a full
+        # book. The executor retires this worker after its completed result;
+        # the next request loads identical models in one fresh worker.
+        RUNTIME_WORKER_PID = None
+        for state in MODEL_STATUS["engines"].values():
+            state.update(loaded=False, inference_success=False)
     if failure is not None:
         raise failure
     return result
@@ -318,7 +331,6 @@ def _parse_pdf_path(
                 raise HTTPException(status_code=400, detail="page_numbers contains an invalid PDF page.")
 
         pages = []
-        matrix = fitz.Matrix(RENDER_DPI / 72, RENDER_DPI / 72)
         # OCR model instances are process-wide singletons and are not
         # assumed to be safe for concurrent inference. Health endpoints do not
         # acquire this lock and remain responsive while a document is running.
@@ -326,6 +338,12 @@ def _parse_pdf_path(
             for index, page in enumerate(document, start=1):
                 if selected_pages is not None and index not in selected_pages:
                     continue
+                # Some scans encode a full book page in a 41 x 71 point box.
+                # Fixed DPI alone reduced those pages to 103 x 178 pixels.
+                # Preserve normal/larger rendering and give tiny page boxes
+                # a bounded, useful raster size without changing the PDF.
+                scale = max(RENDER_DPI / 72, MIN_RENDER_LONG_EDGE / max(page.rect.width, page.rect.height))
+                matrix = fitz.Matrix(scale, scale)
                 pixmap = page.get_pixmap(matrix=matrix, alpha=False, colorspace=fitz.csRGB)
                 image = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(
                     pixmap.height,
@@ -348,7 +366,7 @@ def _parse_pdf_path(
                             "coordinate_space": "rendered_pixels",
                             "render_width": pixmap.width,
                             "render_height": pixmap.height,
-                            "render_dpi": RENDER_DPI,
+                            "render_dpi": scale * 72,
                             "render_matrix": list(matrix),
                             "page_rect": list(page.rect),
                             "crop_box": list(page.cropbox),
@@ -402,7 +420,7 @@ async def readiness(
 
     def component_ready(name: str, state: dict) -> bool:
         if probe is not None and name in probe.get("components", {}):
-            return bool(probe["components"][name].get("available"))
+            return RUNTIME_WORKER_PID is not None and bool(probe["components"][name].get("available"))
         return RUNTIME_WORKER_PID is not None and bool(state.get("inference_success"))
 
     primary = _engine_state(PRIMARY_LANGUAGE)
@@ -415,6 +433,8 @@ async def readiness(
         "runtime_verified": all(required),
         "engine": "RapidOCR", "model": MODEL_ID, "model_revision": MODEL_REVISION,
         "runtime_worker_pid": RUNTIME_WORKER_PID,
+        "runtime_worker_completed_tasks": RUNTIME_WORKER_TASKS,
+        "max_tasks_per_worker": MAX_TASKS_PER_WORKER,
         "installation_probe": {
             "checked_at": (manifest_probe.get("probe") or {}).get("checked_at"),
             "components": manifest_components,

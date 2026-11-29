@@ -51,13 +51,13 @@ export function adminLoginHref(pathname: string, search: string, hash = "") {
 }
 
 export function adminTaskScope(pathname: string) {
-  if (/^\/admin\/visual-review(?:\/|$)/.test(pathname)) return { title: "预览与批注", detail: "在实际页面上标记并保存修改意见。" };
-  if (/^\/admin\/welcome(?:\/|$)/.test(pathname)) return { title: "欢迎页", detail: "保存草稿、预览与发布分别处理。" };
-  if (/^\/admin\/support\/feedback(?:\/|$)/.test(pathname)) return { title: "反馈处理", detail: "保留读者原始提交，记录内部处理过程；状态更新不会自动发送邮件。" };
-  if (/^\/admin\/(uploads|review|publication|cataloging|intake)(?:\/|$)/.test(pathname) || pathname === "/admin") return { title: "待办与上架", detail: "上传来源、作品与出版版本分别保留。保存草稿、确认发布和公开结果各自核验；不会仅凭任务已接收显示完成。" };
-  if (/^\/admin\/(library|media)(?:\/|$)/.test(pathname)) return { title: "馆藏", detail: "文件和阅读操作以当前出版版本为准。原件、历史文件、人工确认和读者私人记录保留；媒体上传不自动公开。" };
-  if (/^\/admin\/(reading-paths|recommendations|about)(?:\/|$)/.test(pathname)) return { title: pathname.startsWith("/admin/about") ? "网站与关于书库" : "推荐与策展", detail: "保存草稿、实时预览与正式发布分别处理。" };
-  if (/^\/admin\/(processing|status|system-health|query-lexicon|semantic-index)(?:\/|$)/.test(pathname)) return { title: "处理与服务", detail: "检测结果有自己的检查时间与适用范围。重试和恢复以接口权限及原任务记录为准，服务可连接不等于当前对象已处理正确。" };
-  if (/^\/admin\/(settings|distribution|storage|backups|users|analytics)(?:\/|$)/.test(pathname)) return { title: "系统管理", detail: "设置、备份、用户和审计各有权限与作用范围。敏感操作仍限Owner；任务完成不替代结果核验，备份存在不替代恢复演练。" };
-  return { title: "知识与关联", detail: "规范对象、原始署名、候选和人工关系分别管理。编辑范围与公开页面来源从对象信息读取，草稿修改不自动成为公开事实。" };
+  if (/^\/admin\/visual-review(?:\/|$)/.test(pathname)) return { title: "预览与批注", detail: "直接在预览页标出需要修改的地方。" };
+  if (/^\/admin\/welcome(?:\/|$)/.test(pathname)) return { title: "欢迎页", detail: "先存草稿，预览后再发布欢迎页。" };
+  if (/^\/admin\/support\/feedback(?:\/|$)/.test(pathname)) return { title: "反馈处理", detail: "在这里记录处理进展。需要回复读者时，请另行发邮件。" };
+  if (/^\/admin\/(uploads|review|publication|cataloging|intake)(?:\/|$)/.test(pathname) || pathname === "/admin") return { title: "待办与上架", detail: "打开收件后，先核对作品与版本，再检查哪些内容可以上架。" };
+  if (/^\/admin\/(library|media)(?:\/|$)/.test(pathname)) return { title: "馆藏", detail: "按版本查找文件、核对原件和查看阅读设置。上传图片后可选择展示位置。" };
+  if (/^\/admin\/(reading-paths|recommendations|about)(?:\/|$)/.test(pathname)) return { title: pathname.startsWith("/admin/about") ? "网站与关于书库" : "推荐与策展", detail: "编辑推荐和页面内容，预览满意后再发布。" };
+  if (/^\/admin\/(processing|status|system-health|query-lexicon|semantic-index)(?:\/|$)/.test(pathname)) return { title: "处理与服务", detail: "打开任务可查看最近一次处理时间、失败原因和重试结果。" };
+  if (/^\/admin\/(settings|distribution|storage|backups|users|analytics)(?:\/|$)/.test(pathname)) return { title: "系统管理", detail: "在这里管理账号、备份和审计记录。部分操作仅限站点所有者。" };
+  return { title: "知识与关联", detail: "核对原文署名和条目关系，存为草稿后可继续编辑。" };
 }

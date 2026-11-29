@@ -69,7 +69,7 @@ def test_legacy_note_returns_empty_labels_and_explicit_clear_does_not_change_bod
 @pytest.mark.parametrize("tags", [["x" * 41], [str(i) for i in range(13)], [42], [{"label": "不可用"}], None, "不是数组"])
 def test_invalid_labels_do_not_create_notes(api_client, reader_user, annotation_source, tags):
     response = create_note(api_client, reader_user, annotation_source, tags=tags)
-    assert response.status_code == 400 and "tags" in response.data
+    assert response.status_code == 400 and "tags" in response.data["error"]["detail"]
     assert not Annotation.objects.filter(user=reader_user).exists()
 
 
@@ -115,7 +115,7 @@ def test_retention_off_preserves_existing_edit_and_blocks_new_tags(api_client, r
 @pytest.mark.parametrize("page_index", [0, 2, True, "1"])
 def test_selector_page_cannot_disagree_with_page_identity(api_client, reader_user, annotation_source, page_index):
     response = create_note(api_client, reader_user, annotation_source, selector={"page_index": page_index})
-    assert response.status_code == 400 and "selector" in response.data
+    assert response.status_code == 400 and "selector" in response.data["error"]["detail"]
 
 
 def test_existing_note_cannot_be_moved_with_stale_selector(api_client, reader_user, annotation_source):
@@ -171,7 +171,9 @@ def test_request_collision_with_another_owner_uses_generic_conflict(api_client, 
     own_conflict = create_note(api_client, reader_user, annotation_source, request_id=request_id, body="另一内容")
     other_conflict = create_note(api_client, admin_user, annotation_source, request_id=request_id, body="另一内容")
     assert own_conflict.status_code == other_conflict.status_code == 409
-    assert own_conflict.data == other_conflict.data
+    for key in ("code", "detail", "status"):
+        assert own_conflict.data["error"].get(key) == other_conflict.data["error"].get(key)
+    assert own_conflict.data["error"]["detail"]
     assert not Annotation.objects.filter(user=admin_user).exists()
     assert Annotation.objects.get(pk=request_id).user_id == reader_user.id
 

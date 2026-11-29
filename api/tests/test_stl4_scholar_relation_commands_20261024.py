@@ -50,7 +50,8 @@ def test_stop_prevents_late_create_and_receipt_is_private(api_client, admin_user
 def test_public_relation_uses_published_person_names(admin_user):
     first, second = profiles()
     EditorialRevision.objects.create(target_type="scholar_profile", target_id=first.pk, revision=1, status="published", materialized_preview={"slug": first.slug, "person": {"preferred_name": "公开姓名"}}, idempotency_key=str(uuid4()))
-    Person.objects.filter(pk=first.person_id).update(preferred_name="未发布姓名")
+    first.person.preferred_name = "未发布姓名"
+    first.person.save(update_fields=["preferred_name"])
     saved = service.save_relation(None, {"source_scholar": str(first.pk), "target_scholar": str(second.pk), "relation_type": "influence", "direction": "directed", "summary": "验收说明", "source": "验收出处"}, admin_user)
     service.publish_relation(saved["id"], saved["edit_version"], admin_user)
     relation = ScholarRelation.objects.get(pk=saved["id"])

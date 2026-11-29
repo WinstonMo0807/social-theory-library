@@ -43,6 +43,7 @@ class OcrServiceConcurrencyTests(unittest.IsolatedAsyncioTestCase):
         probe = {'components': {'ocr:ch': {'available': True}}}
         with patch.object(ocr_app, 'cache_inventory', return_value={'root_writable': True}), \
              patch.object(ocr_app, 'run_in_ocr_process', new=AsyncMock(return_value=probe)), \
+             patch.object(ocr_app, 'RUNTIME_WORKER_PID', 123), \
              patch.object(ocr_app, 'PRIMARY_LANGUAGE', 'ch'):
             response = await ocr_app.readiness(deep=True)
         self.assertEqual(response.status_code, 200)
@@ -76,6 +77,29 @@ class OcrServiceConcurrencyTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(geometry['render_width'],rendered['width'])
             self.assertEqual(geometry['render_height'],rendered['height'])
             self.assertEqual(rendered['blocks'][0]['bbox'],[20,30,100,60])
+
+    def test_tiny_pdf_page_preserves_ocr_pixels_and_coordinate_transform(self):
+        for width, height in [(41, 71), (600, 1000)]:
+            with self.subTest(size=(width, height)), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / 'page.pdf'
+                document = ocr_app.fitz.open()
+                document.new_page(width=width, height=height)
+                document.save(path)
+                document.close()
+                with patch.object(ocr_app, 'recognize', return_value=[]) as recognize:
+                    result = ocr_app._parse_pdf_path(path, primary='ch', layout=False, page_numbers='1')
+                page = result['pages'][0]
+                geometry = page['geometry']
+                self.assertGreaterEqual(max(page['width'], page['height']), 2048)
+                self.assertEqual(recognize.call_args.args[0].shape[:2], (page['height'], page['width']))
+                matrix = ocr_app.fitz.Matrix(geometry['render_matrix'])
+                point = ocr_app.fitz.Point(10, 20)
+                recovered = (point * matrix) * ~matrix
+                self.assertAlmostEqual(recovered.x, point.x, places=4)
+                self.assertAlmostEqual(recovered.y, point.y, places=4)
+                self.assertAlmostEqual(geometry['render_dpi'] / 72, matrix.a)
+                if height == 1000:
+                    self.assertEqual(page['height'], 2500)  # Existing larger rasters are unchanged.
 
     async def test_worker_status_returns_to_http_process_and_dies_with_worker(self):
         from concurrent.futures import Future
@@ -173,6 +197,23 @@ class OcrServiceConcurrencyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kwargs["primary"], "ch")
         self.assertNotIn("fallback", kwargs)
         self.assertEqual(kwargs["page_numbers"], "1")
+
+    async def test_completed_page_boundary_recycles_worker_without_losing_results(self):
+        ocr_app.discard_ocr_process_pool()
+        with patch.object(ocr_app, 'MAX_TASKS_PER_WORKER', 2):
+            try:
+                first = await asyncio.wait_for(ocr_app.run_in_ocr_process(ocr_app.os.getpid), 8)
+                second = await asyncio.wait_for(ocr_app.run_in_ocr_process(ocr_app.os.getpid), 8)
+                self.assertEqual(first, second)
+                self.assertIsNone(ocr_app.RUNTIME_WORKER_PID)
+                with patch.object(ocr_app, 'cache_inventory', return_value={'root_writable': True}):
+                    self.assertFalse(json.loads((await ocr_app.readiness()).body)['runtime_verified'])
+                third = await asyncio.wait_for(ocr_app.run_in_ocr_process(ocr_app.os.getpid), 8)
+                self.assertNotEqual(first, third)
+                self.assertEqual(ocr_app.RUNTIME_WORKER_PID, third)
+                self.assertEqual(ocr_app.RUNTIME_WORKER_TASKS, 1)
+            finally:
+                ocr_app.discard_ocr_process_pool()
 
     def test_process_pool_is_single_worker_and_uses_spawn(self):
         executor = ocr_app.ocr_process_pool()

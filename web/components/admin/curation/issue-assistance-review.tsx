@@ -29,7 +29,7 @@ export function IssueAssistanceReview({owner,onApplied,issueId,version,selection
   const taskId=task?.id,taskRunning=Boolean(taskPollDelay(task||{}));
   useUnsavedForm({pending,recovery,edits},{pending:null,recovery:"",edits:{}});
   useEffect(()=>{onDirty(Boolean(Object.keys(edits).length));return()=>onDirty(false);},[edits,onDirty]);
-  useEffect(()=>{const controller=new AbortController();lifetime.current=controller;queueMicrotask(()=>{if(controller.signal.aborted)return;try{const saved=sessionStorage.getItem(storageKey)||"";if(saved&&!/^[0-9a-f-]{36}$/i.test(saved))throw Error("原操作编号格式异常，请保留本页并核对助手任务历史。");setRecovery(saved);onPending(Boolean(saved));setReady(true);}catch(reason){setError(reason instanceof Error?reason.message:"浏览器不能保留请求编号，请保留当前页面。");}});return()=>controller.abort();},[storageKey,onPending]);
+  useEffect(()=>{const controller=new AbortController();lifetime.current=controller;queueMicrotask(()=>{if(controller.signal.aborted)return;try{const saved=sessionStorage.getItem(storageKey)||"";if(saved&&!/^[0-9a-f-]{36}$/i.test(saved))throw Error("无法识别上次操作的编号。请保持页面打开，到助手任务记录中核对。");setRecovery(saved);onPending(Boolean(saved));setReady(true);}catch(reason){setError(reason instanceof Error?reason.message:"浏览器不能保留请求编号，请保留当前页面。");}});return()=>controller.abort();},[storageKey,onPending]);
   function clearRecovery(){try{sessionStorage.removeItem(storageKey);}catch{setError("原结果已收到，但浏览器不能清除恢复标记。请保留此页并稍后查询。");return false;}setRecovery("");setPending(null);onPending(false);return true;}
   async function lookup(cancel=false){
     if(!ready||!recovery||inFlight.current)return;inFlight.current=true;setBusy(true);setError("");

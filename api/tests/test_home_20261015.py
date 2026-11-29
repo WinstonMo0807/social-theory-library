@@ -76,6 +76,15 @@ def test_home_rechecks_public_targets_and_uses_published_snapshots(api_client, a
     assert [row["title"] for row in payload["issues"]] == [f"已发布策划{index}" for index in range(4)]
     assert payload["issue"] == payload["issues"][0]
     assert payload["issue_count"] == 5
+    with patch("catalog.home_views.public_layout", side_effect=AssertionError("unused layout")), \
+         patch("catalog.home_views.public_hot_searches", side_effect=AssertionError("unused searches")):
+        welcome = api_client.get("/api/catalog/welcome/").json()
+    assert welcome["config"] == payload["config"]
+    assert welcome["works"] == payload["works"]
+    assert welcome["scholars"] == [{key: row[key] for key in ("slug", "person")} for row in payload["scholars"][:3]]
+    assert welcome["topics"] == [{key: row[key] for key in ("id", "name", "slug")} for row in payload["topics"][:4]]
+    assert welcome["issue"] == {key: payload["issue"].get(key) for key in ("slug", "title", "introduction", "cover_url", "cover_media")}
+
     assert RecommendationPolicy.objects.count() == policy_count
     assert RecommendationSnapshot.objects.count() == 1
     api_client.force_authenticate(admin_user)

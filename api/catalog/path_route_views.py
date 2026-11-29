@@ -109,6 +109,8 @@ class RouteDetailView(AdminPrivateResponseMixin, APIView):
 
 
 class RouteReceiptView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET",)
+
     permission_classes = [IsKnowledgeEditor]
 
     @extend_schema(responses=RouteReceipt)

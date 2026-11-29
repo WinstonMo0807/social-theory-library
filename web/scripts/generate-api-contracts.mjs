@@ -14,7 +14,7 @@ const checked = process.argv.includes("--check");
 try {
   execFileSync(python, [resolve(repository, "api/manage.py"), "spectacular", "--urlconf", "config.schema_urls", "--format", "openapi-json", "--file", schemaPath, "--validate", "--fail-on-warn"], {
     cwd: repository, stdio: ["ignore", "ignore", "inherit"],
-    env: { ...process.env, DATABASE_URL: "sqlite:///:memory:", PYTHONIOENCODING: "utf-8", PUBLIC_DEPLOYMENT_MODE: "false", DJANGO_DEBUG: "true" },
+    env: { ...process.env, DATABASE_URL: process.env.STL_CONTRACT_DATABASE_URL || "postgresql://127.0.0.1/stl_contract", PYTHONIOENCODING: "utf-8", PUBLIC_DEPLOYMENT_MODE: "false", DJANGO_DEBUG: "true" },
   });
   const schemaText = readFileSync(schemaPath, "utf8");
   const generated = "/** Generated from DRF/OpenAPI. Do not edit by hand. */\n" + astToString(await openapiTS(JSON.parse(schemaText)));

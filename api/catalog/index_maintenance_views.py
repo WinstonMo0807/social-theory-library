@@ -177,6 +177,8 @@ def receipt(row):
 
 
 class IndexMaintenanceView(EditorialErrorMixin, DiscoveryIndexView):
+    editor_owner_methods = ("POST",)
+
     maintenance = True
 
     def handle_exception(self, error):
@@ -255,6 +257,8 @@ class IndexMaintenanceStopSerializer(serializers.Serializer):
 
 
 class IndexMaintenanceReceiptView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [IsLibraryStaff]
 
     @extend_schema(responses=IndexMaintenanceReceiptSerializer)

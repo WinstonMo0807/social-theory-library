@@ -47,6 +47,7 @@ def test_review_requires_exact_saved_version_and_rejects_unsaved_overrides(api_c
 def test_review_preserves_draft_changes_and_original_withdrawal(api_client, admin_user):
     row, detail, field, target = object_editor("topics", True)
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
     version = api_client.get(detail).data["edit_version"]
     saved = api_client.patch(detail, {field: "保存的新导读", "editorial_status": "archived"}, format="json", HTTP_IF_MATCH=version)
     assert saved.status_code == 202
@@ -62,6 +63,7 @@ def test_review_preserves_draft_changes_and_original_withdrawal(api_client, admi
 def test_revision_conflict_blocks_review_without_rebasing(api_client, admin_user):
     row, detail, field, target = object_editor("topics", True)
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
     version = api_client.get(detail).data["edit_version"]
     api_client.patch(detail, {field: "待检查导读"}, format="json", HTTP_IF_MATCH=version)
     draft = EditorialRevision.objects.get(target_id=row.pk, status="draft")

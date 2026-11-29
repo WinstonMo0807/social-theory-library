@@ -61,6 +61,8 @@ def existing(user, request_id):
 
 
 class AssistantCommandView(EditorialErrorMixin, _FieldAssistantView):
+    editor_owner_methods = ("POST",)
+
     @extend_schema(request=AssistantCommandInput, responses=AssistantReceipt)
     @transaction.atomic
     def post(self, request, edition_id):
@@ -113,6 +115,8 @@ class AssistantCommandView(EditorialErrorMixin, _FieldAssistantView):
 
 
 class AssistantReceiptView(EditorialErrorMixin, _FieldAssistantView):
+    editor_owner_methods = ("GET", "POST")
+
     @extend_schema(responses=AssistantReceipt)
     def get(self, request, edition_id, request_id):
         if request.headers.get("X-Editor-Owner") != str(request.user.pk): raise PermissionDenied("登录账户已变化。")

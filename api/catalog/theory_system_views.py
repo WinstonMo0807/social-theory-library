@@ -934,7 +934,7 @@ class AdminKnowledgeRelationDetailView(
         node = self.request.query_params.get("node")
         return relations_for_node(rows, node) if node else rows
 
-    def destroy(self, request, *args, **kwargs):
+    def _delete_editorial_target(self, request, *args, **kwargs):
         relation = self.get_object()
         if relation.status == "published":
             return Response(
@@ -944,7 +944,7 @@ class AdminKnowledgeRelationDetailView(
                 },
                 status=status.HTTP_409_CONFLICT,
             )
-        return super().destroy(request, *args, **kwargs)
+        return super()._delete_editorial_target(request, *args, **kwargs)
 
 
 class AdminKnowledgeRelationVersionListView(AdminPrivateResponseMixin, TheorySystemFeatureMixin, generics.ListAPIView):

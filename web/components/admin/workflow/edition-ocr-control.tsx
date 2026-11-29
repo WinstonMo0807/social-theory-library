@@ -139,7 +139,7 @@ function EditionOcrControlState({ editionId, workId, owner }: { editionId: strin
   }
   return <section className="catalog-ocr-control" aria-label="馆藏 PDF 文字识别">
     <h3>重新识别 PDF 文字</h3>
-    <p>对当前出版版本的 PDF 重新进行全文 OCR。书目信息和人工确认内容不变，原文件、旧页标识及读者笔记保留。</p>
+    <p>重新识别这个版本的 PDF 全文。书目信息和人工确认内容不变，原文件、旧页标识及读者笔记保留。</p>
     {!current && !error && !resource.error ? <LoadingState role="status">正在读取这个版本的文件和任务…</LoadingState> : null}
     {error || resource.error ? <div role="alert"><p>{error || resource.error}</p><button type="button" onClick={resource.reload}>重新读取进度</button></div> : null}
     {unresolved ? <p role="status">上次识别请求尚未确认，请沿原编号重新取得结果；这可能执行尚未送达的原请求。<button type="button" disabled={!current || pending || !ready} onClick={() => void action("start_ocr")}>重新确认原请求</button></p> : null}
@@ -198,7 +198,7 @@ function CatalogOcrPickerState({ owner, renderEdition, disabled = false, initial
     return () => controller.abort();
   }, [owner, work, page, refresh]);
   return <section className="catalog-ocr-picker admin-panel" aria-label="选择馆藏 PDF">
-    <h2>{renderEdition ? "选择处理材料" : "选择馆藏 PDF 进行文字识别"}</h2><p>已发布和未发布馆藏都可选择。选择作品、出版版本及当前文件。</p>
+    <h2>{renderEdition ? "选择处理材料" : "选择要识别文字的馆藏 PDF"}</h2><p>已发布和未发布馆藏都可选择。选择作品、出版版本及当前文件。</p>
     <fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0 }}><legend className="sr-only">馆藏与出版版本</legend>
     <EntityPicker owner={owner} label="馆藏作品" endpoint="/catalog/admin/library/works/" queryParam="q" nameField="title" values={works} onChange={(values) => { setWorks(values.slice(-1)); setEdition(""); setPage(1); setData(null); setError(""); }} />
     {error ? <p role="alert">{error}<button type="button" onClick={() => setRefresh((n) => n + 1)}>重试版本查询</button></p> : null}

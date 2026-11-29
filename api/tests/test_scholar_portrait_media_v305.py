@@ -133,6 +133,7 @@ def test_portrait_selection_api_and_legacy_upload_protect_permissions_and_public
     actor, profile, media = portrait_fixture
     client = APIClient()
     client.force_authenticate(actor)
+    client.credentials(HTTP_X_EDITOR_OWNER=str(actor.pk))
     url = f"/api/catalog/admin/scholars/{profile.pk}/portrait/"
     fingerprint = client.get(url).data["fingerprint"]
     result = client.post(url, {"media_id": str(media.pk), "expected_person_id": str(profile.person_id), "fingerprint": fingerprint}, format="json")
@@ -149,9 +150,11 @@ def test_portrait_selection_api_and_legacy_upload_protect_permissions_and_public
     assert profile.person.portrait_rendition_id is None
     reader = User.objects.create_user(username="portrait-reader", email="portrait-reader@example.test", role="reader")
     client.force_authenticate(reader)
+    client.credentials(HTTP_X_EDITOR_OWNER=str(reader.pk))
     assert client.get(url).status_code == 403
     assert client.post(url, {"media_id": None, "expected_person_id": str(profile.person_id)}, format="json").status_code == 403
     client.force_authenticate(None)
+    client.credentials()
     assert client.get(result.data["preview_url"]).status_code == 401
 
 
@@ -173,6 +176,7 @@ def test_legacy_invalid_upload_and_stale_portrait_preview_remain_visible_errors(
     actor, profile, media = portrait_fixture
     client = APIClient()
     client.force_authenticate(actor)
+    client.credentials(HTTP_X_EDITOR_OWNER=str(actor.pk))
     response = editorial_request(client, "patch", f"/api/catalog/admin/scholars/{profile.pk}/", {"portrait": picture(name="bad.jpg", content_type="image/jpeg")}, format="multipart")
     assert response.status_code == 409
     revision = select(profile, media, actor)

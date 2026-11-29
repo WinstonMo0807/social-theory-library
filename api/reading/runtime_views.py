@@ -31,6 +31,8 @@ from rest_framework.permissions import IsAuthenticated
 
 
 class AdminAIRuntimeProfilesView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("PATCH", "PUT")
+
     permission_classes = [CanManageAI]
 
     @extend_schema(responses=AIRuntimeSnapshot)
@@ -64,6 +66,8 @@ class AdminAIRuntimeProfilesView(AdminPrivateResponseMixin, APIView):
 
 
 class AdminAIRuntimeProfileTestView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("POST",)
+
     permission_classes = [CanManageAI]
 
     @extend_schema(request=AIRuntimeProfileTestSerializer, responses=AIRuntimeProbeResult)

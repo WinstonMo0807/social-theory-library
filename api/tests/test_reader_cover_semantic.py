@@ -159,7 +159,7 @@ def test_admin_recommendation_image_override_is_public_and_removable(
         item for item in works_response.data["results"] if item["id"] == str(work.id)
     )
     assert serialized_work["recommendation_image"] == (
-        f"/api/catalog/works/{work.id}/recommendation-image/?rendition={work.recommendation_rendition_id}"
+        f"/api/catalog/works/{work.id}/recommendation-image/?edition_id={edition.pk}&rendition={work.recommendation_rendition_id}"
     )
 
     api_client.force_authenticate(admin_user)
@@ -168,12 +168,12 @@ def test_admin_recommendation_image_override_is_public_and_removable(
     )
     assert preview.status_code == 200
     assert preview["Cache-Control"] == "private, no-store"
-    preview.close()
+    assert b"".join(preview.streaming_content)
 
     api_client.force_authenticate(None)
     public = api_client.get(f"/api/catalog/works/{work.id}/recommendation-image/")
     assert public.status_code == 200
-    public.close()
+    assert b"".join(public.streaming_content)
 
     api_client.force_authenticate(admin_user)
     removed = api_client.delete(
@@ -271,14 +271,14 @@ def test_reader_note_groups_are_owned_grouped_and_limited_to_three(
 
 
 @pytest.mark.django_db
-def test_semantic_search_returns_public_passage_and_exact_focus(api_client):
+def test_semantic_search_returns_public_passage_and_exact_focus(reader_client):
     _work, edition, asset, _page, passage = create_public_asset(
         "The Theory of Visible Leisure",
         "3" * 64,
     )
     chunk = build_semantic_chunks(asset)[0]
     activate_catalog_revision(edition, reader_asset=asset)
-    response = api_client.get(
+    response = reader_client.get(
         "/api/catalog/semantic-search/",
         {"q": "leisure class consumption and status"},
     )
@@ -288,19 +288,19 @@ def test_semantic_search_returns_public_passage_and_exact_focus(api_client):
     assert response.data["results"][0]["relevance"] == "高度相关"
     assert response.data["results"][0]["page_index"] == 1
 
-    focus = api_client.get(f"/api/catalog/passages/{passage.id}/focus/")
+    focus = reader_client.get(f"/api/catalog/passages/{passage.id}/focus/")
     assert focus.status_code == 200
     assert focus.data["asset_id"] == str(asset.id)
     assert focus.data["bbox"] == [70, 120, 510, 220]
 
-    semantic_focus = api_client.get(f"/api/catalog/passages/{chunk.id}/focus/")
+    semantic_focus = reader_client.get(f"/api/catalog/passages/{chunk.id}/focus/")
     assert semantic_focus.status_code == 200
     assert semantic_focus.data["asset_id"] == str(asset.id)
 
     edition.state = PublicationState.WITHDRAWN
     edition.save(update_fields=["state", "updated_at"])
-    assert api_client.get(f"/api/catalog/passages/{passage.id}/focus/").status_code == 404
-    hidden = api_client.get(
+    assert reader_client.get(f"/api/catalog/passages/{passage.id}/focus/").status_code == 404
+    hidden = reader_client.get(
         "/api/catalog/semantic-search/",
         {"q": "leisure class consumption and status"},
     )
@@ -374,6 +374,10 @@ def test_semantic_ratio_changes_keyword_and_vector_fusion_weights():
 
 @pytest.mark.django_db
 def test_ocr_prefers_nas_and_can_fall_back_to_remote(tmp_path, settings):
+    from catalog.models import SiteSetting
+    from ingestion.services.ocr_provider import OCR_RUNTIME_KEY
+
+    SiteSetting.objects.update_or_create(key=OCR_RUNTIME_KEY, defaults={"value": {"mode": "nas_preferred"}})
     source = tmp_path / "scan.pdf"
     source.write_bytes(b"%PDF-1.4")
     settings.RAPIDOCR_SERVICE_URL = "http://paddleocr:8010"
@@ -386,7 +390,7 @@ def test_ocr_prefers_nas_and_can_fall_back_to_remote(tmp_path, settings):
         return_value={"pages": [{"index": 1, "text": "NAS"}]},
     ) as requested:
         payload, provider = parse_pdf_with_ocr(source)
-    assert provider == "paddleocr_nas"
+    assert provider == "rapidocr_nas"
     assert payload["pages"][0]["text"] == "NAS"
     assert requested.call_count == 1
     assert requested.call_args.kwargs["base_url"] == "http://paddleocr:8010"
@@ -516,7 +520,7 @@ def test_cover_candidates_only_run_for_books_and_allow_manual_selection(
     serialized_work = next(
         item for item in works_response.data["results"] if item["id"] == str(work.id)
     )
-    assert serialized_work["cover"] == f"/api/catalog/works/{work.id}/cover/"
+    assert serialized_work["cover"] == f"/api/catalog/works/{work.id}/cover/?edition_id={edition.pk}"
     assert "localhost:8000" not in serialized_work["cover"]
     public_cover = api_client.get(f"/api/catalog/works/{work.id}/cover/")
     assert public_cover.status_code == 200

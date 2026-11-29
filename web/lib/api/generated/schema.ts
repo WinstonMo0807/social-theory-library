@@ -480,6 +480,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/catalog/admin/claim-benchmark/annotations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Persist reviewer-level labels before an administrator adjudicates gold. */
+        get: operations["catalog_admin_claim_benchmark_annotations_retrieve"];
+        put?: never;
+        /** @description Persist reviewer-level labels before an administrator adjudicates gold. */
+        post: operations["catalog_admin_claim_benchmark_annotation_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/catalog/admin/content-placements/{page_type}/{page_id}/": {
         parameters: {
             query?: never;
@@ -1354,6 +1372,70 @@ export interface paths {
         get: operations["catalog_admin_index_maintenance_terms_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog/admin/intelligence/artifacts/{artifact_id}/packet/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["catalog_admin_agent_stage_packet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog/admin/intelligence/artifacts/{artifact_id}/result/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["catalog_admin_agent_stage_result"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog/admin/knowledge-compilations/{subscription_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["catalog_admin_knowledge_compilation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog/admin/knowledge-compilations/{subscription_id}/commands/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["catalog_admin_knowledge_compilation_command"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4163,6 +4245,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["catalog_topics_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog/welcome/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["catalog_welcome"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7697,6 +7795,39 @@ export interface components {
             curation?: unknown;
             editorial_status?: string;
         };
+        AgentStagePacket: {
+            /** Format: uuid */
+            artifact_id: string;
+            /** Format: uuid */
+            run_id: string;
+            run_version: number;
+            input_hash: string;
+            stage: number;
+            unit: string;
+            prompt: string;
+            schema: {
+                [key: string]: unknown;
+            };
+            input: {
+                [key: string]: unknown;
+            };
+            status: string;
+        };
+        AgentStageResult: {
+            /** Format: uuid */
+            artifact_id: string;
+            /** Format: uuid */
+            run_id: string;
+            run_version: number;
+            status: string;
+            output_hash: string;
+        };
+        AgentStageResultInputRequest: {
+            input_hash: string;
+            run_version: number;
+            output: unknown;
+            executor_label: string;
+        };
         /**
          * @description * `confirm` - confirm
          *     * `clear` - clear
@@ -8355,6 +8486,8 @@ export interface components {
             query: string;
             /** @default false */
             allow_external: boolean;
+            /** @default false */
+            preferred_source: boolean;
             form_context?: {
                 [key: string]: unknown;
             };
@@ -8794,6 +8927,34 @@ export interface components {
             readonly units: unknown;
             readonly notice: string;
         };
+        ClaimBenchmarkAnnotationListResponse: {
+            count: number;
+            results: components["schemas"]["ClaimBenchmarkAnnotationResponse"][];
+        };
+        ClaimBenchmarkAnnotationResponse: {
+            created: boolean;
+            /** Format: uuid */
+            annotation_id: string;
+            /** Format: uuid */
+            query_id: string;
+            /** Format: uuid */
+            evidence_span_id: string;
+            reviewer_id: number;
+        };
+        ClaimBenchmarkAnnotationWriteRequest: {
+            /** Format: uuid */
+            query_id: string;
+            /** Format: uuid */
+            evidence_span_id: string;
+            expected_relation: components["schemas"]["ExpectedRelationEnum"];
+            /** @default uncertain */
+            expected_attribution: components["schemas"]["ExpectedAttributionEnum"];
+            /** @default 2 */
+            relevance: number;
+            /** @default false */
+            locator_verified: boolean;
+            notes?: string;
+        };
         CleanupItem: {
             id: string;
             label: string;
@@ -8948,6 +9109,64 @@ export interface components {
             expected_revision: number;
             dimensions: string[];
             cells: components["schemas"]["ComparisonCellInputRequest"][];
+        };
+        /**
+         * @description * `configure` - configure
+         *     * `resume` - resume
+         * @enum {string}
+         */
+        CompilationCommandInputActionEnum: "configure" | "resume";
+        CompilationCommandInputRequest: {
+            action: components["schemas"]["CompilationCommandInputActionEnum"];
+            enabled?: boolean;
+            scope?: unknown;
+            profile_key?: string;
+            execution_mode?: components["schemas"]["ExecutionModeEnum"];
+            target_page_ids?: string[];
+            /** Format: uuid */
+            document_revision_id?: string;
+        };
+        CompilationData: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            edition_id: string;
+            /** Format: uuid */
+            work_id: string;
+            title: string;
+            enabled: boolean;
+            execution_mode: string;
+            pending_refresh: boolean;
+            refresh_error: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            next_refresh_at: string | null;
+            refresh_failures: number;
+            scope: {
+                [key: string]: unknown;
+            };
+            profile_key: string;
+            target_page_ids: string[];
+            /** Format: uuid */
+            run_id: string | null;
+            status: string;
+            plan_version: number | null;
+            stage: number;
+            coverage: {
+                [key: string]: unknown;
+            };
+            excluded_page_count: number;
+            error: {
+                [key: string]: unknown;
+            };
+            /** Format: uuid */
+            waiting_artifact_id: string | null;
+            /** Format: uuid */
+            changeset_id: string | null;
+            /** Format: date-time */
+            updated_at: string;
+            waiting_packet: components["schemas"]["AgentStagePacket"] | null;
         };
         /**
          * @description * `work` - work
@@ -9475,6 +9694,8 @@ export interface components {
             };
             bibliography?: components["schemas"]["DiscoveryBibliography"];
             section_title?: string;
+            observed_section?: components["schemas"]["ObservedSection"];
+            source_outline_path?: string[];
             attribution?: components["schemas"]["DiscoveryAttribution"];
         };
         DiscoveryRemoveDocumentRequest: {
@@ -10044,6 +10265,33 @@ export interface components {
             readonly reader_href: string;
             readonly document_revision_id: string | null;
         };
+        /**
+         * @description * `provider` - provider
+         *     * `agent` - agent
+         * @enum {string}
+         */
+        ExecutionModeEnum: "provider" | "agent";
+        /**
+         * @description * `author_claim` - 作者主张
+         *     * `quoted_claim` - 引述主张
+         *     * `reported_claim` - 转述主张
+         *     * `criticized_claim` - 被批评主张
+         *     * `historical_description` - 历史描述
+         *     * `uncertain` - 归因不确定
+         * @enum {string}
+         */
+        ExpectedAttributionEnum: "author_claim" | "quoted_claim" | "reported_claim" | "criticized_claim" | "historical_description" | "uncertain";
+        /**
+         * @description * `direct` - 直接回应
+         *     * `support` - 支持
+         *     * `oppose` - 相斥
+         *     * `qualify` - 限定
+         *     * `critique` - 批评
+         *     * `extend` - 延伸
+         *     * `reframe` - 重构问题
+         * @enum {string}
+         */
+        ExpectedRelationEnum: "direct" | "support" | "oppose" | "qualify" | "critique" | "extend" | "reframe";
         /**
          * @description * `pdf` - pdf
          *     * `docx` - docx
@@ -12768,6 +13016,8 @@ export interface components {
         ManualLookupInputRequest: {
             /** @default  */
             query: string;
+            /** @default false */
+            preferred_source: boolean;
             form_context?: {
                 [key: string]: unknown;
             };
@@ -14104,6 +14354,17 @@ export interface components {
             /** Format: uuid */
             target_id: string;
             editor_url: string;
+        };
+        ObservedSection: {
+            /** Format: uuid */
+            document_revision_id: string;
+            role: string;
+            exact: string;
+            page: number;
+            last_page: number;
+            start: number;
+            end: number;
+            page_sha256: string;
         };
         /**
          * @description * `test_nas` - test_nas
@@ -17362,6 +17623,30 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        PublicClaimEvidenceEnvelope: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            claim_role: string;
+            claim_role_label: string;
+            /** Format: double */
+            claim_confidence: number;
+            source: {
+                [key: string]: unknown;
+            };
+            text: string;
+            locator: {
+                [key: string]: unknown;
+            };
+            quality: {
+                [key: string]: unknown;
+            };
+            provenance: {
+                [key: string]: unknown;
+            };
+            reader_url: string;
+            pdf_url: string;
+        };
         PublicClassificationLink: {
             /** Format: uuid */
             id: string | null;
@@ -17469,6 +17754,23 @@ export interface components {
             credit: string;
             display_uses?: components["schemas"]["MediaDisplayUseEnum"][];
             renditions: components["schemas"]["PublicMediaRenditionRequest"][];
+        };
+        PublicCuratedClaim: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            kind_label: string;
+            title: string;
+            proposition: string;
+            editorial_note: string;
+            qualifiers: unknown;
+            position: string;
+            evidence: components["schemas"]["PublicClaimEvidenceEnvelope"][];
+        };
+        PublicCuratedClaimGroups: {
+            core_viewpoint: components["schemas"]["PublicCuratedClaim"][];
+            major_criticism: components["schemas"]["PublicCuratedClaim"][];
+            major_response: components["schemas"]["PublicCuratedClaim"][];
         };
         PublicEditorialCard: {
             /** Format: uuid */
@@ -17911,6 +18213,8 @@ export interface components {
             scholar_count: number;
             question_count: number;
             profile_state: components["schemas"]["ProfileStateEnum"];
+            knowledge_nodes: components["schemas"]["PublishedNodeRelation"][];
+            curated_claims: components["schemas"]["PublicCuratedClaimGroups"];
             public_revision: components["schemas"]["ScholarRevision"];
             breadcrumbs: components["schemas"]["TopicLink"][];
             children: components["schemas"]["TopicLink"][];
@@ -18163,6 +18467,16 @@ export interface components {
             /** Format: uuid */
             source_revision_id: string;
             status: string;
+        };
+        PublishedNodeRelation: {
+            /** Format: uuid */
+            id: string | null;
+            name: string;
+            slug: string;
+            node_type: string;
+            foreign_name: string;
+            summary: string;
+            relation_label: string;
         };
         /**
          * @description * `research_source` - research_source
@@ -19880,7 +20194,6 @@ export interface components {
             readonly curated_claims: {
                 [key: string]: unknown;
             };
-            /** @description Expose explicit and work-backed normalized knowledge relations. */
             readonly knowledge_nodes: {
                 [key: string]: unknown;
             }[];
@@ -21911,7 +22224,6 @@ export interface components {
             readonly linked_theories: {
                 [key: string]: unknown;
             }[];
-            /** @description Expose published normalized Topic relations without legacy dual-write. */
             readonly knowledge_nodes: {
                 [key: string]: unknown;
             }[];
@@ -22681,6 +22993,30 @@ export interface components {
             results: string;
             reader: string;
             saved: string;
+        };
+        WelcomeIssue: {
+            slug: string;
+            title: string;
+            introduction: string;
+            cover_url: string;
+            cover_media: unknown;
+        };
+        WelcomeResponse: {
+            config: components["schemas"]["SiteConfig"] | null;
+            works: components["schemas"]["WorkCard"][];
+            scholars: components["schemas"]["WelcomeScholar"][];
+            topics: components["schemas"]["WelcomeTopic"][];
+            issue: components["schemas"]["WelcomeIssue"] | null;
+        };
+        WelcomeScholar: {
+            slug: string;
+            person: components["schemas"]["PersonCompact"];
+        };
+        WelcomeTopic: {
+            /** Format: uuid */
+            readonly id: string;
+            name: string;
+            slug: string;
         };
         /**
          * @description * `320` - 320
@@ -23494,7 +23830,10 @@ export interface operations {
     auth_users_invitation_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 user_id: number;
             };
@@ -23515,7 +23854,10 @@ export interface operations {
     auth_users_command_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23564,7 +23906,10 @@ export interface operations {
                 state?: "" | "active" | "inactive" | "pending_activation";
                 user_id?: number;
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23583,7 +23928,10 @@ export interface operations {
     auth_users_preview_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23610,7 +23958,10 @@ export interface operations {
             query: {
                 request_id: string;
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23629,7 +23980,10 @@ export interface operations {
     auth_users_receipt_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23654,7 +24008,10 @@ export interface operations {
     auth_users_roles_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23697,7 +24054,10 @@ export interface operations {
                 state?: "" | "active" | "inactive" | "pending_activation";
                 user_id?: number;
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23716,7 +24076,10 @@ export interface operations {
     catalog_admin_assets_outline_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 asset_id: string;
             };
@@ -23739,7 +24102,10 @@ export interface operations {
     catalog_admin_assets_outline_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 asset_id: string;
             };
@@ -23781,7 +24147,10 @@ export interface operations {
                 history_page?: number;
                 revision_id?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 asset_id: string;
             };
@@ -23802,7 +24171,10 @@ export interface operations {
     catalog_admin_assets_page_mapping_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 asset_id: string;
             };
@@ -23837,7 +24209,10 @@ export interface operations {
     catalog_admin_bibliographic_candidates_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23864,7 +24239,10 @@ export interface operations {
     catalog_admin_catalog_field_contracts_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23885,7 +24263,10 @@ export interface operations {
     cataloging_sessions_list: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23904,7 +24285,10 @@ export interface operations {
     catalog_admin_cataloging_sessions_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23953,7 +24337,10 @@ export interface operations {
     cataloging_sessions_detail: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 session_id: string;
             };
@@ -23974,7 +24361,10 @@ export interface operations {
     catalog_admin_cataloging_sessions_abandon_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 session_id: string;
             };
@@ -24003,7 +24393,10 @@ export interface operations {
     catalog_admin_cataloging_sessions_candidates_decision_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 candidate_id: string;
                 session_id: string;
@@ -24033,7 +24426,10 @@ export interface operations {
     catalog_admin_cataloging_sessions_metadata_decision_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 candidate_id: string;
                 session_id: string;
@@ -24063,7 +24459,10 @@ export interface operations {
     catalog_admin_cataloging_sessions_metadata_import_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 session_id: string;
             };
@@ -24097,10 +24496,67 @@ export interface operations {
             };
         };
     };
-    catalog_admin_content_placements_retrieve: {
+    catalog_admin_claim_benchmark_annotations_retrieve: {
         parameters: {
             query?: never;
             header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimBenchmarkAnnotationListResponse"];
+                };
+            };
+        };
+    };
+    catalog_admin_claim_benchmark_annotation_create: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Editor-Owner": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimBenchmarkAnnotationWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ClaimBenchmarkAnnotationWriteRequest"];
+                "multipart/form-data": components["schemas"]["ClaimBenchmarkAnnotationWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimBenchmarkAnnotationResponse"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimBenchmarkAnnotationResponse"];
+                };
+            };
+        };
+    };
+    catalog_admin_content_placements_retrieve: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 page_id: string;
                 page_type: string;
@@ -24122,7 +24578,10 @@ export interface operations {
     catalog_admin_content_placements_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 page_id: string;
                 page_type: string;
@@ -24150,7 +24609,10 @@ export interface operations {
     catalog_admin_content_placements_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 page_id: string;
                 page_type: string;
@@ -24173,7 +24635,10 @@ export interface operations {
     catalog_admin_content_placements_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 page_id: string;
                 page_type: string;
@@ -24202,7 +24667,10 @@ export interface operations {
     catalog_admin_content_placements_history_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 page_id: string;
                 page_type: string;
@@ -24226,7 +24694,10 @@ export interface operations {
             query: {
                 expected_revision: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 page_id: string;
                 page_type: string;
@@ -24262,7 +24733,10 @@ export interface operations {
                  */
                 type?: "scholar" | "node" | "topic" | "discipline" | "subdiscipline" | "reading_path" | "issue" | "timeline_event";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -24324,7 +24798,10 @@ export interface operations {
                 type?: "work" | "edition" | "node" | "span" | "scholar" | "issue";
                 work_id?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -24350,7 +24827,10 @@ export interface operations {
                  */
                 scope?: "placements" | "articles";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 source_id: string;
                 source_type: "node" | "scholar";
@@ -24372,7 +24852,10 @@ export interface operations {
     catalog_admin_curation_drafts_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -24395,7 +24878,10 @@ export interface operations {
                 q?: string;
                 scope?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -24414,7 +24900,10 @@ export interface operations {
     catalog_admin_curation_projects_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -24441,7 +24930,10 @@ export interface operations {
             query?: {
                 articles_page?: number;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 project_id: string;
             };
@@ -24466,7 +24958,10 @@ export interface operations {
                 q?: string;
                 scope?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 project_id: string;
             };
@@ -24487,7 +24982,10 @@ export interface operations {
     catalog_admin_curation_projects_preview_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 project_id: string;
             };
@@ -24513,7 +25011,10 @@ export interface operations {
                 q?: string;
                 scope?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 project_id: string;
             };
@@ -24534,7 +25035,10 @@ export interface operations {
     catalog_admin_curation_projects_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -24555,7 +25059,10 @@ export interface operations {
     catalog_admin_curation_projects_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -24585,7 +25092,10 @@ export interface operations {
                 page?: number;
                 q?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -24604,7 +25114,10 @@ export interface operations {
     catalog_admin_curation_field_decisions_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 target_id: string;
                 target_type: string;
@@ -24632,7 +25145,10 @@ export interface operations {
     catalog_admin_curation_field_decisions_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
                 target_id: string;
@@ -24655,7 +25171,10 @@ export interface operations {
     catalog_admin_curation_field_decisions_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
                 target_id: string;
@@ -24687,7 +25206,10 @@ export interface operations {
                 page?: number;
                 page_size?: number;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -24706,7 +25228,10 @@ export interface operations {
     catalog_admin_discovery_index_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 必须与当前登录编辑账户一致，用于阻止会话切换后的写请求。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -24731,7 +25256,10 @@ export interface operations {
     catalog_admin_editions_field_decisions_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 edition_id: string;
             };
@@ -24758,7 +25286,10 @@ export interface operations {
     catalog_admin_editions_field_decisions_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 edition_id: string;
                 request_id: string;
@@ -24780,7 +25311,10 @@ export interface operations {
     catalog_admin_editions_field_decisions_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 edition_id: string;
                 request_id: string;
@@ -24808,7 +25342,10 @@ export interface operations {
     catalog_admin_editions_files_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
             };
@@ -24842,7 +25379,10 @@ export interface operations {
     catalog_admin_editions_files_adopt_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 asset_id: string;
                 edition_id: string;
@@ -24864,7 +25404,10 @@ export interface operations {
     catalog_admin_editions_files_adopt_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 asset_id: string;
                 edition_id: string;
@@ -24892,7 +25435,10 @@ export interface operations {
     catalog_admin_editions_files_content_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 asset_id: string;
                 edition_id: string;
@@ -24914,7 +25460,10 @@ export interface operations {
     catalog_admin_editions_files_generate_reader_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 asset_id: string;
                 edition_id: string;
@@ -24942,7 +25491,10 @@ export interface operations {
     catalog_admin_editions_files_prepare_public_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 asset_id: string;
                 edition_id: string;
@@ -24970,7 +25522,10 @@ export interface operations {
     catalog_admin_editions_files_rights_partial_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 asset_id: string;
                 edition_id: string;
@@ -24998,7 +25553,10 @@ export interface operations {
     "catalog_admin_editions_files_impact.csv_retrieve": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
             };
@@ -25019,7 +25577,10 @@ export interface operations {
     catalog_admin_editions_files_requests_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
                 request_key: string;
@@ -25044,7 +25605,10 @@ export interface operations {
                 asset_id?: string;
                 page?: number;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
             };
@@ -25072,7 +25636,10 @@ export interface operations {
                 include_preview?: boolean;
                 slot?: "cover" | "recommendation";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
             };
@@ -25093,7 +25660,10 @@ export interface operations {
     catalog_admin_editions_media_workspace_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
             };
@@ -25120,7 +25690,10 @@ export interface operations {
     catalog_admin_editions_media_workspace_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
                 request_id: string;
@@ -25142,7 +25715,10 @@ export interface operations {
     catalog_admin_editions_media_workspace_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
                 request_id: string;
@@ -25170,7 +25746,10 @@ export interface operations {
     catalog_admin_editions_media_cover_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
             };
@@ -25197,7 +25776,10 @@ export interface operations {
     catalog_admin_editions_media_recommendation_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
             };
@@ -25229,7 +25811,10 @@ export interface operations {
                 revision?: string;
                 view?: "desk" | "review";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
             };
@@ -25250,7 +25835,10 @@ export interface operations {
     catalog_admin_editions_publication_prepare_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
             };
@@ -25271,7 +25859,10 @@ export interface operations {
     catalog_admin_editions_publication_rollback_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
             };
@@ -25336,7 +25927,10 @@ export interface operations {
                 archived?: boolean;
                 page?: number;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
             };
@@ -25357,7 +25951,10 @@ export interface operations {
     catalog_admin_editions_supporting_materials_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
             };
@@ -25384,7 +25981,10 @@ export interface operations {
     catalog_admin_editions_supporting_materials_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
                 request_id: string;
@@ -25406,7 +26006,10 @@ export interface operations {
     catalog_admin_editions_supporting_materials_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
                 request_id: string;
@@ -25434,7 +26037,10 @@ export interface operations {
     catalog_admin_evidence_curation_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 object_id: string;
                 object_type: string;
@@ -25456,7 +26062,10 @@ export interface operations {
     catalog_admin_evidence_curation_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 object_id: string;
                 object_type: string;
@@ -25484,7 +26093,10 @@ export interface operations {
     catalog_admin_evidence_curation_publish_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 object_id: string;
                 object_type: string;
@@ -25512,7 +26124,10 @@ export interface operations {
     catalog_admin_evidence_curation_sources_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25531,7 +26146,10 @@ export interface operations {
     catalog_admin_field_assistant_adopt_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25558,7 +26176,10 @@ export interface operations {
     catalog_admin_field_assistant_create_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25585,7 +26206,10 @@ export interface operations {
     catalog_admin_field_assistant_duplicates_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25612,7 +26236,10 @@ export interface operations {
     catalog_admin_field_assistant_lookup_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25639,7 +26266,10 @@ export interface operations {
     catalog_admin_field_assistant_reject_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25673,7 +26303,10 @@ export interface operations {
                 scope?: string;
                 versions_page?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25692,7 +26325,10 @@ export interface operations {
     catalog_admin_index_maintenance_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25717,7 +26353,10 @@ export interface operations {
     catalog_admin_index_maintenance_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -25738,7 +26377,10 @@ export interface operations {
     catalog_admin_index_maintenance_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -25765,7 +26407,10 @@ export interface operations {
     catalog_admin_index_maintenance_knowledge_terms_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25790,7 +26435,10 @@ export interface operations {
     catalog_admin_index_maintenance_knowledge_terms_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 node_id: string;
             };
@@ -25811,7 +26459,10 @@ export interface operations {
     catalog_admin_index_maintenance_knowledge_terms_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 request_id: string;
             };
@@ -25832,7 +26483,10 @@ export interface operations {
     catalog_admin_index_maintenance_knowledge_terms_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 request_id: string;
             };
@@ -25859,7 +26513,10 @@ export interface operations {
     catalog_admin_index_maintenance_query_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25884,7 +26541,10 @@ export interface operations {
     catalog_admin_index_maintenance_query_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 request_id: string;
             };
@@ -25905,7 +26565,10 @@ export interface operations {
     catalog_admin_index_maintenance_query_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 request_id: string;
             };
@@ -25961,7 +26624,10 @@ export interface operations {
                  */
                 term_group?: "" | "canonical" | "aliases" | "variants";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25977,10 +26643,121 @@ export interface operations {
             };
         };
     };
+    catalog_admin_agent_stage_packet: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentStagePacket"];
+                };
+            };
+        };
+    };
+    catalog_admin_agent_stage_result: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 必须与当前登录编辑账户一致，用于阻止会话切换后的写请求。 */
+                "X-Editor-Owner": string;
+            };
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentStageResultInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AgentStageResultInputRequest"];
+                "multipart/form-data": components["schemas"]["AgentStageResultInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentStageResult"];
+                };
+            };
+        };
+    };
+    catalog_admin_knowledge_compilation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
+            path: {
+                subscription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompilationData"];
+                };
+            };
+        };
+    };
+    catalog_admin_knowledge_compilation_command: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 必须与当前登录编辑账户一致，用于阻止会话切换后的写请求。 */
+                "X-Editor-Owner": string;
+            };
+            path: {
+                subscription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompilationCommandInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CompilationCommandInputRequest"];
+                "multipart/form-data": components["schemas"]["CompilationCommandInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompilationData"];
+                };
+            };
+        };
+    };
     catalog_admin_knowledge_media_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 object_id: string;
                 object_type: string;
@@ -26002,7 +26779,10 @@ export interface operations {
     catalog_admin_knowledge_media_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 object_id: string;
                 object_type: string;
@@ -26039,7 +26819,10 @@ export interface operations {
                 /** @description Use 1 with edit_version for read-only knowledge publication checks, public-field changes and settings. Unsaved overrides are not accepted in this mode. */
                 review?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 object_id: string;
                 object_type: string;
@@ -26106,7 +26889,10 @@ export interface operations {
                 /** @description Optional exact saved version. Overrides remain unsaved; response includes edit_version. Stale or repeated versions return 409. */
                 edit_version?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 object_id: string;
                 object_type: string;
@@ -26179,7 +26965,10 @@ export interface operations {
                 page?: number;
                 selected?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 object_id: string;
                 object_type: string;
@@ -26201,7 +26990,10 @@ export interface operations {
     catalog_admin_knowledge_publications_history_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 object_id: string;
                 object_type: string;
@@ -26229,7 +27021,10 @@ export interface operations {
     catalog_admin_library_works_edits_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 work_id: string;
             };
@@ -26258,7 +27053,10 @@ export interface operations {
     catalog_admin_library_works_edits_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
                 work_id: string;
@@ -26280,7 +27078,10 @@ export interface operations {
     catalog_admin_library_works_edits_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
                 work_id: string;
@@ -26308,7 +27109,10 @@ export interface operations {
     catalog_admin_local_services_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26327,7 +27131,10 @@ export interface operations {
     catalog_admin_local_services_check_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26370,7 +27177,10 @@ export interface operations {
                  */
                 status?: "untested" | "stale" | "changed" | "available" | "partial" | "offline" | "model_unloaded" | "not_configured" | "disabled" | "quota_exhausted" | "checking";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26389,7 +27199,10 @@ export interface operations {
     catalog_admin_local_services_receipts_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -26410,7 +27223,10 @@ export interface operations {
     catalog_admin_local_services_receipts_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -26444,7 +27260,10 @@ export interface operations {
                 q?: string;
                 session?: string;
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26463,7 +27282,10 @@ export interface operations {
     catalog_admin_manual_catalog_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26488,7 +27310,10 @@ export interface operations {
     catalog_admin_manual_catalog_candidates_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26513,7 +27338,10 @@ export interface operations {
     catalog_admin_manual_catalog_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -26534,7 +27362,10 @@ export interface operations {
     catalog_admin_manual_catalog_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -26561,7 +27392,10 @@ export interface operations {
     catalog_admin_media_list: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26580,7 +27414,10 @@ export interface operations {
     catalog_admin_media_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26615,7 +27452,10 @@ export interface operations {
                 page?: number;
                 slot: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 object_id: string;
                 object_type: string;
@@ -26641,7 +27481,10 @@ export interface operations {
                 history_page?: number;
                 include_preview?: boolean;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 object_id: string;
                 object_type: string;
@@ -26663,7 +27506,10 @@ export interface operations {
     catalog_admin_media_objects_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 object_id: string;
                 object_type: string;
@@ -26691,7 +27537,10 @@ export interface operations {
     catalog_admin_media_objects_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 object_id: string;
                 object_type: string;
@@ -26714,7 +27563,10 @@ export interface operations {
     catalog_admin_media_objects_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 object_id: string;
                 object_type: string;
@@ -26743,7 +27595,10 @@ export interface operations {
     catalog_admin_media_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 media_id: string;
             };
@@ -26764,7 +27619,10 @@ export interface operations {
     catalog_admin_media_partial_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 media_id: string;
             };
@@ -26791,7 +27649,10 @@ export interface operations {
     catalog_admin_media_renditions_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 media_id: string;
             };
@@ -26820,7 +27681,10 @@ export interface operations {
             query?: {
                 history_page?: number;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 media_id: string;
             };
@@ -26841,7 +27705,10 @@ export interface operations {
     catalog_admin_media_workspace_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 media_id: string;
             };
@@ -26868,7 +27735,10 @@ export interface operations {
     catalog_admin_media_workspace_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 media_id: string;
                 request_id: string;
@@ -26890,7 +27760,10 @@ export interface operations {
     catalog_admin_media_workspace_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 media_id: string;
                 request_id: string;
@@ -26924,7 +27797,10 @@ export interface operations {
                 /** @description 仅返回此准确图片版本所属的素材，用于补充出处。 */
                 rendition_id?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26943,7 +27819,10 @@ export interface operations {
     catalog_admin_ocr_runtime_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26962,7 +27841,10 @@ export interface operations {
     catalog_admin_ocr_runtime_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26987,7 +27869,10 @@ export interface operations {
     catalog_admin_ocr_runtime_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27012,7 +27897,10 @@ export interface operations {
     catalog_admin_ocr_runtime_partial_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27037,7 +27925,10 @@ export interface operations {
     catalog_admin_outline_jobs_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 job_id: string;
             };
@@ -27066,7 +27957,10 @@ export interface operations {
     catalog_admin_outline_rebuilds_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27087,7 +27981,10 @@ export interface operations {
     catalog_admin_outline_rebuilds_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27117,7 +28014,10 @@ export interface operations {
                 limit?: number;
                 search?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27138,7 +28038,10 @@ export interface operations {
             query?: {
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 person_id: string;
             };
@@ -27159,7 +28062,10 @@ export interface operations {
     catalog_admin_people_merge_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 person_id: string;
             };
@@ -27188,7 +28094,10 @@ export interface operations {
             query?: {
                 target_person?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 person_id: string;
             };
@@ -27209,7 +28118,10 @@ export interface operations {
     person_authority_detail: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 person_id: string;
             };
@@ -27232,7 +28144,10 @@ export interface operations {
             query: {
                 source_person: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27251,7 +28166,10 @@ export interface operations {
     catalog_admin_people_merge_records_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 record_id: string;
             };
@@ -27272,7 +28190,10 @@ export interface operations {
     catalog_admin_people_merge_records_rollback_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 record_id: string;
             };
@@ -27312,7 +28233,10 @@ export interface operations {
                  */
                 status?: "" | "draft" | "needs_review" | "verified" | "rejected" | "merged" | "archived";
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27331,7 +28255,10 @@ export interface operations {
     catalog_admin_people_workspace_command_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27356,7 +28283,10 @@ export interface operations {
     catalog_admin_people_workspace_preview_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27381,7 +28311,10 @@ export interface operations {
     catalog_admin_people_workspace_receipts_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -27402,7 +28335,10 @@ export interface operations {
     catalog_admin_people_workspace_receipts_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -27431,7 +28367,10 @@ export interface operations {
             query?: {
                 page?: number;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27450,7 +28389,10 @@ export interface operations {
     catalog_admin_provider_secrets_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27475,7 +28417,10 @@ export interface operations {
     catalog_admin_provider_secrets_partial_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27521,7 +28466,10 @@ export interface operations {
                  */
                 status?: "" | "submitted" | "reviewing" | "resolved";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27542,7 +28490,10 @@ export interface operations {
             query?: {
                 history_page?: number;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 feedback_id: string;
             };
@@ -27563,7 +28514,10 @@ export interface operations {
     catalog_admin_public_feedback_partial_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 feedback_id: string;
             };
@@ -27594,7 +28548,10 @@ export interface operations {
                 q?: string;
                 scope?: "all" | "draft" | "mine" | "published" | "scheduled" | "unassigned";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27613,7 +28570,10 @@ export interface operations {
     catalog_admin_recommendation_issues_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27641,7 +28601,10 @@ export interface operations {
                 request_id?: string;
                 revision?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
             };
@@ -27662,7 +28625,10 @@ export interface operations {
     catalog_admin_recommendation_issues_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
             };
@@ -27689,7 +28655,10 @@ export interface operations {
     catalog_editorial_assistance_list: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
             };
@@ -27710,7 +28679,10 @@ export interface operations {
     catalog_editorial_assistance_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
             };
@@ -27737,7 +28709,10 @@ export interface operations {
     catalog_editorial_assistance_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
                 job_id: string;
@@ -27759,7 +28734,10 @@ export interface operations {
     catalog_editorial_assistance_command: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
                 job_id: string;
@@ -27787,7 +28765,10 @@ export interface operations {
     catalog_admin_recommendation_issues_assistant_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
                 request_id: string;
@@ -27809,7 +28790,10 @@ export interface operations {
     catalog_admin_recommendation_issues_assistant_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
                 request_id: string;
@@ -27837,7 +28821,10 @@ export interface operations {
     catalog_admin_recommendation_issues_curator_avatar_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
             };
@@ -27860,7 +28847,10 @@ export interface operations {
             query?: {
                 page?: number;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
             };
@@ -27881,7 +28871,10 @@ export interface operations {
     catalog_admin_recommendation_issues_items_link_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
                 item_id: string;
@@ -27909,7 +28902,10 @@ export interface operations {
     catalog_admin_recommendation_issues_presence_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
             };
@@ -27939,7 +28935,10 @@ export interface operations {
                 edit_version?: string;
                 review?: boolean;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
             };
@@ -27960,7 +28959,10 @@ export interface operations {
     catalog_admin_recommendation_issues_preview_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
             };
@@ -27987,7 +28989,10 @@ export interface operations {
     catalog_admin_recommendation_issues_publish_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
             };
@@ -28024,7 +29029,10 @@ export interface operations {
                 type?: string;
                 work_id?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
             };
@@ -28049,7 +29057,10 @@ export interface operations {
                 kind?: string;
                 q?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
             };
@@ -28070,7 +29081,10 @@ export interface operations {
     catalog_admin_recommendation_issues_suggestions_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
             };
@@ -28097,7 +29111,10 @@ export interface operations {
     catalog_admin_recommendation_issues_create_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -28122,7 +29139,10 @@ export interface operations {
     catalog_admin_recommendation_issues_create_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 request_id: string;
             };
@@ -28143,7 +29163,10 @@ export interface operations {
     catalog_admin_recommendation_issues_create_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 request_id: string;
             };
@@ -28170,7 +29193,10 @@ export interface operations {
     catalog_admin_recommendation_issues_proposals_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 proposal_id: string;
             };
@@ -28191,7 +29217,10 @@ export interface operations {
     catalog_admin_recommendations_refresh_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 placement: string;
             };
@@ -28218,7 +29247,10 @@ export interface operations {
     catalog_admin_recommendations_refresh_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 placement: string;
                 request_id: string;
@@ -28240,7 +29272,10 @@ export interface operations {
     catalog_admin_recommendations_refresh_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 placement: string;
                 request_id: string;
@@ -28309,7 +29344,10 @@ export interface operations {
                  */
                 state?: "" | "deleted" | "archived" | "restored";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -28328,7 +29366,10 @@ export interface operations {
     catalog_admin_recycle_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -28355,7 +29396,10 @@ export interface operations {
             query?: {
                 check_files?: boolean;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 kind: string;
                 object_id: string;
@@ -28387,7 +29431,10 @@ export interface operations {
                 page?: number;
                 relation?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 kind: string;
                 object_id: string;
@@ -28409,7 +29456,10 @@ export interface operations {
     recovery_receipt: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -28430,7 +29480,10 @@ export interface operations {
     recovery_cancel_pending: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -28457,7 +29510,10 @@ export interface operations {
     catalog_admin_research_sources_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -28476,7 +29532,10 @@ export interface operations {
     catalog_admin_research_sources_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -28501,7 +29560,10 @@ export interface operations {
     catalog_admin_research_sources_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -28526,7 +29588,10 @@ export interface operations {
     catalog_admin_research_sources_partial_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -28551,7 +29616,10 @@ export interface operations {
     catalog_admin_scholar_links_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 kind: string;
                 request_id: string;
@@ -28573,7 +29641,10 @@ export interface operations {
     catalog_admin_scholar_links_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 kind: string;
                 request_id: string;
@@ -28601,7 +29672,10 @@ export interface operations {
     catalog_admin_scholar_relations_list: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -28620,7 +29694,10 @@ export interface operations {
     catalog_admin_scholar_relations_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -28648,7 +29725,10 @@ export interface operations {
                 /** @description 可选学者范围，包含正式与最新草稿端点。 */
                 scholar?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -28669,7 +29749,10 @@ export interface operations {
     catalog_admin_scholar_relations_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -28696,7 +29779,10 @@ export interface operations {
     catalog_admin_scholar_relations_archive_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -28723,7 +29809,10 @@ export interface operations {
     catalog_admin_scholar_relations_publish_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -28750,7 +29839,10 @@ export interface operations {
     catalog_admin_scholar_relations_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -28771,7 +29863,10 @@ export interface operations {
     catalog_admin_scholar_relations_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 request_id: string;
             };
@@ -28800,7 +29895,10 @@ export interface operations {
             query?: {
                 page?: number;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 scholar_id: string;
             };
@@ -28866,7 +29964,10 @@ export interface operations {
                  */
                 status?: "" | "draft" | "pending" | "published" | "rejected" | "archived";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 scholar_id: string;
             };
@@ -28890,7 +29991,10 @@ export interface operations {
                 id?: string;
                 page?: number;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 kind: string;
                 scholar_id: string;
@@ -28912,7 +30016,10 @@ export interface operations {
     catalog_admin_scholars_links_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 kind: string;
                 scholar_id: string;
@@ -28940,7 +30047,10 @@ export interface operations {
     catalog_admin_scholars_portrait_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 scholar_id: string;
             };
@@ -28961,7 +30071,10 @@ export interface operations {
     catalog_admin_scholars_portrait_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 scholar_id: string;
             };
@@ -28993,7 +30106,10 @@ export interface operations {
                 page?: number;
                 q?: string;
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 scholar_id: string;
             };
@@ -29014,7 +30130,10 @@ export interface operations {
     catalog_admin_scholars_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -29035,7 +30154,10 @@ export interface operations {
     catalog_admin_scholars_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 request_id: string;
             };
@@ -29104,7 +30226,10 @@ export interface operations {
                  */
                 state?: "" | "draft" | "changes_pending" | "pending" | "running" | "paused" | "partial" | "attention" | "failed" | "ready" | "published" | "withdrawn" | "succeeded" | "completed" | "canceled" | "approved" | "suggested" | "rejected" | "archived";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -29123,7 +30248,10 @@ export interface operations {
     catalog_admin_site_content_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -29142,7 +30270,10 @@ export interface operations {
     catalog_admin_site_content_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -29167,7 +30298,10 @@ export interface operations {
     catalog_admin_site_content_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 request_id: string;
             };
@@ -29188,7 +30322,10 @@ export interface operations {
     catalog_admin_site_content_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -29224,7 +30361,10 @@ export interface operations {
                 page?: number;
                 revision?: string;
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -29243,7 +30383,10 @@ export interface operations {
     catalog_admin_site_content_publish_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -29268,7 +30411,10 @@ export interface operations {
     catalog_admin_site_content_restore_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -29295,7 +30441,10 @@ export interface operations {
             query: {
                 edit_version: string;
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -29331,7 +30480,10 @@ export interface operations {
                  */
                 type?: "issue" | "scholar" | "topic" | "edition";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -29350,7 +30502,10 @@ export interface operations {
     catalog_admin_theory_system_merges_rollback_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 record_id: string;
             };
@@ -29371,7 +30526,10 @@ export interface operations {
     catalog_admin_theory_system_merges_rollback_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 record_id: string;
             };
@@ -29398,7 +30556,10 @@ export interface operations {
     catalog_admin_theory_system_merges_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -29419,7 +30580,10 @@ export interface operations {
     catalog_admin_theory_system_merges_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -29453,7 +30617,10 @@ export interface operations {
                 /** @description 搜索关键词。 */
                 search?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -29472,7 +30639,10 @@ export interface operations {
     catalog_admin_theory_system_nodes_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -29546,7 +30716,10 @@ export interface operations {
                  */
                 status?: "" | "draft" | "pending" | "published" | "rejected" | "archived";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 node_id: string;
             };
@@ -29567,7 +30740,10 @@ export interface operations {
     catalog_admin_theory_system_nodes_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -29588,7 +30764,10 @@ export interface operations {
     catalog_admin_theory_system_nodes_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -29615,7 +30794,10 @@ export interface operations {
     catalog_admin_theory_system_nodes_destroy: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -29635,7 +30817,10 @@ export interface operations {
     catalog_admin_theory_system_nodes_partial_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -29662,7 +30847,10 @@ export interface operations {
     catalog_admin_theory_system_nodes_merge_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 id: string;
             };
@@ -29691,7 +30879,10 @@ export interface operations {
             query: {
                 target_node: string;
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 id: string;
             };
@@ -29714,7 +30905,10 @@ export interface operations {
             query?: {
                 page?: number;
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 id: string;
             };
@@ -29742,7 +30936,10 @@ export interface operations {
                 /** @description 搜索关键词。 */
                 search?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -29763,7 +30960,10 @@ export interface operations {
     catalog_admin_theory_system_nodes_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -29784,7 +30984,10 @@ export interface operations {
     catalog_admin_theory_system_nodes_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 request_id: string;
             };
@@ -29818,7 +31021,10 @@ export interface operations {
                 /** @description 搜索关键词。 */
                 search?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -29837,7 +31043,10 @@ export interface operations {
     catalog_admin_theory_system_reading_paths_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -29862,7 +31071,10 @@ export interface operations {
     reading_path_route_candidates_list: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 path_id: string;
             };
@@ -29883,7 +31095,10 @@ export interface operations {
     reading_path_route_candidates_command: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 path_id: string;
             };
@@ -29910,7 +31125,10 @@ export interface operations {
     reading_path_route_candidate_detail: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 candidate_id: string;
                 path_id: string;
@@ -29932,7 +31150,10 @@ export interface operations {
     catalog_admin_theory_system_reading_paths_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -29953,7 +31174,10 @@ export interface operations {
     catalog_admin_theory_system_reading_paths_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -29980,7 +31204,10 @@ export interface operations {
     catalog_admin_theory_system_reading_paths_destroy: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -30000,7 +31227,10 @@ export interface operations {
     catalog_admin_theory_system_reading_paths_partial_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -30027,7 +31257,10 @@ export interface operations {
     catalog_admin_theory_system_reading_paths_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -30048,7 +31281,10 @@ export interface operations {
     catalog_admin_theory_system_reading_paths_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 request_id: string;
             };
@@ -30075,7 +31311,10 @@ export interface operations {
     catalog_admin_theory_system_reading_paths_preview_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -30100,7 +31339,10 @@ export interface operations {
     catalog_admin_theory_system_reading_paths_routes_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -30121,7 +31363,10 @@ export interface operations {
     catalog_admin_theory_system_reading_paths_routes_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 request_id: string;
             };
@@ -30148,7 +31393,10 @@ export interface operations {
     catalog_admin_theory_system_reading_paths_validate_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -30182,7 +31430,10 @@ export interface operations {
                 /** @description 搜索关键词。 */
                 search?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -30201,7 +31452,10 @@ export interface operations {
     catalog_admin_theory_system_relations_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -30229,7 +31483,10 @@ export interface operations {
                 /** @description 可选节点范围，包含正式及草稿端点。 */
                 node?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -30250,7 +31507,10 @@ export interface operations {
     catalog_admin_theory_system_relations_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -30277,7 +31537,10 @@ export interface operations {
     catalog_admin_theory_system_relations_destroy: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -30297,7 +31560,10 @@ export interface operations {
     catalog_admin_theory_system_relations_partial_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -30331,7 +31597,10 @@ export interface operations {
                 /** @description 搜索关键词。 */
                 search?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -30352,7 +31621,10 @@ export interface operations {
     catalog_admin_theory_system_relations_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -30373,7 +31645,10 @@ export interface operations {
     catalog_admin_theory_system_relations_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 request_id: string;
             };
@@ -30413,7 +31688,10 @@ export interface operations {
                 search?: string;
                 work?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -30432,7 +31710,10 @@ export interface operations {
     catalog_admin_theory_system_review_tasks_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -30453,7 +31734,10 @@ export interface operations {
     catalog_admin_theory_system_review_tasks_action_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -30480,7 +31764,10 @@ export interface operations {
     catalog_admin_theory_system_review_tasks_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -30501,7 +31788,10 @@ export interface operations {
     catalog_admin_theory_system_review_tasks_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 request_id: string;
             };
@@ -30537,7 +31827,10 @@ export interface operations {
                 /** @description 搜索关键词。 */
                 search?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -30556,7 +31849,10 @@ export interface operations {
     catalog_admin_theory_timeline_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -30584,7 +31880,10 @@ export interface operations {
                 /** @description 核对事件仍属于该学者的正式或草稿关联。 */
                 scholar?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -30605,7 +31904,10 @@ export interface operations {
     catalog_admin_theory_timeline_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -30632,7 +31934,10 @@ export interface operations {
     catalog_admin_theory_timeline_destroy: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -30652,7 +31957,10 @@ export interface operations {
     catalog_admin_theory_timeline_partial_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -30681,7 +31989,10 @@ export interface operations {
             query?: {
                 page?: number;
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 id: string;
             };
@@ -30702,7 +32013,10 @@ export interface operations {
     catalog_admin_theory_timeline_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -30723,7 +32037,10 @@ export interface operations {
     catalog_admin_theory_timeline_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 request_id: string;
             };
@@ -30752,7 +32069,10 @@ export interface operations {
             query?: {
                 page?: number;
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 edition_id: string;
             };
@@ -30773,7 +32093,10 @@ export interface operations {
     catalog_admin_theory_timeline_merge_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -30798,7 +32121,10 @@ export interface operations {
     catalog_admin_theory_timeline_merge_preview_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -30823,7 +32149,10 @@ export interface operations {
     timeline_merge_record_read: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 id: string;
             };
@@ -30844,7 +32173,10 @@ export interface operations {
     catalog_admin_theory_timeline_merges_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 id: string;
             };
@@ -30871,7 +32203,10 @@ export interface operations {
     catalog_admin_theory_timeline_merges_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -30892,7 +32227,10 @@ export interface operations {
     catalog_admin_theory_timeline_merges_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -30919,7 +32257,10 @@ export interface operations {
     catalog_admin_theory_timeline_similar_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -30995,7 +32336,10 @@ export interface operations {
                  */
                 state?: "" | "draft" | "changes_pending" | "pending" | "running" | "paused" | "partial" | "attention" | "failed" | "ready" | "published" | "withdrawn" | "succeeded" | "completed" | "canceled" | "approved" | "suggested" | "rejected" | "archived";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -31021,7 +32365,10 @@ export interface operations {
                 /** @description 搜索关键词。 */
                 search?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -31040,7 +32387,10 @@ export interface operations {
     catalog_admin_topics_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -31065,7 +32415,10 @@ export interface operations {
     catalog_admin_topics_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -31086,7 +32439,10 @@ export interface operations {
     catalog_admin_topics_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -31113,7 +32469,10 @@ export interface operations {
     catalog_admin_topics_destroy: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -31133,7 +32492,10 @@ export interface operations {
     catalog_admin_topics_partial_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 id: string;
             };
@@ -31160,7 +32522,10 @@ export interface operations {
     catalog_admin_topics_organization_preview_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 id: string;
             };
@@ -31193,7 +32558,10 @@ export interface operations {
                 page?: number;
                 q?: string;
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -31212,7 +32580,10 @@ export interface operations {
     catalog_admin_topics_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -31233,7 +32604,10 @@ export interface operations {
     catalog_admin_topics_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 request_id: string;
             };
@@ -31265,7 +32639,10 @@ export interface operations {
                 parent?: string;
                 q?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -31286,7 +32663,10 @@ export interface operations {
             query?: {
                 page?: number;
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -31307,7 +32687,10 @@ export interface operations {
     catalog_admin_visual_review_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -31340,7 +32723,10 @@ export interface operations {
     catalog_admin_visual_review_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -31361,7 +32747,10 @@ export interface operations {
     catalog_admin_visual_review_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -31394,7 +32783,10 @@ export interface operations {
     catalog_admin_visual_review_references_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 page: number;
             };
@@ -31416,7 +32808,10 @@ export interface operations {
     catalog_admin_work_notices_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -31435,7 +32830,10 @@ export interface operations {
     catalog_admin_works_editions_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 work_id: string;
             };
@@ -31468,7 +32866,10 @@ export interface operations {
                 impact_page?: number;
                 page?: number;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 work_id: string;
             };
@@ -31491,7 +32892,10 @@ export interface operations {
             query?: {
                 edition_id?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 work_id: string;
             };
@@ -31839,7 +33243,10 @@ export interface operations {
     catalog_feedback_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -32647,6 +34054,33 @@ export interface operations {
             };
         };
     };
+    catalog_welcome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WelcomeResponse"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WelcomeResponse"];
+                };
+            };
+        };
+    };
     catalog_works_list: {
         parameters: {
             query?: {
@@ -32755,6 +34189,8 @@ export interface operations {
             header?: {
                 /** @description One bytes range; unsupported or unsatisfiable ranges return 416. */
                 Range?: string;
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
             };
             path: {
                 asset_id: string;
@@ -32938,7 +34374,10 @@ export interface operations {
                 /** @description 搜索关键词。 */
                 search?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -32957,7 +34396,10 @@ export interface operations {
     distribution_backups_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -32993,7 +34435,10 @@ export interface operations {
                  */
                 status?: "" | "queued" | "running" | "completed" | "failed";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33012,7 +34457,10 @@ export interface operations {
     distribution_storage_backups_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 backup_id: string;
             };
@@ -33033,7 +34481,10 @@ export interface operations {
     distribution_storage_cleanup_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 cleanup_id: string;
             };
@@ -33054,7 +34505,10 @@ export interface operations {
     distribution_storage_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33079,7 +34533,10 @@ export interface operations {
     storage_command_receipt: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -33100,7 +34557,10 @@ export interface operations {
     storage_command_cancel_pending: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -33130,7 +34590,10 @@ export interface operations {
                 backup_id?: string;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33161,7 +34624,10 @@ export interface operations {
                  */
                 status?: "" | "queued" | "running" | "completed" | "failed";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33191,7 +34657,10 @@ export interface operations {
                 selected?: string;
                 work?: string;
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 item_id: string;
             };
@@ -33212,7 +34681,10 @@ export interface operations {
     ingestion_items_confirmation_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 item_id: string;
             };
@@ -33239,7 +34711,10 @@ export interface operations {
     ingestion_items_confirmation_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 item_id: string;
                 request_id: string;
@@ -33261,7 +34736,10 @@ export interface operations {
     ingestion_items_confirmation_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 item_id: string;
                 request_id: string;
@@ -33307,7 +34785,10 @@ export interface operations {
                  */
                 status?: "all" | "issues" | "failed" | "unread" | "needs_review" | "completed" | "manual" | "reviewed";
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 asset_id: string;
             };
@@ -33328,7 +34809,10 @@ export interface operations {
     ingestion_ocr_workspace_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 asset_id: string;
             };
@@ -33369,7 +34853,10 @@ export interface operations {
                 task_source?: string;
                 work_id?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33388,7 +34875,10 @@ export interface operations {
     ingestion_processing_workspace_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33421,7 +34911,10 @@ export interface operations {
     ingestion_processing_workspace_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -33442,7 +34935,10 @@ export interface operations {
     ingestion_processing_workspace_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -33472,7 +34968,10 @@ export interface operations {
                 expected_version: string;
                 page?: number;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 task_id: string;
             };
@@ -33503,7 +35002,10 @@ export interface operations {
                 page_from?: number;
                 page_to?: number;
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 task_id: string;
             };
@@ -33526,7 +35028,10 @@ export interface operations {
     ingestion_processing_workspace_sources_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 edition_id: string;
             };
@@ -33549,7 +35054,10 @@ export interface operations {
             query?: {
                 batch?: string;
             };
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33568,7 +35076,10 @@ export interface operations {
     ingestion_upload_workspace_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33593,7 +35104,10 @@ export interface operations {
     ingestion_upload_workspace_commands_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -33614,7 +35128,10 @@ export interface operations {
     ingestion_upload_workspace_commands_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path: {
                 request_id: string;
             };
@@ -33641,7 +35158,10 @@ export interface operations {
     reading_admin_ai_runtime_profiles_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33660,7 +35180,10 @@ export interface operations {
     reading_admin_ai_runtime_profiles_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33685,7 +35208,10 @@ export interface operations {
     reading_admin_ai_runtime_profiles_partial_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33710,7 +35236,10 @@ export interface operations {
     reading_admin_ai_runtime_profiles_test_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33998,7 +35527,10 @@ export interface operations {
                 page?: number;
                 page_size?: number;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
             };
@@ -34019,7 +35551,10 @@ export interface operations {
     reading_article_comments_admin_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 issue_id: string;
             };
@@ -36190,7 +37725,10 @@ export interface operations {
                 search?: string;
                 status?: string;
             };
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -36209,7 +37747,10 @@ export interface operations {
     reading_parallel_calibrations_admin_retrieve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 /** @description 标识此 parallel calibration 的 UUID 字符串。 */
                 id: string;
@@ -36231,7 +37772,10 @@ export interface operations {
     reading_parallel_calibrations_admin_publish_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 /** @description 标识此 parallel calibration 的 UUID 字符串。 */
                 id: string;
@@ -36259,7 +37803,10 @@ export interface operations {
     reading_parallel_calibrations_admin_reject_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 /** @description 标识此 parallel calibration 的 UUID 字符串。 */
                 id: string;
@@ -36287,7 +37834,10 @@ export interface operations {
     reading_parallel_calibrations_admin_review_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner"?: string;
+            };
             path: {
                 /** @description 标识此 parallel calibration 的 UUID 字符串。 */
                 id: string;

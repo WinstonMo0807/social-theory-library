@@ -82,8 +82,8 @@ def test_withdrawal_hides_all_generated_text_but_keeps_private_notes(reader_user
     turn = start_draft(SimpleNamespace(user=reader_user), project.id, data)
     collect_research_turn(str(turn.id), turn.generation, turn.task_id)
     turn.refresh_from_db()
-    edition.active_catalog_revision.fulltext_ready = False
-    edition.active_catalog_revision.save(update_fields=["fulltext_ready"])
+    edition.state = "withdrawn"
+    edition.save(update_fields=["state"])
     output = research.serialize_record(turn, reader_user)["data"]["comparison_draft"]
     assert output["source_status"] == "unavailable" and all(row["note"] == "" for row in output["rows"])
     project.refresh_from_db()

@@ -16,6 +16,7 @@ from catalog.models import (
     KnowledgeNode,
     LegacyKnowledgeMapping,
     Person,
+    QueryLexiconState,
     ReadingPath,
     ScholarProfile,
     Subdiscipline,
@@ -154,12 +155,12 @@ def _uuid_values(values: object) -> tuple[str, ...]:
         try:
             normalized = str(UUID(str(value)))
         except (TypeError, ValueError, AttributeError) as exc:
-            raise LibraryScopeError("Scope entity ID 必须是 UUID。") from exc
+            raise LibraryScopeError("所选条目的编号格式有误。") from exc
         if normalized not in seen:
             seen.add(normalized)
             output.append(normalized)
     if len(output) > 12:
-        raise LibraryScopeError("单次 Ask scope 最多包含 12 个对象。")
+        raise LibraryScopeError("一次最多选择 12 项。")
     return tuple(output)
 
 
@@ -167,7 +168,7 @@ def normalize_library_scope(value: object, *, admin_visibility: bool = False) ->
     if value in (None, ""):
         return LibraryScope(context=LibraryScopeContext.GLOBAL, visibility="admin" if admin_visibility else "public")
     if not isinstance(value, dict):
-        raise LibraryScopeError("Library scope 必须是对象。")
+        raise LibraryScopeError("问答范围的格式有误。")
     raw_context = str(value.get("context") or value.get("type") or "").strip().casefold()
     legacy_ids = None
     if not raw_context:
@@ -190,7 +191,7 @@ def normalize_library_scope(value: object, *, admin_visibility: bool = False) ->
     try:
         context = SCOPE_ALIASES[raw_context]
     except KeyError as exc:
-        raise LibraryScopeError("不支持的 Library scope；不会回退 whole library。") from exc
+        raise LibraryScopeError("书库无法识别这个问答范围。请重新选择。") from exc
     ids = _uuid_values(value.get("ids") if legacy_ids is None else legacy_ids)
     asset_id = ""
     if value.get("asset_id"):
@@ -198,7 +199,7 @@ def normalize_library_scope(value: object, *, admin_visibility: bool = False) ->
         if context == LibraryScopeContext.GLOBAL:
             context = LibraryScopeContext.WORKS
     if context != LibraryScopeContext.GLOBAL and not ids and not asset_id:
-        raise LibraryScopeError("Scoped Ask 必须选择至少一个对象。")
+        raise LibraryScopeError("请至少选择一项作为问答范围。")
     return LibraryScope(
         context=str(context),
         ids=ids,
@@ -235,7 +236,7 @@ def resolve_library_scope(scope: LibraryScope) -> ResolvedLibraryScope:
             status=Asset.Status.READY,
         ).filter(active_document_q(asset_prefix="")).first()
         if asset is None:
-            raise LibraryScopeError("当前 Reader Asset 不可用于馆藏问答。")
+            raise LibraryScopeError("这份文件暂时不能用于馆藏问答。")
         filters["work_ids"] = [str(asset.edition.work_id)]
         snapshot = active_catalog_snapshot(asset.edition, require_fulltext=True)
         labels.append(
@@ -369,12 +370,20 @@ def _query_language(value: str) -> str:
     return str(details["language"] or "unknown")
 
 
-def _quoted(value: str) -> bool:
-    stripped = value.strip()
-    return any(
-        stripped.startswith(left) and stripped.endswith(right)
-        for left, right in (("\"", "\""), ("“", "”"), ("‘", "’"), ("《", "》"), ("「", "」"))
-    )
+def requested_literal(query: str) -> str:
+    text = query.strip()
+    pairs = (('"', '"'), ("“", "”"), ("‘", "’"), ("「", "」"), ("『", "』"), ("《", "》"))
+    for left, right in pairs:
+        if len(text) > 2 and text.startswith(left) and text.endswith(right) and right not in text[1:-1]:
+            return text[1:-1].strip()
+    if not re.search(r"原句|这句话|这段话|在哪里说|出自|出处|逐字|exact phrase|where (?:does|did) .* say", text, re.I):
+        return ""
+    # A cited book title in running prose identifies a work, not a passage.
+    quoted = re.findall(r'"([^"]+)"|“([^”]+)”|‘([^’]+)’|「([^」]+)」|『([^』]+)』', text)
+    if len(quoted) == 1:
+        return next(part.strip() for part in quoted[0] if part)
+    labelled = re.match(r"^(?:原句|逐字查找|exact phrase)\s*[:：]\s*(.+)$", text, re.I)
+    return labelled.group(1).strip() if labelled else ""
 
 
 def classify_library_query(
@@ -384,7 +393,7 @@ def classify_library_query(
     entity_anchors: tuple[dict, ...],
 ) -> str:
     normalized = normalize_term(query)
-    if _quoted(query) or re.search(r"(?:在哪里说|原句|原文|exact phrase|where does .* say)", query, re.I):
+    if requested_literal(query):
         return LibraryQueryType.QUOTED_PHRASE
     if re.search(r"(?:比较|区别|异同|相比|与.+(?:和|及).+|\bversus\b|\bvs\.?\b|compare|difference)", query, re.I):
         return LibraryQueryType.COMPARISON
@@ -431,7 +440,7 @@ def _followup_query(original: str, previous: str, has_entities: bool) -> str:
 
 def build_library_query(
     *,
-    conversation: LibraryConversation,
+    conversation: LibraryConversation | None,
     question: str,
     retrieval_profile: str,
     scope: object | None = None,
@@ -444,15 +453,15 @@ def build_library_query(
     if len(original) > max_question:
         raise ValueError(f"问题不能超过 {max_question} 个字符。")
     normalized_scope = normalize_library_scope(
-        conversation.scope if scope is None else scope,
+        conversation.scope if scope is None and conversation is not None else scope,
         admin_visibility=admin_visibility,
     )
     resolved_scope = resolve_library_scope(normalized_scope)
-    previous = _previous_user_question(conversation)
+    previous = _previous_user_question(conversation) if conversation is not None else ""
     first_resolution = {}
     try:
         first_resolution = resolve_search_query(original, scope=PUBLIC_ACTIVE)
-    except (DatabaseError, RuntimeError, ValueError):
+    except (DatabaseError, QueryLexiconState.DoesNotExist, RuntimeError, ValueError):
         first_resolution = {
             "normalized_original_query": normalize_term(original),
             "query_language": _query_language(original),
@@ -469,7 +478,7 @@ def build_library_query(
     if resolved_query != original:
         try:
             resolution = resolve_search_query(resolved_query, scope=PUBLIC_ACTIVE)
-        except (DatabaseError, RuntimeError, ValueError):
+        except (DatabaseError, QueryLexiconState.DoesNotExist, RuntimeError, ValueError):
             resolution = first_resolution
     anchors = tuple(resolution.get("matched_entities") or [])
     language = str(resolution.get("query_language") or _query_language(original))

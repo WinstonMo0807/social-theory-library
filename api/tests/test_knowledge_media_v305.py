@@ -6,7 +6,7 @@ from rest_framework.test import APIClient
 
 from accounts.models import User
 from catalog.knowledge_media_views import image_state
-from catalog.models import EditorialRevision, EditorialRevisionMedia, KnowledgeNode, KnowledgePublicationEvent, MediaRendition, ReadingPath, ReadingPathStage
+from catalog.models import EditorialRevision, EditorialRevisionMedia, KnowledgeNode, KnowledgePublicationEvent, MediaRendition, ReadingPath, ReadingPathItem, ReadingPathStage
 from catalog.services.editorial_drafts import save_object_editorial_patch
 from catalog.services.editorial_revision import EditorialRevisionError, create_editorial_revision, publish_editorial_revision
 from catalog.services.knowledge_media import image_media, image_selection, image_target_type, select_knowledge_image
@@ -25,8 +25,13 @@ def fixture(request, settings, tmp_path):
     if request.param == "knowledge_node":
         target = KnowledgeNode.objects.create(canonical_name_zh="理论图片", slug="knowledge-media-node", node_type="theory_tradition", status="published")
     else:
+        from .test_reading_paths_20261021 import source
         target = ReadingPath.objects.create(title="路径图片", slug="knowledge-media-path", status="published")
-        ReadingPathStage.objects.create(reading_path=target, name="已有阅读阶段", position=0)
+        stage = ReadingPathStage.objects.create(reading_path=target, name="已有阅读阶段", position=0)
+        work, edition, asset, published = source()
+        ReadingPathItem.objects.create(reading_path=target, stage=stage, stage_name=stage.name,
+            work=work, edition=edition, asset=asset, document_revision=published.document_revision,
+            material_kind="chapter", chapter_title="测试章节", page_start=1, page_end=1, reading_order=1)
     media, _ = ingest_image(picture(size=(1200, 800)), actor=actor, metadata={"alt_text": "已核对图片", "license": "原许可"})
     return actor, target, media
 
@@ -149,6 +154,7 @@ def test_legacy_image_patch_and_admin_preview_share_the_new_draft(fixture):
     url = f"/api/catalog/admin/theory-system/{endpoint}/{target.pk}/"
     client = APIClient()
     client.force_authenticate(actor)
+    client.credentials(HTTP_X_EDITOR_OWNER=str(actor.pk))
     response = editorial_request(client, "patch", url, {"cover_asset": picture()}, format="multipart")
     assert response.status_code == 202
     assert response.data["cover_url"].startswith("/api/catalog/admin/media/")

@@ -1,5 +1,5 @@
-fastapi==0.156.4
-starlette==1.9.0
+fastapi==0.163.1
+starlette==1.10.0
 uvicorn==0.54.0
 certifi>=2026.10.23
 urllib3>=2.8.0,<3

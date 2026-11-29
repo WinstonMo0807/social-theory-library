@@ -154,7 +154,7 @@ def test_editor_can_create_and_publish_node_without_superadmin(api_client):
 
 
 @pytest.mark.django_db
-def test_graph_honors_two_level_and_thirty_node_hard_limits(api_client):
+def test_graph_rejects_invalid_depth_and_enforces_requested_node_limit(api_client):
     nodes = [
         KnowledgeNode.objects.create(
             node_type="theory_tradition",
@@ -176,10 +176,13 @@ def test_graph_honors_two_level_and_thirty_node_hard_limits(api_client):
         "/api/catalog/theory-system/graph/",
         {"center": nodes[0].slug, "depth": 9, "limit": 99},
     )
-    assert response.status_code == 200
-    assert response.data["depth"] == 2
-    assert response.data["limit"] == 30
-    assert len(response.data["nodes"]) <= 30
+    assert response.status_code == 400 and "depth" in response.data["error"]["detail"]
+    bounded = api_client.get(
+        "/api/catalog/theory-system/graph/", {"center": nodes[0].slug, "depth": 3, "limit": 30},
+    )
+    assert bounded.status_code == 200
+    assert bounded.data["depth"] == 3 and bounded.data["limit"] == 30
+    assert len(bounded.data["nodes"]) == 30 and bounded.data["truncated"]
 
 
 @pytest.mark.django_db
@@ -370,7 +373,8 @@ def test_only_published_reading_paths_are_public(api_client):
     response = api_client.get("/api/catalog/theory-system/reading-paths/")
     assert response.status_code == 200
     assert [row["title"] for row in response.data["results"]] == ["公开理论入门"]
-    assert response.data["results"][0]["items"][0]["node_data"]["canonical_name_zh"] == "阅读路径理论"
+    material = response.data["results"][0]["items"][0]
+    assert material["node_id"] == str(node.pk) and material["title"] == "阅读路径理论"
 
 
 @pytest.mark.django_db
@@ -398,7 +402,8 @@ def test_reading_path_work_cover_uses_same_origin_public_endpoint(api_client):
     )
 
     assert response.status_code == 200
-    assert response.data["items"][0]["work_data"]["cover_url"] == (
+    assert response.data["items"][0]["work_id"] == str(work.pk)
+    assert response.data["items"][0]["cover_url"] == (
         f"/api/catalog/works/{work.id}/cover/?edition_id={edition.id}"
     )
 
@@ -565,6 +570,9 @@ def test_new_node_candidate_can_become_existing_alias(api_client, admin_user):
 @pytest.mark.django_db
 def test_work_detail_only_exposes_confirmed_theory_evidence_and_focus(api_client, admin_user):
     work, edition, asset = make_work("理论证据公开测试")
+    asset.access_status = Asset.AccessStatus.PUBLIC
+    asset.validation_status = Asset.ValidationStatus.VALID
+    asset.save(update_fields=["access_status", "validation_status"])
     node = KnowledgeNode.objects.create(
         node_type="theory_tradition",
         canonical_name_zh="证据理论",
@@ -654,13 +662,14 @@ def test_timeline_and_graph_apply_backend_filters(api_client):
         relation_type="influenced_by",
         status="published",
     )
-    work, _edition, _asset = make_work("图谱筛选馆藏")
+    work, edition, asset = make_work("图谱筛选馆藏")
     WorkNodeRelation.objects.create(
         work=work,
         node=theory,
         role="foundational_work",
         status="published",
     )
+    activate_catalog_revision(edition, reader_asset=asset)
     event = TheoryTimelineEvent.objects.create(
         title="馆藏理论形成",
         event_type=TheoryTimelineEvent.EventType.SCHOOL_FORMATION,

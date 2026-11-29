@@ -15,7 +15,7 @@ PATH = "/api/catalog/admin/index-maintenance/knowledge-terms/"
 
 
 def test_original_draft_retains_other_fields_and_recovers_without_republishing():
-    actor = User.objects.create_user(username="knowledge-terms-editor", role="admin")
+    actor = User.objects.create_user(username="knowledge-terms-editor", email="knowledge-terms-editor@example.org", role="admin")
     node = KnowledgeNode.objects.create(node_type="concept", slug="terms-concept", canonical_name_zh="示例概念", status="published")
     alias = KnowledgeNodeAlias.objects.create(node=node, alias="Original term", is_verified=True)
     save_object_editorial_patch("knowledge_node", node.pk, {"summary": "已有草稿内容"}, actor=actor, request_key="prior-summary")
@@ -41,12 +41,12 @@ def test_original_draft_retains_other_fields_and_recovers_without_republishing()
     stopped = client.post(f"{PATH}commands/{late['request_id']}/", {"action": "cancel_pending"}, format="json", **headers)
     assert stopped.data["state"] == "cancelled"
     assert client.post(PATH, late, format="json", **headers).data["state"] == "cancelled"
-    client.force_authenticate(User.objects.create_user(username="different-terms-editor", role="admin"))
+    client.force_authenticate(User.objects.create_user(username="different-terms-editor", email="different-terms-editor@example.org", role="admin"))
     assert client.post(PATH, payload, format="json", **headers).status_code == 403
 
 
 def test_explicit_unverified_alias_is_not_promoted_and_identity_is_retained():
-    actor = User.objects.create_user(username="alias-publisher", role="admin")
+    actor = User.objects.create_user(username="alias-publisher", email="alias-publisher@example.org", role="admin")
     node = KnowledgeNode.objects.create(node_type="concept", slug="unverified-term", canonical_name_zh="示例概念")
     rows = [{"alias": "Pending term", "language": "en", "alias_type": "alias", "source_kind": "other", "is_verified": False}]
     _apply_knowledge_node_relations(node, {"aliases": rows}, actor)

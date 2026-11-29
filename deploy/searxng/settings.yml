@@ -2,6 +2,8 @@ use_default_settings:
   engines:
     keep_only:
       - baidu
+      - crossref
+      - wikipedia
 
 general:
   debug: false
@@ -28,3 +30,12 @@ outgoing:
 engines:
   - name: baidu
     disabled: false
+  - name: crossref
+    categories: [general, science]
+    disabled: false
+    timeout: 8.0
+  - name: wikipedia
+    categories: [general]
+    display_type: [list]
+    disabled: false
+    timeout: 5.0

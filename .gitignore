@@ -85,6 +85,7 @@ htmlcov/
 .venv/
 venv/
 env/
+/.runtime/
 
 # Node dependencies and generated frontend output
 node_modules/

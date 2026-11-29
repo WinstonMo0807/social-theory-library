@@ -244,6 +244,8 @@ def test_public_knowledge_evidence_never_serializes_restricted_asset_text(api_cl
             status=Asset.Status.READY,
             is_current=True,
             access_status=access_status,
+            validation_status=Asset.ValidationStatus.VALID,
+            page_count=1,
         )
         page = Page.objects.create(
             asset=asset,
@@ -256,8 +258,10 @@ def test_public_knowledge_evidence_never_serializes_restricted_asset_text(api_cl
         Passage.objects.create(
             page=page,
             order=1,
-            text=f"{label}原文",
-            normalized_text=f"{label}原文",
+            text=page.text,
+            normalized_text=page.text,
+            start_offset=0,
+            end_offset=len(page.text),
         )
         evidence = EvidenceSnippet.objects.create(
             work=work,
@@ -299,12 +303,15 @@ def test_public_knowledge_evidence_never_serializes_restricted_asset_text(api_cl
     )
     assert "受限原文" not in str(node_response.data)
 
-    topic_response = api_client.get(f"/api/catalog/topics/{topic.slug}/")
-    assert topic_response.status_code == 200
-    assert [row["asset_id"] for row in topic_response.data["passages"]] == [
-        str(public_asset.id)
-    ]
-    assert "受限原文" not in str(topic_response.data)
+    for asset, expected in ((public_asset, [str(public_asset.pk)]), (restricted_evidence.file, [])):
+        passage = Passage.objects.get(page__asset=asset)
+        topic.curation = {"featured_passage_id": str(passage.pk)}
+        topic.save(update_fields=["curation"])
+        topic_response = api_client.get(f"/api/catalog/topics/{topic.slug}/")
+        assert topic_response.status_code == 200
+        items = topic_response.data["evidence"]["results"]
+        assert [row["source"]["asset_id"] for row in items] == expected
+        assert "受限原文" not in str(topic_response.data)
 
     assert (
         api_client.get(
@@ -357,4 +364,4 @@ def test_public_reading_path_preserves_learning_goal_and_prerequisite(api_client
     assert response.status_code == 200
     assert response.data["learning_goal"] == path.learning_goal
     assert response.data["items"][0]["prerequisite"] == "无需预备知识。"
-    assert response.data["items"][0]["recommendation_reason"] == "为后续争论建立共同词汇。"
+    assert response.data["items"][0]["reason"] == "为后续争论建立共同词汇。"

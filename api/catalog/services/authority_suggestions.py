@@ -734,7 +734,7 @@ def authority_suggestions(entity_type: str, query: str) -> dict:
     providers = [provider for provider in providers if _provider_enabled(provider)]
     if providers:
         completed = {}
-        if connection.vendor == "sqlite":
+        if len(providers) == 1 or connection.vendor == "sqlite":
             for provider in providers:
                 try:
                     completed[provider] = _fetch_provider_with_policy(provider, entity_type, query)

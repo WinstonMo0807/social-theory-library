@@ -46,6 +46,8 @@ class ScholarRelationReceipt(serializers.Serializer):
 
 
 class ScholarRelationReceiptView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET",)
+
     permission_classes = [CanAccessBackOffice]
 
     @extend_schema(responses=ScholarRelationReceipt)

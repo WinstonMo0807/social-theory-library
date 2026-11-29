@@ -1221,7 +1221,11 @@ class AdminTopicDetailView(TopicCommandMixin, AdminEditorialDraftReadMixin, gene
         topic = self.get_object()
         if (topic.curation or {}).get("topic_merge"):
             return Response({"detail": "该主题已合并，请编辑合并后的主题。", "code": "merged_topic_read_only"}, status=409)
-        if topic.editorial_status != "published":
+        from catalog.models import EditorialRevision
+
+        if topic.editorial_status != "published" and not EditorialRevision.objects.filter(
+            target_type=EditorialRevision.TargetType.TOPIC, target_id=topic.pk, status="draft"
+        ).exists():
             return super().update(request, *args, **kwargs)
         if "hero_image" in request.data:
             uploaded = request.data["hero_image"]
@@ -1239,7 +1243,6 @@ class AdminTopicDetailView(TopicCommandMixin, AdminEditorialDraftReadMixin, gene
         partial = kwargs.pop("partial", False)
         serializer = self.get_serializer(topic, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
-        from catalog.models import EditorialRevision
         from catalog.services.editorial_revision import (
             EditorialRevisionError,
             serialize_editorial_revision,

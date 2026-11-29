@@ -36,18 +36,19 @@ def test_0054_allows_legacy_edition_inserts_and_preserves_existing_modes():
 
         executor = MigrationExecutor(connection)
         executor.migrate(after)
+        EditionAfter = executor.loader.project_state(after).apps.get_model("catalog", "Edition")
         with CaptureQueriesContext(connection) as captured:
             legacy = LegacyEdition.objects.create(work_id=work.pk)
         insert = next(query["sql"] for query in captured if query["sql"].lstrip().upper().startswith("INSERT"))
         assert "publication_mode" not in insert
-        assert Edition.objects.get(pk=legacy.pk).publication_mode == "document"
-        assert Edition.objects.get(pk=document.pk).publication_mode == "document"
-        assert Edition.objects.get(pk=bibliographic.pk).publication_mode == "bibliographic"
+        assert EditionAfter.objects.get(pk=legacy.pk).publication_mode == "document"
+        assert EditionAfter.objects.get(pk=document.pk).publication_mode == "document"
+        assert EditionAfter.objects.get(pk=bibliographic.pk).publication_mode == "bibliographic"
 
         legacy_bibliographic = LegacyEdition.objects.get(pk=bibliographic.pk)
         legacy_bibliographic.version_label = "旧版更新其他字段"
         legacy_bibliographic.save(update_fields=["version_label"])
-        bibliographic_after = Edition.objects.get(pk=bibliographic.pk)
+        bibliographic_after = EditionAfter.objects.get(pk=bibliographic.pk)
         assert bibliographic_after.publication_mode == "bibliographic"
         assert bibliographic_after.version_label == "旧版更新其他字段"
     finally:

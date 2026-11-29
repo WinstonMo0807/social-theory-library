@@ -48,7 +48,13 @@ def test_published_entity_can_be_recycled_and_restored_without_republishing(api_
     assert not Topic.objects.filter(pk=topic.pk).exists()
     assert Topic.all_objects.get(pk=topic.pk).editorial_status == "archived"
     entry = RecycleEntry.objects.get(object_id=topic.pk, restored_at__isnull=True)
-    restored = api_client.post("/api/catalog/admin/recycle/", {"id": str(entry.pk)}, format="json")
+    headers = {"HTTP_X_EDITOR_OWNER": str(superadmin_user.pk)}
+    preview = api_client.get(f"/api/catalog/admin/recycle/topic/{topic.pk}/", **headers)
+    assert preview.status_code == 200, preview.data
+    restored = api_client.post("/api/catalog/admin/recycle/", {
+        "kind": "topic", "object_id": str(entry.object_id), "expected_version": preview.data["version"],
+        "confirmed": True, "request_id": str(uuid4()),
+    }, format="json", **headers)
     assert restored.status_code == 200
     assert Topic.objects.get(pk=topic.pk).editorial_status == "draft"
 
@@ -350,6 +356,7 @@ def test_timeline_event_can_publish_with_theory_but_without_work(
         status="published",
     )
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
 
     response = api_client.post(
         "/api/catalog/admin/theory-timeline/",
@@ -359,7 +366,8 @@ def test_timeline_event_can_publish_with_theory_but_without_work(
             "event_type": "school_formation",
             "start_year": 1950,
             "date_label": "20世纪中期",
-            "source": "管理员校订",
+            "source": "合成时间线测试出处",
+            "editorial_details": {"confirmed": True},
             "review_status": "approved",
             "relations": [
                 {
@@ -375,6 +383,7 @@ def test_timeline_event_can_publish_with_theory_but_without_work(
             ],
         },
         format="json",
+        HTTP_IDEMPOTENCY_KEY=str(uuid4()),
     )
     assert response.status_code == 201
     assert response.data["work"] is None

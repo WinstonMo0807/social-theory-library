@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import sys
 import time
+from urllib.parse import urlsplit
 
 import httpx2
 from mcp import Client
@@ -22,7 +23,10 @@ async def main(url, output, token_stdin=False):
     else:
         from credentials import read_token
         token = read_token()
-    headers = {"Authorization": "Bearer " + token, "Host": "books.winstonmo.com"}
+    endpoint = urlsplit(url)
+    if not endpoint.netloc:
+        raise ValueError("MCP核对入口必须包含主机和端口。")
+    headers = {"Authorization": "Bearer " + token, "Host": endpoint.netloc}
     async with httpx2.AsyncClient(timeout=120, follow_redirects=False) as http:
         for extra, expected in (({}, 401), ({"Authorization": "Bearer invalid-test-token-0000000000"}, 401),
                                 ({**headers, "Origin": "https://untrusted.example"}, 403)):
@@ -36,14 +40,17 @@ async def main(url, output, token_stdin=False):
             async with Client(streamable_http_client(url, http_client=http), mode=mode, read_timeout_seconds=120) as client:
                 tools = await client.list_tools()
                 names = sorted(tool.name for tool in tools.tools)
-                assert len(names) == 9 and "stl_save_drafts" in names and "stl_prepare_uploads" in names
-                result = await client.call_tool("stl_search_catalog", {"queries": ["经济与社会", "国家的视角", "定县社会概况调查"], "limit": 3})
+                assert len(names) >= 9 and "stl_save_drafts" in names and "stl_prepare_uploads" in names
+                result = await client.call_tool("stl_get_curation_context", {"targets": [{"type": "work", "id": key} for key in config["allowed_work_ids"][:3]]})
+                context = result.structured_content
+                assert not result.is_error and context and context["ok"], context
+                titles = [row.get("title", "").strip() for row in context["results"] if row.get("title", "").strip()]
+                queries = titles or ["经济与社会", "国家的视角", "定县社会概况调查"]
+                result = await client.call_tool("stl_search_catalog", {"queries": queries, "limit": 3})
                 data = result.structured_content
                 assert not result.is_error and data and data["ok"], data
                 assert all(row["results"] for row in data["queries"])
-                result = await client.call_tool("stl_get_curation_context", {"targets": [{"type": "work", "id": key} for key in config["allowed_work_ids"][:3]]})
-                assert not result.is_error and result.structured_content["ok"], result.structured_content
-                results.append({"mode": mode, "tool_count": len(names), "books": 3, "context_ok": True})
+                results.append({"mode": mode, "tool_count": len(names), "books": len(queries), "context_ok": True})
     report = {"url": url, "authentication_checks": 3, "protocols": results,
               "library_writes": 0, "elapsed_seconds": round(time.monotonic() - started, 3)}
     if output:

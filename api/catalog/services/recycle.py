@@ -63,6 +63,8 @@ def recycle_object(obj, *, actor, kind, name, reason=""):
     from catalog.services.curation_projects import protect_related_object
     protect_related_object(obj, actor, lock=True)
     obj = type(obj).all_objects.select_for_update().get(pk=obj.pk)
+    if label == "catalog.theoryschool":
+        raise ValidationError("旧理论流派须保留来源身份，删除请通过规范映射迁移处理。")
     if label == "catalog.theorytimelineevent" and (obj.outgoing_merges.exists() or obj.incoming_merges.exists()):
         raise ValidationError("事件已有归并历史，请保留原身份并从归并记录核对，不能移入回收站。")
     entry = RecycleEntry.objects.filter(model_label=label, object_id=obj.pk).first()

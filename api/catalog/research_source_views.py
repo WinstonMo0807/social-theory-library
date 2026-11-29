@@ -15,7 +15,7 @@ from catalog import research_source_configuration as configuration
 class StrictSourceInput(serializers.Serializer):
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise serializers.ValidationError('只接受当前来源配置字段。')
+            raise serializers.ValidationError({"non_field_errors": ['只接受当前来源配置字段。']})
         return super().to_internal_value(data)
 
 
@@ -48,6 +48,14 @@ class SourceFenceInput(StrictSourceInput):
 class SourceRegistryInput(SourceFenceInput):
     adapters = SourceAdapterInput(many=True, min_length=1, max_length=len(sources.SOURCE_SPECS))
     credential = SourceCredentialInput(required=False)
+
+    def to_internal_value(self, data):
+        adapters = data.get("adapters") if isinstance(data, dict) else None
+        if isinstance(adapters, list) and len(adapters) <= len(sources.SOURCE_SPECS):
+            if any(isinstance(row, dict) and sources.FORBIDDEN_ADAPTER_SECRET_FIELDS.intersection(row)
+                   for row in adapters):
+                raise ValidationError({"code": "secret_rejected", "detail": "来源配置项不接收明文凭据。"})
+        return super().to_internal_value(data)
 
 
 class SourceProbeInput(SourceFenceInput):
@@ -109,6 +117,8 @@ class ResearchSourceProbeResult(serializers.Serializer):
 
 
 class AdminResearchSourceRegistryView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("PATCH", "POST", "PUT")
+
     def get_permissions(self):
         return [CanViewSystemStatus()] if self.request.method in {'GET', 'HEAD', 'OPTIONS'} else [CanConfigureProviders()]
 

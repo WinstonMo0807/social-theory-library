@@ -342,14 +342,18 @@ def test_special_fields_overlay_matches_public_serializer_without_database_write
         idempotency_key="studio-v302-node-special-preview",
         created_by=admin_user,
     )
+    person_patch = {
+        "preferred_name": "草稿学者", "aliases": ["旧版未核别名"],
+        "name_variants": [{"name": "草稿别名", "is_verified": True, "displayable": True, "source_kind": "editorial"}],
+    }
     EditorialRevision.objects.create(
         target_type=EditorialRevision.TargetType.SCHOLAR_PROFILE,
         target_id=scholar.id,
         base_revision=0,
         revision=1,
-        patch={"person": {"preferred_name": "草稿学者", "aliases": ["草稿别名"]}},
+        patch={"person": person_patch},
         materialized_preview={
-            "person": {"preferred_name": "草稿学者", "aliases": ["草稿别名"]}
+            "person": person_patch
         },
         changed_fields=["person"],
         status=EditorialRevision.Status.DRAFT,
@@ -461,6 +465,7 @@ def test_special_fields_overlay_matches_public_serializer_without_database_write
     assert draft_person["id"] == str(scholar.person_id)
     assert draft_person["preferred_name"] == "草稿学者"
     assert "草稿别名" in draft_person["aliases"]
+    assert "旧版未核别名" not in draft_person["aliases"]
     assert scholar_perspectives["draft"]["unsupported_preview_fields"] == []
 
     topic_response = api_client.get(
@@ -468,17 +473,13 @@ def test_special_fields_overlay_matches_public_serializer_without_database_write
     )
     assert topic_response.status_code == 200
     topic_data = topic_response.data["perspectives"]["draft"]["data"]
-    assert topic_data["disciplines"] == [
-        {
-            "id": str(discipline.id),
-            "name": discipline.name,
-            "slug": discipline.slug,
-            "is_primary": True,
-        }
-    ]
-    assert topic_data["linked_theories"][0]["id"] == str(legacy_theory.id)
-    assert topic_data["linked_theories"][0]["relation_label"] == "解释框架"
-    assert topic_data["subdisciplines"][0]["id"] == str(subdiscipline.id)
+    legacy_links = topic_data["legacy"]
+    assert legacy_links["linked_theories"][0]["id"] == str(legacy_theory.id)
+    assert legacy_links["subdisciplines"][0]["id"] == str(subdiscipline.id)
+    stored = EditorialRevision.objects.get(target_type="topic", target_id=topic.pk, status="draft")
+    assert stored.patch["discipline_relations"][0]["discipline_id"] == str(discipline.pk)
+    assert stored.patch["discipline_relations"][0]["is_primary"] is True
+    assert stored.patch["theory_relations"][0]["relation_label"] == "解释框架"
     assert topic_response.data["perspectives"]["draft"][
         "unsupported_preview_fields"
     ] == []
@@ -493,8 +494,8 @@ def test_special_fields_overlay_matches_public_serializer_without_database_write
     path_data = path_draft["data"]
     assert "stage_groups" not in path_data
     assert path_data["stages"][0]["name"] == "草稿阶段"
-    assert path_data["items"][0]["stage_data"]["name"] == "草稿阶段"
-    assert str(path_data["items"][0]["work"]) == str(objects["work"].id)
+    assert path_data["items"][0]["stage_id"] == path_data["stages"][0]["id"]
+    assert str(path_data["items"][0]["work_id"]) == str(objects["work"].id)
     assert path_data["items"][0]["reading_order"] == 0
 
     theory.refresh_from_db()

@@ -61,7 +61,7 @@ test("hybrid progressive workflow collapses completed steps and previews only th
 });
 
 test("workflow hash uses replaceable single-page step addresses", () => {
-  assert.equal(stepFromHash("#knowledge", "file"), "curation");
+  assert.equal(stepFromHash("#knowledge", "file"), "knowledge");
   assert.equal(stepFromHash("#not-a-step", "bibliography"), "bibliography");
   assert.equal(
     workflowHashUrl("https://library.test/admin/intake/abc?q=1#file", "reader"),
@@ -133,7 +133,7 @@ test("section validation blocks continuation before backend save", () => {
   );
   assert.deepEqual(
     validateWorkflowSection("contributors", { items: [{ display_name: "候选作者", role: "author", person_id: null }] }),
-    [{ field: "items.0.person_id", message: "请为第 1 位贡献者关联馆内学者，或直接新建并关联。" }],
+    [{ field: "items.0.person_id", message: "请为作者“候选作者”选择已有的人物；没有记录时点击下方“新建”。" }],
   );
 });
 
@@ -183,7 +183,10 @@ test("persistent navigation, contextual curation and publication choices use can
   assert.match(curation, /stage_id: selectedStage/);
   assert.match(curation, /action: "pin"/);
   assert.match(reviewRoute, /preservingAdminRedirect/);
-  assert.match(publicationRoute, /preservingAdminRedirect/);
+  assert.match(publicationRoute, /PublicationReviewEntry/);
+  assert.match(publicationRoute, /safeAdminHref\(firstParam\(query\.return_to\)/);
+  const publicationLanding = await readFile(new URL("../app/admin/publication/page.tsx", import.meta.url), "utf8");
+  assert.match(publicationLanding, /preservingAdminRedirect\(.*\/admin\/intake\/.*"publication"/);
   const context = { edition: "edition-2", return_to: "/admin/review?page=2" };
   assert.equal(new URL(preservingAdminRedirect("/admin/intake/item-1", context, "bibliography"), "https://test.invalid").hash, "#bibliography");
   assert.equal(new URL(preservingAdminRedirect("/admin/intake/item-1", context, "publication"), "https://test.invalid").hash, "#publication");

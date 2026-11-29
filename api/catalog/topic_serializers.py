@@ -1,5 +1,6 @@
 """Topic public DTOs; canonical management continues using AdminTopicSerializer."""
 from rest_framework import serializers
+from catalog.public_response_serializers import PublicCuratedClaimGroupsSerializer, PublishedNodeRelationSerializer
 from catalog.media_views import PublicCoverMediaSerializer
 from catalog.scholar_serializers import PublicScholarCardSerializer, ScholarPageSerializer, ScholarRevisionSerializer, ScholarWorkSerializer
 from catalog.reading_path_serializers import PublicReadingPathSerializer
@@ -165,6 +166,8 @@ class TopicLegacySerializer(serializers.Serializer):
 
 
 class PublicTopicDetailSerializer(PublicTopicCardSerializer):
+    knowledge_nodes = PublishedNodeRelationSerializer(many=True)
+    curated_claims = PublicCuratedClaimGroupsSerializer()
     public_revision = ScholarRevisionSerializer()
     breadcrumbs = TopicLinkSerializer(many=True)
     children = TopicLinkSerializer(many=True)

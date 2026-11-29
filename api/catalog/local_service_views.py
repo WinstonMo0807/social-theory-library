@@ -18,7 +18,7 @@ class LocalServiceCheckInput(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise serializers.ValidationError("服务检查仅接受请求编号、服务与配置版本。")
+            raise serializers.ValidationError({"non_field_errors": ["服务检查仅接受请求编号、服务与配置版本。"]})
         return super().to_internal_value(data)
 
 
@@ -88,6 +88,8 @@ class LocalServicesView(AdminPrivateResponseMixin, APIView):
 
 
 class LocalServiceCheckView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("POST",)
+
     permission_classes = [CanViewSystemStatus]
     throttle_scope = "local_service_check"
 
@@ -117,6 +119,8 @@ class LocalServiceCancelInput(serializers.Serializer):
 
 
 class LocalServiceReceiptView(AdminPrivateResponseMixin,APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [CanViewSystemStatus]
 
     @extend_schema(responses=LocalServiceReceipt)

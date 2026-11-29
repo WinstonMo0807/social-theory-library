@@ -116,6 +116,8 @@ def test_new_geometry_persists_to_span_private_reference_and_public_reader(setti
     assert expected
     reference = resolve_reference({"evidence_span_id": str(span.pk)}, reader_user, strict=True)
     assert reference["normalized_bbox"] == expected and reference["geometry_status"] == "validated"
+    assert api_client.get(f"/api/catalog/passages/{span.pk}/focus/").status_code == 401
+    api_client.force_authenticate(reader_user)
     for identifier in (span.pk, span.passage_id):
         response = api_client.get(f"/api/catalog/passages/{identifier}/focus/")
         assert response.status_code == 200

@@ -310,6 +310,9 @@ def _update_ocr_edition_if_current(job, *, expected_status=None, **fields):
 
 
 def _dispatch_processing_job(job_id: str, job_type: str, task_id: str) -> bool:
+    if job_type == ProcessingJob.JobType.LOGICAL_STRUCTURE:
+        from catalog.services.knowledge_source_updates import dispatch_source_update
+        return dispatch_source_update(job_id, task_id)
     if job_type == ProcessingJob.JobType.TEXT_EXTRACTION and ProcessingJob.objects.filter(pk=job_id, stats__operation__in=["outline_export", "page_mapping_export"]).exists():
         from catalog.services.outline_exports import dispatch_export
         return dispatch_export(job_id, task_id)
@@ -349,6 +352,7 @@ def recover_stalled_processing_jobs(*, limit: int = 100, job_id=None) -> dict[st
     queue_cutoff = now - timedelta(seconds=settings.INGESTION_QUEUE_STALLED_SECONDS)
     stage_cutoff = now - timedelta(seconds=settings.INGESTION_STAGE_STALLED_SECONDS)
     supported_types = {
+        ProcessingJob.JobType.LOGICAL_STRUCTURE,
         ProcessingJob.JobType.EDITORIAL_ASSISTANCE,
         ProcessingJob.JobType.TEXT_EXTRACTION,
         ProcessingJob.JobType.OCR,
@@ -796,17 +800,36 @@ def run_page_label_job(job_id: str, *, task_id: str = "") -> ProcessingJob:
         job.save()
         return job
     try:
-        result = infer_page_labels(job.asset)
-        if not _processing_claim_is_current(job, claim_task_id):
-            return ProcessingJob.objects.get(pk=job.pk)
-        job.status = ProcessingJob.Status.SUCCEEDED
-        job.progress = 100
-        job.stats = result
-        job.error_code = ""
-        job.error_message = ""
-        job.finished_at = timezone.now()
-        job.save()
-        return job
+        with transaction.atomic():
+            current = ProcessingJob.objects.select_for_update().get(pk=job.pk)
+            if not _processing_claim_is_current(current, claim_task_id):
+                return current
+            # Inferred labels participate in the interpretation checksum. A
+            # published source must therefore receive a separate draft, just
+            # like manual page mapping, and never an in-place Page mutation.
+            from catalog.models import DocumentRevision
+            from catalog.services.document_intelligence import synchronize_document_revision
+            source = current.asset
+            prior = DocumentRevision.objects.filter(asset=source, is_active=True).first()
+            target = stage_document_asset(source, stage_key=f"page-label-job:{current.pk}")
+            result = infer_page_labels(target)
+            if prior:
+                result["document_intelligence"] = synchronize_document_revision(target,
+                    parser_name=prior.parser_name, parser_version=prior.parser_version,
+                    extraction_method=prior.extraction_method, extraction_version=prior.extraction_version,
+                    ocr_provider=prior.ocr_provider, ocr_model=prior.ocr_model, ocr_version=prior.ocr_version,
+                    actor=current.created_by, schedule_claims=False, schedule_outline=False)
+            result.update(source_asset_id=str(source.pk), target_asset_id=str(target.pk),
+                          publication_changed=False, staged=source.pk != target.pk)
+            current.asset = target
+            current.status = ProcessingJob.Status.SUCCEEDED
+            current.progress = 100
+            current.stats = result
+            current.error_code = ""
+            current.error_message = ""
+            current.finished_at = timezone.now()
+            current.save()
+            return current
     except Exception as exc:
         ProcessingJob.objects.filter(
             pk=job.pk,
@@ -997,13 +1020,13 @@ def run_query_lexicon_candidate_job(
         raise
 
 
-def _remaining_ocr_page_indexes(asset: Asset, job: ProcessingJob | None = None) -> tuple[int, int, list[int]]:
+def ocr_page_selection(asset: Asset, job: ProcessingJob | None = None) -> tuple[int, list[int], list[int]]:
     protected = set(asset.pages.filter(is_text_manual=True).values_list("index", flat=True))
     if job and (job.stats or {}).get("requested_mode") in {"all_pages", "selected_pages"}:
         count = int(job.stats.get("total_pages") or asset.page_count)
         completed = set(job.stats.get("completed_page_indexes") or [])
         targets = [index for index in job.stats.get("requested_page_indexes", list(range(1, count + 1))) if index not in protected]
-        return count, len(targets), [index for index in targets if index not in completed]
+        return count, targets, [index for index in targets if index not in completed]
     rows = list(
         asset.pages.order_by("index").values_list("index", "text_source")
     )
@@ -1030,7 +1053,12 @@ def _remaining_ocr_page_indexes(asset: Asset, job: ProcessingJob | None = None) 
     }
     targets = [index for index in targets if index not in protected]
     remaining = [index for index in targets if index not in completed]
-    return document_page_count, len(targets), remaining
+    return document_page_count, targets, remaining
+
+
+def _remaining_ocr_page_indexes(asset: Asset, job: ProcessingJob | None = None) -> tuple[int, int, list[int]]:
+    page_count, targets, remaining = ocr_page_selection(asset, job)
+    return page_count, len(targets), remaining
 
 
 @transaction.atomic

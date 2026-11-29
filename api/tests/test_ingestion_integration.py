@@ -16,6 +16,7 @@ from catalog.models import (
     LegacyKnowledgeMapping,
     OcrStatus,
     Person,
+    PersonTopicRelation,
     PublicationEvent,
     PublicationState,
     ScholarProfile,
@@ -530,10 +531,14 @@ def test_single_pdf_links_catalog_search_reader_citation_and_withdrawal(
     topic_search = api_client.get("/api/catalog/search/", {"q": "ceshizhuti"})
     assert topic_search.data["counts"]["topics"] == 1
     topic_detail = api_client.get(f"/api/catalog/topics/{topic_row['slug']}/")
-    assert any(work["title"] == "测试社会学著作" for work in topic_detail.data["works"])
+    assert any(work["title"] == "测试社会学著作" for work in topic_detail.data["works"]["results"])
+    assert topic_detail.data["scholars"]["results"] == []
+    PersonTopicRelation.objects.create(person=scholar_profile.person, topic=topic,
+                                      review_status="approved", reviewed_by=admin_user)
+    topic_detail = api_client.get(f"/api/catalog/topics/{topic_row['slug']}/")
     assert any(
         scholar["person"]["preferred_name"] == "测试学者"
-        for scholar in topic_detail.data["scholars"]
+        for scholar in topic_detail.data["scholars"]["results"]
     )
     filtered_schools = api_client.get(
         "/api/catalog/theory-schools/",
@@ -551,7 +556,7 @@ def test_single_pdf_links_catalog_search_reader_citation_and_withdrawal(
     test_scholar = next(row for row in scholar_list.data["results"] if row["person"]["preferred_name"] == "测试学者")
     scholar_detail = api_client.get(f"/api/catalog/scholars/{test_scholar['slug']}/")
     assert scholar_detail.status_code == 200
-    assert any(work["title"] == "测试社会学著作" for work in scholar_detail.data["works"])
+    assert any(work["title"] == "测试社会学著作" for work in scholar_detail.data["works"]["results"])
 
     citation = api_client.get(f"/api/catalog/editions/{edition.id}/citations/", {"page": "12"})
     assert citation.status_code == 200
@@ -559,7 +564,7 @@ def test_single_pdf_links_catalog_search_reader_citation_and_withdrawal(
     assert "测试学者" in citation.data["gbt7714-2025"]
     assert "12" in citation.data["gbt7714-2025"]
 
-    asset = edition.assets.get(kind=Asset.Kind.NORMALIZED)
+    asset = edition.active_catalog_revision.reader_asset
     manifest = api_client.get(f"/api/catalog/assets/{asset.id}/manifest/")
     assert manifest.status_code == 200
     assert manifest.data["work"]["title"] == "测试社会学著作"
@@ -599,7 +604,7 @@ def test_single_pdf_links_catalog_search_reader_citation_and_withdrawal(
     assert head_response.status_code == 200
     assert head_response["Content-Type"] == "application/pdf"
     assert head_response["Accept-Ranges"] == "bytes"
-    assert head_response["Cache-Control"] == "public, max-age=300, must-revalidate, no-transform"
+    assert head_response["Cache-Control"] == "private, no-store, no-transform"
     assert head_response["ETag"] == f'"{asset.sha256}"'
     assert head_response["X-Content-Type-Options"] == "nosniff"
     assert int(head_response["Content-Length"]) > 5
@@ -622,7 +627,7 @@ def test_single_pdf_links_catalog_search_reader_citation_and_withdrawal(
     assert accelerated.status_code == 200
     assert accelerated["X-Accel-Redirect"].startswith("/__protected_assets/")
     assert accelerated["Accept-Ranges"] == "bytes"
-    assert accelerated["Cache-Control"] == "public, max-age=300, must-revalidate, no-transform"
+    assert accelerated["Cache-Control"] == "private, no-store, no-transform"
     assert int(accelerated["Content-Length"]) > 5
     direct_after_enable = api_client.get(
         f"/api/distribution/assets/{asset.id}/file/",
@@ -644,6 +649,16 @@ def test_single_pdf_links_catalog_search_reader_citation_and_withdrawal(
     )
     assert public_accelerated.status_code == 200
     assert public_accelerated["X-Accel-Redirect"].startswith("/__protected_assets/")
+    settings.PROXY_STREAM_LIBRARY_FILES = True
+    gated_range = api_client.get(
+        f"/api/distribution/assets/{asset.id}/file/", HTTP_X_USE_X_ACCEL="1", HTTP_RANGE="bytes=0-4",
+    )
+    assert gated_range.status_code == 206
+    assert gated_range["Cache-Control"] == "private, no-store, no-transform"
+    assert "X-Accel-Redirect" not in gated_range
+    assert b"".join(gated_range.streaming_content) == b"%PDF-"
+    assert api_client.get(f"/api/distribution/assets/{asset.id}/file/", HTTP_RANGE="bytes=0-4").status_code == 503
+    settings.PROXY_STREAM_LIBRARY_FILES = False
     settings.PUBLIC_DEPLOYMENT_MODE = False
 
     dashboard_before = api_client.get("/api/ingestion/dashboard/")

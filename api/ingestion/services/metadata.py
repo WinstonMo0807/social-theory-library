@@ -73,10 +73,10 @@ def detect_document_type(first_text: str, metadata: dict) -> tuple[str, float]:
         return DocumentType.THESIS, 0.94
     if any(token in sample for token in ("research report", "研究报告", "课题报告", "policy report")):
         return DocumentType.REPORT, 0.9
-    if DOI_RE.search(sample) or (
-        any(token in sample for token in ("abstract", "摘要"))
-        and any(token in sample for token in ("keywords", "关键词"))
-    ):
+    # Typeset Chinese periodicals often space the glyphs in both field labels.
+    has_abstract = "abstract" in sample or re.search(r"摘\s*要", sample)
+    has_keywords = "keywords" in sample or re.search(r"[关關]\s*[键鍵]\s*[词詞]", sample)
+    if DOI_RE.search(sample) or (has_abstract and has_keywords):
         return DocumentType.JOURNAL_ARTICLE, 0.84
     return DocumentType.BOOK, 0.72
 
@@ -273,7 +273,7 @@ def extract_local_candidates(path: str | Path) -> tuple[list[Candidate], str]:
     return candidates, first_text
 
 
-def resolve_doi(doi: str) -> list[Candidate]:
+def resolve_doi(doi: str, *, timeout=None) -> list[Candidate]:
     user_agent = "SocialTheoryLibrary/2.7 (metadata resolution"
     if settings.CROSSREF_MAILTO:
         user_agent = f"{user_agent}; mailto:{settings.CROSSREF_MAILTO}"
@@ -281,7 +281,7 @@ def resolve_doi(doi: str) -> list[Candidate]:
     response = httpx.get(
         f"https://api.crossref.org/works/{doi}",
         headers={"User-Agent": user_agent},
-        timeout=settings.METADATA_PROVIDER_TIMEOUT_SECONDS,
+        timeout=timeout or settings.METADATA_PROVIDER_TIMEOUT_SECONDS,
     )
     response.raise_for_status()
     raw_response = response.json()
@@ -314,11 +314,11 @@ def resolve_doi(doi: str) -> list[Candidate]:
     )
 
 
-def resolve_isbn(isbn: str) -> list[Candidate]:
+def resolve_isbn(isbn: str, *, timeout=None) -> list[Candidate]:
     response = httpx.get(
         f"https://openlibrary.org/isbn/{isbn}.json",
         headers={"User-Agent": "SocialTheoryLibrary/2.7 metadata-candidate-service"},
-        timeout=settings.METADATA_PROVIDER_TIMEOUT_SECONDS,
+        timeout=timeout or settings.METADATA_PROVIDER_TIMEOUT_SECONDS,
     )
     response.raise_for_status()
     data = response.json()
@@ -350,7 +350,7 @@ def resolve_isbn(isbn: str) -> list[Candidate]:
             "limit": 1,
         },
         headers={"User-Agent": "SocialTheoryLibrary/2.7 metadata-candidate-service"},
-        timeout=settings.METADATA_PROVIDER_TIMEOUT_SECONDS,
+        timeout=timeout or settings.METADATA_PROVIDER_TIMEOUT_SECONDS,
     )
     search_response.raise_for_status()
     records = search_response.json().get("docs", [])
@@ -384,7 +384,7 @@ def resolve_isbn(isbn: str) -> list[Candidate]:
     )
 
 
-def search_crossref_title(title: str, *, limit: int = 3) -> list[Candidate]:
+def search_crossref_title(title: str, *, limit: int = 3, timeout=None) -> list[Candidate]:
     user_agent = "SocialTheoryLibrary/2.7 (administrator metadata suggestions"
     if settings.CROSSREF_MAILTO:
         user_agent = f"{user_agent}; mailto:{settings.CROSSREF_MAILTO}"
@@ -397,7 +397,7 @@ def search_crossref_title(title: str, *, limit: int = 3) -> list[Candidate]:
             "select": "DOI,title,author,published,container-title,volume,issue,page,publisher,type",
         },
         headers={"User-Agent": user_agent},
-        timeout=settings.METADATA_PROVIDER_TIMEOUT_SECONDS,
+        timeout=timeout or settings.METADATA_PROVIDER_TIMEOUT_SECONDS,
     )
     response.raise_for_status()
     raw_response = response.json()
@@ -435,7 +435,7 @@ def search_crossref_title(title: str, *, limit: int = 3) -> list[Candidate]:
     )
 
 
-def search_openlibrary_title(title: str, *, language: str = "zh", limit: int = 3) -> list[Candidate]:
+def search_openlibrary_title(title: str, *, language: str = "zh", limit: int = 3, timeout=None) -> list[Candidate]:
     response = httpx.get(
         "https://openlibrary.org/search.json",
         params={
@@ -445,7 +445,7 @@ def search_openlibrary_title(title: str, *, language: str = "zh", limit: int = 3
             "limit": max(1, min(limit, 5)),
         },
         headers={"User-Agent": "SocialTheoryLibrary/2.7 metadata-candidate-service"},
-        timeout=settings.METADATA_PROVIDER_TIMEOUT_SECONDS,
+        timeout=timeout or settings.METADATA_PROVIDER_TIMEOUT_SECONDS,
     )
     response.raise_for_status()
     raw_response = response.json()

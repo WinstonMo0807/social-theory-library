@@ -27,7 +27,7 @@ def claim_benchmark_gold_summary(*, evaluation_set_id=None) -> dict[str, Any]:
 
     from django.db.models import Count, Q
 
-    from catalog.models import ClaimBenchmarkJudgment
+    from catalog.models import ClaimBenchmarkAnnotation, ClaimBenchmarkJudgment
 
     rows = ClaimBenchmarkJudgment.objects.all()
     if evaluation_set_id:
@@ -56,6 +56,43 @@ def claim_benchmark_gold_summary(*, evaluation_set_id=None) -> dict[str, Any]:
         relevance__gte=RELEVANT_THRESHOLD,
         locator_verified=False,
     ).count()
+    annotations = ClaimBenchmarkAnnotation.objects.filter(status=ClaimBenchmarkAnnotation.Status.SUBMITTED).order_by()
+    if evaluation_set_id:
+        annotations = annotations.filter(query__evaluation_set_id=evaluation_set_id)
+    annotation_pairs = annotations.values("query_id", "evidence_span_id").annotate(
+        reviewer_count=Count("reviewer", distinct=True),
+        annotation_count=Count("id"),
+    )
+    annotation_pair_count = annotation_pairs.count()
+    complete_annotation_pair_count = annotation_pairs.filter(
+        reviewer_count__gte=2,
+        annotation_count__gte=2,
+    ).count()
+    single_reviewer_pair_count = annotation_pairs.filter(reviewer_count=1).count()
+    disputed_pair_count = 0
+    for pair in annotations.values("query_id", "evidence_span_id").distinct():
+        labels = list(
+            annotations.filter(
+                query_id=pair["query_id"],
+                evidence_span_id=pair["evidence_span_id"],
+                status=ClaimBenchmarkAnnotation.Status.SUBMITTED,
+            ).values("expected_relation", "expected_attribution", "relevance", "locator_verified")
+        )
+        if len(labels) >= 2 and len({tuple(row.items()) for row in labels}) > 1:
+            disputed_pair_count += 1
+    missing_double_review_count = max(annotation_pair_count - complete_annotation_pair_count, 0)
+    judgment_keys = {
+        (row["query_id"], row["evidence_span_id"])
+        for row in rows.values("query_id", "evidence_span_id")
+    }
+    complete_annotation_keys = {
+        (row["query_id"], row["evidence_span_id"])
+        for row in annotation_pairs.filter(
+            reviewer_count__gte=2,
+            annotation_count__gte=2,
+        ).values("query_id", "evidence_span_id")
+    }
+    judgments_without_double_review = len(judgment_keys - complete_annotation_keys)
     missing_required_relations = [
         relation
         for relation in GOLD_REQUIRED_RELATIONS
@@ -99,11 +136,30 @@ def claim_benchmark_gold_summary(*, evaluation_set_id=None) -> dict[str, Any]:
                 "count": stale_evidence_count,
             }
         )
+    if judgment_count and missing_double_review_count:
+        blockers.append(
+            {
+                "code": "incomplete_double_review",
+                "count": missing_double_review_count,
+            }
+        )
+    if judgments_without_double_review:
+        blockers.append(
+            {
+                "code": "judgments_without_double_review",
+                "count": judgments_without_double_review,
+            }
+        )
 
     return {
         "gold_query_count": gold_query_count,
         "relevant_gold_query_count": relevant_query_count,
         "judgment_count": judgment_count,
+        "annotation_pair_count": annotation_pair_count,
+        "double_reviewed_pair_count": complete_annotation_pair_count,
+        "judgments_without_double_review": judgments_without_double_review,
+        "single_reviewer_pair_count": single_reviewer_pair_count,
+        "disputed_pair_count": disputed_pair_count,
         "verified_locator_count": rows.filter(locator_verified=True).count(),
         "stance_coverage": {
             "counts": relation_counts,

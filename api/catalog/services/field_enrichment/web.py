@@ -187,7 +187,8 @@ class SearXNGSearchAdapter:
         if not query:
             return [], None
         base_url = self._base_url()
-        fingerprint = sha256(f"searxng:{query.casefold()}:{limit}".encode("utf-8")).hexdigest()
+        language = "zh-CN" if re.search(r"[\u3400-\u9fff]", query) else "auto"
+        fingerprint = sha256(f"searxng:v2:{language}:{query.casefold()}:{limit}".encode("utf-8")).hexdigest()
         now = timezone.now()
         cached = SourceRecord.objects.filter(
             upload_item__isnull=True,
@@ -219,7 +220,8 @@ class SearXNGSearchAdapter:
         try:
             response = self.requester(
                 f"{base_url}/search",
-                params={"q": query, "format": "json", "categories": "general"},
+                params={"q": query, "format": "json", "categories": "general", "language": language},
+                **({"trust_env": False} if host in {"localhost","127.0.0.1","::1"} and self.requester is httpx.get else {}),
                 headers={"Accept": "application/json", "User-Agent": "SocialTheoryLibrary/2.7 field-enrichment"},
                 timeout=timeout,
                 follow_redirects=False,
@@ -257,6 +259,8 @@ class SearXNGSearchAdapter:
             )
             if len(results) >= limit:
                 break
+        if not results and isinstance(payload, dict) and payload.get("unresponsive_engines"):
+            raise WebSearchError("provider_unavailable", "部分检索来源未响应，本次未取得网页结果。")
         record = SourceRecord.objects.create(
             provider="field_enrichment:searxng",
             operation="search",

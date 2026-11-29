@@ -154,7 +154,7 @@ def execute_research_run(self, run_id):
 
 @shared_task(bind=True, ignore_result=True, soft_time_limit=20, time_limit=25)
 def heartbeat_claim_executor(self):
-    """A heartbeat consumed by the default NAS Celery worker."""
+    """Register the host consuming the default Celery queue."""
 
     from catalog.models import CapabilityExecutor
     from catalog.services.claims.pipeline import dispatch_ready_claim_extraction_demands
@@ -164,10 +164,9 @@ def heartbeat_claim_executor(self):
         profile_environment_status,
         runtime_profile,
     )
-    from common.task_runtime import register_executor_heartbeat
+    from common.task_runtime import configured_executor_kind, register_executor_heartbeat
 
-    # This task is itself consumed by the default NAS queue, so a successful
-    # heartbeat proves that bounded projection orchestration has an executor.
+    # Consuming this task demonstrates that the projection queue has a worker.
     capabilities = ["cpu_light", "projection"]
     model_revisions = {}
     profile_summary = {"enabled": False, "profile_key": "", "provider": "none", "model": ""}
@@ -199,10 +198,11 @@ def heartbeat_claim_executor(self):
     except (RuntimeError, TypeError, ValueError):
         pass
     hostname = str(getattr(self.request, "hostname", "") or "default")[:120]
+    kind = configured_executor_kind()
     executor = register_executor_heartbeat(
-        executor_id=f"nas-celery:{hostname}",
-        display_name=f"NAS Celery {hostname}",
-        kind=CapabilityExecutor.Kind.NAS,
+        executor_id=f"{kind}-celery:{hostname}",
+        display_name=f"{CapabilityExecutor.Kind(kind).label} Celery {hostname}",
+        kind=kind,
         capabilities=capabilities,
         model_revisions=model_revisions,
         concurrency=1,

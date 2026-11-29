@@ -173,6 +173,28 @@ def session_context(session, result_id, access_statuses):
                       for item in neighbours]
         else:
             blocks = [{"text": row.get("excerpt", ""), "pdf_page": page_number, "role": "hit"}]
+    logical = None
+    if session.owner_id:
+        from catalog.services.retrieval.locators import attach_locators
+        from catalog.models import DocumentNode
+        from catalog.services.knowledge_sources import context
+        enriched = attach_locators(rows)[0]
+        node = DocumentNode.objects.filter(pk=enriched.get("node_id"), document_revision=revision).first()
+        if node:
+            logical = context(node, session.owner, scope="section", budget=12000,
+                focus_range={"page":page_number,"start":rows[0]["start_offset"]}, include_references=True)
+            blocks = []
+            hit_start, hit_end = rows[0]["start_offset"], rows[0]["end_offset"]
+            for segment in logical["segments"]:
+                boundaries = sorted({segment["start"], segment["end"], *(
+                    point for point in (hit_start,hit_end) if segment["page_number"] == page_number
+                    and segment["start"] < point < segment["end"])})
+                for begin,end in zip(boundaries,boundaries[1:]):
+                    role = ("before" if (segment["page_number"],end) <= (page_number,hit_start)
+                        else "after" if (segment["page_number"],begin) >= (page_number,hit_end) else "hit")
+                    blocks.append({"text":segment["exact"][begin-segment["start"]:end-segment["start"]],
+                        "pdf_page":segment["page_number"], "start":begin,"end":end,"role":role,
+                        "truncated":segment["partial_segment"]})
     # Only identities from this bounded session are candidates. Hydration again
     # checks the active publication and exact text; withdrawn neighbours vanish.
     references = {str(ref.get("id")): ref for key in (DEEP_RESULTS_KEY, "passages")
@@ -188,6 +210,9 @@ def session_context(session, result_id, access_statuses):
     fresh = allowed_rows(session, validate_discovery_results("passages", refs, access_statuses, filters=effective_filters(session)))
     if not fresh:
         raise NotFound("原文来源已更新、撤回或不再可访问，请重新检索。")
+    if session.owner_id:
+        from catalog.services.retrieval.locators import attach_locators
+        fresh = attach_locators(fresh)
     row = _public_row(fresh[0])
     # Quotes are never rewritten; bounding context does not modify stored text.
     return {"result_id": str(result_id), "document_revision_id": str(revision.id),
@@ -200,6 +225,58 @@ def session_context(session, result_id, access_statuses):
             "reader_url": row.get("reader_url", ""),
             "locator_precision": row.get("locator_precision") or "page",
             "source_kind": row.get("source_kind", "collection_text"),
-            "notice": "上下文来自同一正文修订，相邻页面分别保留页号。" +
+            "logical_context": logical,
+            "notice": ("上下文按正文结构展开；返回范围和相关脚注见结构信息。" if logical else "上下文来自同一正文修订，相邻页面分别保留页号。") +
                       ("部分长段仅显示命中位置附近的连续文字；请打开 PDF 查看完整上下文。"
                        if any(item.get("truncated") for item in blocks) else "")}
+
+
+def bounded_parent_contexts(rows, access_statuses):
+    """Same-node original neighbours, verified snapshots; no generated summaries.
+
+    This supplies context for a hit, never a new independent retrieval vote.
+    Each text remains tied to its immutable page and node. Missing parent
+    structure yields an empty neighbour rather than guessed text or offsets.
+    """
+    from catalog.models import DocumentNodeSegment
+    from catalog.services.retrieval.locators import current_source_locators
+    from catalog.services.knowledge_sources import digest
+    locators=current_source_locators(rows,access_statuses)
+    query=Q(pk__in=[])
+    for locator in locators.values():
+        parts=locator['segments']
+        for part in (parts[0],parts[-1]):
+            if part.get('node_id'):
+                query |= Q(node_id=part['node_id'],node__document_revision_id=locator['document_revision_id'],
+                    page__page_number__gte=max(1,part['page_number']-1),page__page_number__lte=part['page_number']+1)
+    segments=list(DocumentNodeSegment.objects.filter(query).select_related('page').order_by('page__page_number','order')[:2001])
+    if len(segments)>2000:
+        return [{'before':'','after':''} for row in rows]
+    groups=defaultdict(list)
+    for part in segments:
+        if digest(part.page.text)!=part.page.content_hash or digest(part.page.text[part.start:part.end])!=part.content_hash:
+            continue
+        groups[(str(part.node_id),str(part.page.document_revision_id))].append(part)
+    output=[]
+    for row in rows:
+        locator=locators.get(str(row.get('anchor_id')))
+        if not locator:
+            output.append({'before':'','after':''});continue
+        first,last=locator['segments'][0],locator['segments'][-1]
+        before=[];after=[]
+        for part in groups.get((str(first.get('node_id')),locator['document_revision_id']),[]):
+            if part.page.page_number<first['page_number']:
+                before.append(part.page.text[part.start:part.end])
+            elif part.page.page_number==first['page_number'] and part.start<first['start']:
+                before.append(part.page.text[part.start:min(part.end,first['start'])])
+        for part in groups.get((str(last.get('node_id')),locator['document_revision_id']),[]):
+            if part.page.page_number>last['page_number']:
+                after.append(part.page.text[part.start:part.end])
+            elif part.page.page_number==last['page_number'] and part.end>last['end']:
+                after.append(part.page.text[max(part.start,last['end']):part.end])
+        title='作品：'+str(row.get('title',''))[:160]
+        chapter=' / '.join(str(v) for v in locator.get('chapter_path',[]))[:160]
+        label=title+('\n章节：'+chapter if chapter else '')
+        output.append({'before':label+'\n'+'\n'.join(before)[-max(0,998-len(label)):],
+                       'after':'\n'.join(after)[:1000]})
+    return output

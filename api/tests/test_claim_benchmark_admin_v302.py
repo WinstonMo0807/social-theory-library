@@ -4,6 +4,7 @@ from accounts.models import User
 from catalog.models import (
     Asset,
     ClaimBenchmarkJudgment,
+    ClaimBenchmarkAnnotation,
     DocumentRevision,
     DocumentType,
     Edition,
@@ -193,6 +194,13 @@ def test_processing_center_reports_gold_readiness_without_changing_baseline(admi
             created_by=admin_user,
         )
 
+    assert not claim_benchmark_gold_summary()["benchmark_ready"]
+    second = User.objects.create_user(username="gold-review-2", email="gold-review-2@example.org", role="reviewer")
+    for judgment in ClaimBenchmarkJudgment.objects.filter(query__in=queries):
+        for reviewer in (admin_user, second):
+            ClaimBenchmarkAnnotation.objects.create(query=judgment.query, evidence_span=span, reviewer=reviewer,
+                expected_relation=judgment.expected_relation, expected_attribution=judgment.expected_attribution,
+                relevance=judgment.relevance, locator_verified=True)
     summary = claim_benchmark_gold_summary()
     diagnostics = processing_center_diagnostics()
 
@@ -204,6 +212,9 @@ def test_processing_center_reports_gold_readiness_without_changing_baseline(admi
     assert diagnostics["summary"]["claim_gold_query_count"] == 10
     assert diagnostics["summary"]["claim_benchmark_ready"] is True
     assert diagnostics["claim_benchmark"] == summary
+    ClaimBenchmarkAnnotation.objects.filter(query=first_query, reviewer=second).update(status="withdrawn")
+    reopened = claim_benchmark_gold_summary()
+    assert not reopened["benchmark_ready"] and reopened["judgments_without_double_review"] == 1
 
 
 def test_gold_summary_explains_missing_human_labels():

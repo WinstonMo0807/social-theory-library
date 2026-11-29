@@ -259,6 +259,10 @@ def parse_manuscript(blob, kind, *, paragraphs=None):
         base_location = paragraph["location"]
         section_key = (base_location["part"], base_location.get("note_id"))
         in_bibliography = bibliography_sections.get(section_key, False)
+        # A following PDF page or Word paragraph may reopen manuscript prose.
+        first_line = next((line.strip() for line in value.splitlines() if line.strip()), "")
+        if in_bibliography and re.fullmatch(r"(?:结语|结束语|致谢|附录|Acknowledg(?:e)?ments|Appendix)[:：]?", first_line, re.I):
+            in_bibliography = bibliography_sections[section_key] = False
         body_end = len(value)
         for match in re.finditer(r"[^\n]+", value):
             line = match.group().strip()
@@ -1071,7 +1075,9 @@ def _preserve_parser_decisions(parsed, previous):
         selected = old.get("entry_link", {}).get("entry_ids", old.get("entry_ids", []))
         if not set(selected).issubset(available_ids):
             continue
-        if old.get("entry_link") and old_entry_counts != new_entry_counts:
+        # A positive owner link still targets uniquely identical entries after
+        # an OCR retry. An explicit empty selection cannot survive new choices.
+        if old.get("entry_link") and not selected and old_entry_counts != new_entry_counts:
             continue
         if not old.get("entry_link") and set(selected) != set(occurrence["entry_ids"]):
             continue

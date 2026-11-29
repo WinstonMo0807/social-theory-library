@@ -3,6 +3,7 @@ from django.http import StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.generics import get_object_or_404
+from rest_framework.negotiation import DefaultContentNegotiation
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
@@ -58,7 +59,20 @@ class LibraryConversationMessagesView(PrivateAccountResponses, APIView):
         return Response({"count": len(serializer.data), "results": serializer.data})
 
 
+class LibraryStreamNegotiation(DefaultContentNegotiation):
+    def get_accept_list(self, request):
+        # Successful calls return StreamingHttpResponse. DRF renders only ordinary JSON
+        # responses here, including validation, authentication, and permission errors.
+        types = super().get_accept_list(request)
+        return [
+            value.replace(value.split(";", 1)[0], "application/json", 1)
+            if value.split(";", 1)[0].strip().lower() == "text/event-stream" else value
+            for value in types
+        ]
+
+
 class LibraryConversationStreamView(PrivateAccountResponses, APIView):
+    content_negotiation_class = LibraryStreamNegotiation
     permission_classes = [IsAuthenticated]
     throttle_scope = "library_qa"
 
@@ -85,15 +99,21 @@ class LibraryConversationStreamView(PrivateAccountResponses, APIView):
         if scope is not None and scope != conversation.scope:
             conversation.scope = scope
             conversation.save(update_fields=["scope", "updated_at"])
-        response = StreamingHttpResponse(
-            stream_conversation_answer(
+
+        def events():
+            # Send the response headers through reverse proxies before retrieval or model startup.
+            yield ": connected\n\n"
+            yield from stream_conversation_answer(
                 conversation=conversation,
                 question=serializer.validated_data["question"],
                 assist_mode=assist_mode,
                 retrieval_profile_override=retrieval_profile,
                 debug=debug,
                 scope=scope,
-            ),
+            )
+
+        response = StreamingHttpResponse(
+            events(),
             content_type="text/event-stream; charset=utf-8",
             status=status.HTTP_200_OK,
         )

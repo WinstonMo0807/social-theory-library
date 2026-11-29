@@ -181,8 +181,8 @@ def test_remote_intake_file_is_materialized_and_removed():
 
 
 @pytest.mark.django_db
-def test_clean_copy_repairs_line_breaks_and_hyphenation(api_client):
-    response = api_client.post(
+def test_clean_copy_repairs_line_breaks_and_hyphenation(reader_client):
+    response = reader_client.post(
         "/api/catalog/clean-copy/",
         {"text": "Power is exer-\ncised through rela-\ntions.\n\n权力通过\n关系运作。"},
         format="json",
@@ -193,8 +193,8 @@ def test_clean_copy_repairs_line_breaks_and_hyphenation(api_client):
 
 
 @pytest.mark.django_db
-def test_clean_copy_repairs_common_unicode_encoding_damage(api_client):
-    response = api_client.post(
+def test_clean_copy_repairs_common_unicode_encoding_damage(reader_client):
+    response = reader_client.post(
         "/api/catalog/clean-copy/",
         {"text": "FranÃ§ois said: â€œpowerâ€\u009d."},
         format="json",
@@ -247,7 +247,7 @@ def test_page_citation_resolves_pdf_page_to_printed_label(api_client):
 
 
 @pytest.mark.django_db
-def test_hex_encoded_pdf_page_label_is_decoded_everywhere(api_client):
+def test_hex_encoded_pdf_page_label_is_decoded_everywhere(reader_client):
     work = Work.objects.create(document_type="book", title="十六进制页码测试")
     edition = Edition.objects.create(
         work=work,
@@ -271,8 +271,8 @@ def test_hex_encoded_pdf_page_label_is_decoded_everywhere(api_client):
     )
     activate_catalog_revision(edition, reader_asset=asset)
 
-    page_response = api_client.get(f"/api/catalog/assets/{asset.id}/pages/10/")
-    citation_response = api_client.get(
+    page_response = reader_client.get(f"/api/catalog/assets/{asset.id}/pages/10/")
+    citation_response = reader_client.get(
         f"/api/catalog/editions/{edition.id}/citations/",
         {"pdf_page": 10},
     )
@@ -295,6 +295,7 @@ def test_private_annotation_body_is_only_returned_to_owner(api_client, reader_us
         file="assets/test.pdf",
         sha256="a" * 64,
         status=Asset.Status.READY,
+        validation_status=Asset.ValidationStatus.VALID,
         page_count=1,
     )
     page = Page.objects.create(
@@ -319,7 +320,7 @@ def test_private_annotation_body_is_only_returned_to_owner(api_client, reader_us
         },
         format="json",
     )
-    assert create_response.status_code == 201
+    assert create_response.status_code == 201, create_response.data
     annotation = Annotation.objects.get()
     assert b"\xe8\xbf\x99\xe6\x98\xaf" not in bytes(annotation.body_ciphertext)
     assert create_response.data["body_text"] == "这是私人笔记"

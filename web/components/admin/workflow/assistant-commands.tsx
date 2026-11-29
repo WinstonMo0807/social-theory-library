@@ -35,7 +35,7 @@ export function AssistantCommandsProvider({owner,editionId,version,onGuard,onRec
     expected.current={action,field:field_name};
     setMessage("");const value=await request.send({action,field_name,expected_version:version,payload});
     if(!value)throw Error("尚未确认这次决定，请查看原请求状态。");
-    if(value.state!=="applied"||value.action!==action||value.field_name!==field_name)throw Error("返回的决定与当前字段不一致，请重新读取当前记录。");
+    if(value.state!=="applied"||value.action!==action||value.field_name!==field_name)throw Error("返回的决定与当前字段不一致，请刷新这条书目，再核对一次。");
     expected.current=null;
     return value.result;
   }

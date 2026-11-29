@@ -16,6 +16,7 @@ from catalog.models import (
     Work,
 )
 from ingestion.services.publication import withdraw_edition
+from .editorial_fixtures import public_topic_curation
 
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -45,19 +46,21 @@ def test_topic_publication_records_domain_change_and_projection_state(
     admin_user,
 ):
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
 
     response = api_client.post(
         "/api/catalog/admin/topics/",
         {
             "name": "规范发布主题",
             "slug": "canonical-publication-topic",
+            "curation": public_topic_curation("canonical-topic-concept", "规范发布关联概念"),
             "editorial_status": "published",
         },
         format="json",
-        HTTP_IDEMPOTENCY_KEY="topic-publication-test",
+        HTTP_IDEMPOTENCY_KEY=str(uuid4()),
     )
 
-    assert response.status_code == 201
+    assert response.status_code == 201, response.data
     topic = Topic.objects.get(pk=response.data["id"])
     event = DomainChangeEvent.objects.get(object_type="topic", object_id=topic.id)
     assert event.change_kind == "publish"
@@ -76,15 +79,17 @@ def test_legacy_reviewer_is_normalized_to_editor_for_authority_publication(
     source = _node("关系起点", "reviewer-relation-source")
     target = _node("关系终点", "reviewer-relation-target")
     api_client.force_authenticate(reviewer)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(reviewer.pk))
 
     topic_response = api_client.post(
         "/api/catalog/admin/topics/",
         {
             "name": "兼容账号发布主题",
             "slug": "reviewer-must-not-publish-topic",
+            "curation": public_topic_curation("legacy-topic-concept", "兼容账号关联概念"),
             "editorial_status": "published",
         },
-        format="json",
+        format="json", HTTP_IDEMPOTENCY_KEY=str(uuid4()),
     )
     relation_response = api_client.post(
         "/api/catalog/admin/theory-system/relations/",
@@ -98,8 +103,8 @@ def test_legacy_reviewer_is_normalized_to_editor_for_authority_publication(
         },
         format="json", HTTP_X_EDITOR_OWNER=str(reviewer.pk), HTTP_IDEMPOTENCY_KEY=str(uuid4()))
 
-    assert topic_response.status_code == 201
-    assert relation_response.status_code == 201
+    assert topic_response.status_code == 201, topic_response.data
+    assert relation_response.status_code == 201, relation_response.data
     assert Topic.objects.filter(slug="reviewer-must-not-publish-topic").exists()
     assert KnowledgeRelation.objects.filter(
         source_node=source,
@@ -128,9 +133,9 @@ def test_published_knowledge_relation_propagates_and_cannot_be_hard_deleted(
             "status": "published",
         },
         format="json",
-        HTTP_IDEMPOTENCY_KEY="knowledge-relation-publication-test", HTTP_X_EDITOR_OWNER=str(admin_user.pk))
+        HTTP_IDEMPOTENCY_KEY=str(uuid4()), HTTP_X_EDITOR_OWNER=str(admin_user.pk))
 
-    assert created.status_code == 201
+    assert created.status_code == 201, created.data
     assert created.data["public_status"] == "draft"
     published = api_client.post(f"/api{created.data['editorial_revision']['publish_url']}", {}, format="json")
     assert published.status_code == 200, published.data

@@ -17,6 +17,9 @@ from catalog.models import (
     Edition,
     EditorialRevision,
     KnowledgeNode,
+    KnowledgePage,
+    OrganizationAuthority,
+    ResearchObjectProfile,
     KnowledgeNodeAlias,
     KnowledgeNodeDiscipline,
     KnowledgeNodeSubdiscipline,
@@ -56,6 +59,9 @@ class EditorialTargetPolicy:
 
 
 TARGET_POLICIES = {
+    "organization_profile": EditorialTargetPolicy(OrganizationAuthority, frozenset({"preferred_name", "original_name", "organization_type", "country", "authority_status"})),
+    "research_object_profile": EditorialTargetPolicy(ResearchObjectProfile, frozenset({"object_kind", "geographic_scope", "temporal_scope", "population", "unit_of_analysis"})),
+    "knowledge_page": EditorialTargetPolicy(KnowledgePage, frozenset({"title", "scope", "body_blocks", "status"})),
     EditorialRevision.TargetType.KNOWLEDGE_RELATION: EditorialTargetPolicy(
         KnowledgeRelation, frozenset({"source_node", "target_node", "relation_type", "direction", "description", "evidence_source", "evidence_span", "source_document_revision", "confidence", "status"}),
     ),
@@ -991,6 +997,9 @@ def _validated_patch(
     if unknown:
         raise EditorialRevisionError(f"草稿包含不可编辑字段：{', '.join(unknown)}")
     clean = {key: _json_value(value) for key, value in patch.items()}
+    if isinstance(target, KnowledgePage) and "body_blocks" in clean:
+        from catalog.services.knowledge_core import normalize_page_blocks
+        clean["body_blocks"] = normalize_page_blocks(clean["body_blocks"], retained=target.body_blocks)
     _validate_special_patch(target_type, target, clean)
     return clean
 
@@ -1522,6 +1531,9 @@ def create_editorial_revision(
         target=target,
         patch=patch,
     )
+    if isinstance(target, KnowledgePage):
+        # Removing the final unpublished block remains an explicit edit.
+        clean_patch = _validated_patch(target_type, target, policy, dict(patch or {}))
     if not clean_patch:
         raise EditorialRevisionError("草稿没有实际变更。")
     idempotency_key = str(idempotency_key or "").strip()
@@ -1760,6 +1772,9 @@ def publish_editorial_revision(revision_id, *, actor, preserve_catalog_snapshot=
             setattr(target, field_name, clean_value)
 
     next_status = getattr(target, "status", getattr(target, "editorial_status", getattr(target, "review_status", None)))
+    if isinstance(target, KnowledgePage) and next_status == "published":
+        from catalog.services.knowledge_public import validate_page_publication
+        validate_page_publication(target, actor)
     if isinstance(target, KnowledgeRelation) and next_status == "published":
         from catalog.relation_source_anchor import ensure_relation_anchor_publication
         from rest_framework.exceptions import ValidationError as DRFValidationError
@@ -1822,7 +1837,7 @@ def publish_editorial_revision(revision_id, *, actor, preserve_catalog_snapshot=
         from catalog.services.knowledge_nodes import record_relation_version
         record_relation_version(target, actor, revision.change_note or "发布关系修改")
 
-    if isinstance(target, ReadingPath):
+    if isinstance(target, ReadingPath) and next_status == "published":
         from catalog.services.public_reading_paths import capture_reading_path_publication
         from catalog.services.reading_paths import ReadingPathStructureError
         try:
@@ -1984,5 +1999,5 @@ def publish_editorial_revision(revision_id, *, actor, preserve_catalog_snapshot=
             event.processed_at = timezone.now()
             event.save(update_fields=["processed_at", "updated_at"])
     if event.canonical_revision != revision.base_revision + 1:
-        raise EditorialRevisionConflict("正式内容版本推进异常，事务已回滚。")
+        raise EditorialRevisionConflict("发布失败，系统已撤销这次更改。请刷新后核对版本。")
     return revision

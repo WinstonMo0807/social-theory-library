@@ -22,7 +22,8 @@ def test_people_pages_are_independent_of_book_pages(api_client, admin_user):
 def test_person_exclusions_empty_results_and_out_of_range_pages(api_client, admin_user):
     target = Person.objects.create(preferred_name='合成保留责任者')
     for status in ['merged', 'archived', 'rejected']:
-        Person.objects.create(preferred_name='合成保留责任者', authority_status=status)
+        Person.objects.create(preferred_name='合成保留责任者', authority_status=status,
+                              merged_into=target if status == 'merged' else None)
     response = get(api_client, admin_user, people='合成保留责任者', people_page=999)
     assert response.data['people_count'] == 1 and response.data['people_page'] == 1
     assert response.data['people'][0]['id'] == str(target.pk)

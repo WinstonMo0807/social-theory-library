@@ -42,6 +42,20 @@ class JournalChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Bridge(path)
 
+    def test_v2_model_allowlist_survives_trusted_bridge_configuration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            config = {"host": "unused", "identity_file": "unused", "container": "unused", "actor_id": 1,
+                "token_version": 0, "allowed_work_ids": [], "allowed_model_artifacts": ["verified-fixture-artifact"],
+                "required_sections": ["evidence", "knowledge"]}
+            path.write_text(json.dumps(config))
+            self.assertEqual(Bridge(path).domain_config["allowed_model_artifacts"], ["verified-fixture-artifact"])
+            self.assertEqual(Bridge(path).domain_config["required_sections"], ["evidence", "knowledge"])
+            config["allowed_model_artifacts"] = "tool-supplied-not-a-trusted-list"
+            path.write_text(json.dumps(config))
+            with self.assertRaises(ValueError):
+                Bridge(path)
+
 
 if __name__ == "__main__":
     unittest.main()

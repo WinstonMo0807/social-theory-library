@@ -173,6 +173,21 @@ def test_openai_compatible_stream_uses_capability_model_and_retains_usage():
     assert client.last_usage["generation_latency_ms"] >= 0
 
 
+@pytest.mark.parametrize("think", [False, True, None])
+def test_ollama_stream_honors_explicit_thinking_mode(think):
+    def handler(request):
+        payload = json.loads(request.content)
+        if think is None:
+            assert "think" not in payload
+        else:
+            assert payload["think"] is think
+        return httpx.Response(200, text='{"message":{"content":"回答"},"done":true}\n')
+
+    settings = replace(config(provider="ollama"), model="reader-model", reasoning={"think": think})
+    client = AIClient(settings, transport=httpx.MockTransport(handler))
+    assert "".join(client.stream(messages=[{"role": "user", "content": "问题"}])) == "回答"
+
+
 def test_stream_reports_provider_rate_limit_without_fallback_to_another_model():
     def handler(_request: httpx.Request):
         return httpx.Response(429, json={"detail": "rate limited"})
@@ -184,3 +199,13 @@ def test_stream_reports_provider_rate_limit_without_fallback_to_another_model():
 
     with pytest.raises(AIProviderRateLimited):
         list(client.stream(messages=[{"role": "user", "content": "问题"}]))
+
+
+@pytest.mark.parametrize("body,expected", [
+    ({"detail": {"code": "resource_pressure"}}, "resource_pressure"),
+    ({"detail": {"code": "inference_busy"}}, "inference_busy"),
+    ({"detail": {"code": ["unexpected"]}}, "ai_provider_rate_limited"),
+    ({"error": "ordinary rate limit"}, "ai_provider_rate_limited"),
+])
+def test_local_resource_limits_retain_only_known_reasons(body, expected):
+    assert AIProviderRateLimited.from_response(httpx.Response(429, json=body)).code == expected

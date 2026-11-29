@@ -31,6 +31,7 @@ from .library_query import (
     LibraryScopeError,
     ResolvedLibraryScope,
     normalize_library_scope,
+    requested_literal,
     resolve_library_scope,
 )
 
@@ -102,10 +103,6 @@ class LibraryRetrievalResult:
     metadata: dict[str, Any]
 
 
-def _strip_quotes(value: str) -> str:
-    return value.strip().strip('"“”‘’《》〈〉「」『』').strip()
-
-
 def _semantic_call(
     query: str,
     *,
@@ -127,6 +124,8 @@ def _semantic_call(
     filters = dict(resolved_scope.semantic_filters)
     allowed = filters.pop("_allowed_access_statuses", viewer_access_statuses())
     filters["_primary_only"] = True
+    if strategy == "keyword":
+        filters["_keyword_only"] = True
     if resolved_scope.asset_id:
         filters["_asset_id"] = resolved_scope.asset_id
     result = retrieve_discovery_channel(query, "passages", filters, allowed, limit=min(300, max(100, limit * 4)))
@@ -247,7 +246,9 @@ def _result_rows(
     diagnostics = []
     rows: list[dict] = []
     if library_query.query_type == LibraryQueryType.QUOTED_PHRASE:
-        exact = _strip_quotes(library_query.original_query)
+        exact = requested_literal(library_query.original_query)
+        if not exact:
+            return [], []
         response = _semantic_call(
             exact,
             resolved_scope=resolved_scope,
@@ -508,6 +509,7 @@ def _hydrate_evidence(rows: list[dict], *, retrieval_profile: str, access_status
             **(
                 {
                     "evidence_span_id": str(span.id),
+                    "source_offsets": [span.start_offset, span.end_offset],
                     "document_revision_id": str(span.document_revision_id),
                     "evidence_quality": span.quality,
                 }
@@ -515,6 +517,17 @@ def _hydrate_evidence(rows: list[dict], *, retrieval_profile: str, access_status
                 else {}
             ),
         }
+        section_title = (span.section if span else "") or row.get("section_title") or ""
+        if row.get("_discovery_identity"):
+            observed = row.get("observed_section") or {}
+            current = span.document_revision_id if span else current_revision
+            if (observed.get("document_revision_id") == str(current)
+                    and type(observed.get("page")) is int and type(observed.get("last_page")) is int
+                    and page_index and observed["page"] <= page_index <= observed["last_page"]
+                    and observed.get("exact")):
+                section_title = observed["exact"]
+                provenance["observed_section"] = observed
+                provenance["source_outline_path"] = row.get("source_outline_path", row.get("chapter_path", []))
         reader_url = envelope.reader_url if envelope else str(row.get("reader_url") or "")
         if not reader_url and asset_id:
             passage_value = semantic_chunk_id or document_id
@@ -544,7 +557,7 @@ def _hydrate_evidence(rows: list[dict], *, retrieval_profile: str, access_status
                 language=language,
                 authors=tuple(str(value)[:240] for value in row_authors[:20] if value),
                 chapter_title=str(row.get("chapter_title") or "")[:500],
-                section_title=str((span.section if span else "") or row.get("section_title") or "")[:500],
+                section_title=str(section_title)[:500],
                 reader_url=reader_url[:1000],
                 retrieval_provenance=provenance,
             )
@@ -629,6 +642,7 @@ def _claim_evidence_from_hit(
             "source_kind": "derived_claim_evidence",
             "derived_claim_id": str(claim.id),
             "evidence_span_id": str(span.id),
+            "source_offsets": [span.start_offset, span.end_offset],
             "document_revision_id": str(claim.document_revision_id),
             "evidence_quality": span.quality,
             "claim_quality": claim.quality_score,
@@ -753,6 +767,7 @@ def _deduplicate_and_budget(
                 **{
                     **row.debug_dict(),
                     "original_passage": row.original_passage[:remaining],
+                    "retrieval_provenance": {**row.retrieval_provenance, "excerpt_truncated": True},
                 }
             )
         selected.append(row)

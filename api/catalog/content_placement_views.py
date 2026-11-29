@@ -318,6 +318,8 @@ class PlacementSourcesView(EditorialErrorMixin, AdminPrivateResponseMixin, APIVi
 
 
 class AdminPlacementView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("POST",)
+
     permission_classes = [IsKnowledgeEditor | CanEditMetadata]
 
     @extend_schema(responses=PlacementReadSerializer)
@@ -350,6 +352,8 @@ class PlacementCancelSerializer(serializers.Serializer):
 
 
 class PlacementReceiptView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [IsKnowledgeEditor | CanEditMetadata]
 
     @staticmethod

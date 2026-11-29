@@ -35,7 +35,7 @@ class ProcessingCommandSerializer(serializers.Serializer):
         if "page_indexes" in value and (value["action"] != "retry" or value["source"] != "processing_job"):
             raise serializers.ValidationError("仅原 OCR 任务的失败重试可以指定页序。")
         if (value["action"] == "configure_followup") != ("align_concepts" in value):
-            raise serializers.ValidationError("调整后续操作时必须明确是否进行概念对齐，此设置不能附带在其他操作中。")
+            raise serializers.ValidationError("请在后续操作设置里选择是否匹配已有概念。其他操作不能更改这项设置。")
         transfer_fields = {"target", "target_version", "acknowledge_remote"}
         if value["action"] == "transfer":
             if not transfer_fields.issubset(value) or value["source"] != "processing_job":
@@ -150,7 +150,13 @@ def run_processing_command(request, handler):
         source = serializers.ChoiceField(choices=["processing_job", "semantic_index_job"]).run_validation(request.data.get("source", "processing_job"))
         job_id = serializers.UUIDField().run_validation(request.data.get("job_id"))
         job = lock_task(source, job_id, actor, action=request.data["action"])
-        if request.data["action"] not in task_actions(job, actor): raise EditConflict("当前任务不支持此操作，请读取最新状态。")
+        if request.data["action"] not in task_actions(job, actor):
+            same_retry = (request.data["action"] == "retry" and isinstance(job, ProcessingJob)
+                          and job.job_type == "ocr" and job.status in {"pending", "running"} and job.task_id
+                          and AuditEvent.objects.filter(actor=actor, action="ocr.retry_from_checkpoint",
+                              object_type="processing_job", object_id=str(job.pk), after__task_id=job.task_id).exists())
+            if not same_retry:
+                raise EditConflict("当前任务不支持此操作，请读取最新状态。")
     if isinstance(job, ProcessingJob) and job.job_type == "editorial_assistance":
         from catalog.services.curation_projects import require_issue_access
         require_issue_access(job.stats.get("issue_id"), actor)

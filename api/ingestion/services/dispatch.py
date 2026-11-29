@@ -12,12 +12,13 @@ import uuid
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from ingestion.models import ProcessingAttempt, UploadItem
 
 from .prerequisites import initial_ingestion_ready, initial_ingestion_ready_query
+from .execution_guard import upload_writer, broker_task_ids
 
 
 TERMINAL_STATUSES = {
@@ -116,7 +117,21 @@ def dispatch_upload_item(item_id: str, task_id: str) -> bool:
     return True
 
 
-def schedule_upload_item(
+def schedule_upload_item(item_id: str, *, kind=UploadItem.DispatchKind.INITIAL, force=False):
+    # A stalled timer or manual reschedule cannot replace a live executor.
+    with upload_writer(item_id) as acquired:
+        if not acquired:
+            return UploadItem.objects.filter(pk=item_id).values_list("dispatch_task_id", flat=True).first() or None
+        task_id = _schedule_upload_item_locked(item_id, kind=kind, force=force)
+    # Publish after releasing session ownership (and after any outer commit),
+    # otherwise a very fast worker could see the scheduler as an executor.
+    if task_id and UploadItem.objects.filter(pk=item_id, dispatch_task_id=task_id,
+            dispatch_status=UploadItem.DispatchStatus.PENDING).exists():
+        transaction.on_commit(lambda: dispatch_upload_item(str(item_id), task_id))
+    return task_id
+
+
+def _schedule_upload_item_locked(
     item_id: str,
     *,
     kind: str = UploadItem.DispatchKind.INITIAL,
@@ -164,12 +179,6 @@ def schedule_upload_item(
                 "error_message",
                 "updated_at",
             ]
-        )
-        transaction.on_commit(
-            lambda current_id=str(item.id), current_task_id=task_id: dispatch_upload_item(
-                current_id,
-                current_task_id,
-            )
         )
         return task_id
 
@@ -221,68 +230,63 @@ def mark_dispatch_finished(item_id: str, task_id: str, *, error: Exception | Non
 
 
 def recover_ingestion_dispatches(*, limit: int = 100) -> dict[str, int]:
-    """Requeue uploads left behind by an API, Redis, or worker restart."""
+    """Reconcile the durable ledger with broker delivery and actual ownership.
 
+    A complete Redis snapshot proves absence, not age alone. Replay uses the
+    same task identity; a duplicate delivery is excluded by session ownership.
+    """
     now = timezone.now()
     stage_cutoff = now - timedelta(seconds=settings.INGESTION_STAGE_STALLED_SECONDS)
-    initial_ready = initial_ingestion_ready_query()
-    dispatch_ready = (
-        Q(dispatch_kind=UploadItem.DispatchKind.REVIEWED)
-        | (Q(dispatch_kind=UploadItem.DispatchKind.INITIAL) & initial_ready)
-    )
-    candidates = list(
-        UploadItem.objects.filter(
-            Q(
-                status=UploadItem.Status.RECEIVED,
-                dispatch_status__in=[
-                    UploadItem.DispatchStatus.PENDING,
-                    UploadItem.DispatchStatus.FAILED,
-                ],
-            )
-            & dispatch_ready
-            | Q(
-                status__in=ACTIVE_STATUSES,
-                updated_at__lte=stage_cutoff,
-            )
-            & dispatch_ready
-            | Q(
-                status=UploadItem.Status.READY,
-                dispatch_kind=UploadItem.DispatchKind.REVIEWED,
-                dispatch_status__in=[
-                    UploadItem.DispatchStatus.PENDING,
-                    UploadItem.DispatchStatus.FAILED,
-                ],
-            )
-        )
-        .exclude(status__in=TERMINAL_STATUSES)
-        .order_by("updated_at")[: max(1, min(limit, 500))]
-    )
-    scheduled = 0
-    reset = 0
-    for item in candidates:
-        if not initial_ingestion_ready(item, kind=item.dispatch_kind):
-            continue
-        if item.status in ACTIVE_STATUSES:
-            UploadItem.objects.filter(pk=item.id, updated_at__lte=stage_cutoff).update(
-                status=UploadItem.Status.RECEIVED,
-                stage_progress=0,
-                dispatch_status=UploadItem.DispatchStatus.PENDING,
-                error_code="worker_interrupted",
-                error_message="上一次后台处理被中断，系统正在从安全检查阶段重新执行。",
-                updated_at=timezone.now(),
-            )
-            reset += 1
-        # A successfully published QUEUED message remains owned by Redis and
-        # Celery.  Replacing its task id merely because a long-running worker
-        # delayed it leaves the old message in the broker and can starve the
-        # newest replacement indefinitely.  Automatic recovery is therefore
-        # limited to dispatches that never reached the broker, explicit broker
-        # failures, and interrupted active stages.
-        task_id = schedule_upload_item(
-            str(item.id),
-            kind=item.dispatch_kind,
-            force=True,
-        )
-        if task_id:
+    queue_cutoff = now - timedelta(seconds=settings.INGESTION_QUEUE_STALLED_SECONDS)
+    ready = (Q(dispatch_kind=UploadItem.DispatchKind.REVIEWED)
+             | (Q(dispatch_kind=UploadItem.DispatchKind.INITIAL) & initial_ingestion_ready_query()))
+    candidates = list(UploadItem.objects.filter(ready & (
+        Q(status=UploadItem.Status.RECEIVED, dispatch_status__in=[UploadItem.DispatchStatus.PENDING, UploadItem.DispatchStatus.FAILED])
+        | Q(status=UploadItem.Status.READY, dispatch_kind=UploadItem.DispatchKind.REVIEWED,
+            dispatch_status__in=[UploadItem.DispatchStatus.PENDING, UploadItem.DispatchStatus.FAILED])
+        | Q(dispatch_status__in=[UploadItem.DispatchStatus.QUEUED, UploadItem.DispatchStatus.RUNNING], last_dispatched_at__lte=queue_cutoff)
+        | Q(status__in=ACTIVE_STATUSES, updated_at__lte=stage_cutoff)
+    )).exclude(status__in=TERMINAL_STATUSES).order_by("updated_at")[:max(1, min(limit, 500))])
+    scheduled = reset = 0
+    snapshots = {}
+    for candidate in candidates:
+        replay = None
+        with upload_writer(candidate.pk) as acquired:
+            if not acquired:
+                continue
+            with transaction.atomic():
+                item = UploadItem.objects.select_for_update().get(pk=candidate.pk)
+                if item.status in TERMINAL_STATUSES or not initial_ingestion_ready(item, kind=item.dispatch_kind):
+                    continue
+                # A publish timeout can occur after Redis accepted the message.
+                # PENDING/FAILED with an identity is also uncertain delivery,
+                # so recovery reconciles it and keeps that original identity.
+                needs_reconcile = bool(item.dispatch_task_id) or item.status in ACTIVE_STATUSES
+                if needs_reconcile and item.dispatch_task_id:
+                    if item.dispatch_kind not in snapshots:
+                        snapshots[item.dispatch_kind] = broker_task_ids(_task_for_kind(item.dispatch_kind), item.pk)
+                    present = snapshots[item.dispatch_kind]
+                    if present is None or item.dispatch_task_id in present:
+                        continue
+                    # A completed durable receipt wins over a missing response.
+                    if ProcessingAttempt.objects.filter(idempotency_key=f"dispatch:{item.dispatch_task_id}", status="completed").exists():
+                        mark_dispatch_finished(str(item.pk), item.dispatch_task_id)
+                        continue
+                    replay = item.dispatch_task_id
+                    changes = {"dispatch_status": UploadItem.DispatchStatus.PENDING,
+                        "dispatch_attempts": F("dispatch_attempts") + 1, "last_dispatched_at": now,
+                        "dispatch_error": "", "updated_at": now}
+                    if item.error_code == "queue_unavailable":
+                        changes.update(error_code="", error_message="")
+                    if item.status in ACTIVE_STATUSES:
+                        changes.update(status=UploadItem.Status.RECEIVED, stage_progress=0,
+                            error_code="worker_interrupted", error_message="执行者已退出，系统按原任务回执继续处理。")
+                        reset += 1
+                    UploadItem.objects.filter(pk=item.pk, dispatch_task_id=replay).update(**changes)
+        if replay:
+            transaction.on_commit(lambda key=str(candidate.pk), tid=replay: dispatch_upload_item(key, tid))
             scheduled += 1
+        elif not needs_reconcile:
+            if schedule_upload_item(str(candidate.pk), kind=candidate.dispatch_kind, force=True):
+                scheduled += 1
     return {"candidates": len(candidates), "scheduled": scheduled, "reset": reset}

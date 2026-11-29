@@ -49,7 +49,10 @@ def item_rows():
 
 
 def latest(item, actor=None):
-    rows = AuditEvent.objects.filter(action=ACTION, object_id=str(item.pk)).exclude(after__cancelled=True)
+    rows = AuditEvent.objects.filter(
+        Q(after__cancelled__isnull=True) | ~Q(after__cancelled=True),
+        action=ACTION, object_type="UploadItem", object_id=str(item.pk),
+    )
     return rows.filter(actor=actor).order_by("-created_at", "-pk").first() if actor else rows.order_by("-created_at", "-pk").first()
 
 
@@ -200,6 +203,8 @@ def receipt(event):
 
 
 class IntakeConfirmationView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [CanEditMetadata]
 
     def handle_exception(self, error):
@@ -344,6 +349,8 @@ class IntakeReceiptCancelSerializer(serializers.Serializer):
 
 
 class IntakeReceiptView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [CanEditMetadata]
 
     @extend_schema(responses=IntakeReceiptSerializer)

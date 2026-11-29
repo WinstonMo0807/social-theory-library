@@ -45,6 +45,21 @@ def active_generation():
     return SemanticIndexVersion.discovery_objects.filter(status="active").first()
 
 
+def verify_generation_index(generation):
+    """Verify that the external index named by the SQL active pointer exists.
+
+    PostgreSQL remains authoritative for source and permission state. This
+    narrow check prevents a stale active UID from being presented as an empty
+    corpus when the Meilisearch projection was removed or replaced.
+    """
+    if generation is None:
+        return None
+    record = meili("GET", f"/indexes/{generation.uid}")
+    if not isinstance(record, dict) or str(record.get("uid") or "") != str(generation.uid):
+        raise DiscoveryIndexError("index_identity_drift", "活动检索代次与外部索引身份不一致。")
+    return record
+
+
 def _ranked_hits(result, warnings, channel, branch):
     hits = result.get("hits", [])
     ranked = [row for row in hits if "skipped" not in (row.get("_rankingScoreDetails") or {})]
@@ -64,6 +79,8 @@ def _matches(header, filters, *, edition=None, contribution_cache=None, access_s
     """Metadata facets constrain passages, matching the existing Explore filters."""
     if header["channel"] != "passages":
         return True
+    if filters.get("_primary_only") and (edition is None or not edition.is_primary):
+        return False
     if filters.get("_asset_id") and str(header.get("asset_id")) != str(filters["_asset_id"]):
         return False
     if str(header.get("edition_id")) in filters.get("_excluded_edition_ids", []):
@@ -128,6 +145,10 @@ def _matches(header, filters, *, edition=None, contribution_cache=None, access_s
 
 def _edition_scope_queryset(access_statuses, filters):
     rows = source_queryset("edition", access_statuses)
+    if filters.get("work_ids"):
+        rows = rows.filter(work_id__in=filters["work_ids"])
+    if filters.get("_asset_id"):
+        rows = rows.filter(active_catalog_revision__reader_asset_id=filters["_asset_id"])
     if filters.get("_primary_only"):
         rows = rows.filter(is_primary=True)
     if filters.get("authors"):
@@ -135,11 +156,19 @@ def _edition_scope_queryset(access_statuses, filters):
     return rows
 
 
-def current_scopes(channel, access_statuses, filters=None, *, author_ranges=None, contribution_cache=None):
+def current_scopes(channel, access_statuses, filters=None, *, author_ranges=None, contribution_cache=None, allow_deferred=False):
     filters = filters or {}
+    if allow_deferred:
+        from catalog.services.retrieval.coverage import SCOPE_PREFILTER_LIMIT
+        kinds = kinds_for(channel)
+        # No materialized all-library IN clause. None means canonical candidate
+        # filtering is required, whereas [] means there are no eligible sources.
+        if any((_edition_scope_queryset(access_statuses, filters) if kind == "edition"
+                else source_queryset(kind, access_statuses)).count() > SCOPE_PREFILTER_LIMIT for kind in kinds):
+            return None
     scopes = []
     contribution_cache = contribution_cache if contribution_cache is not None else {}
-    if channel == "passages" and not any(value for key, value in filters.items() if key != "languages"):
+    if channel == "passages" and not any(value for key, value in filters.items() if key not in {"languages", "_keyword_only"}):
         for _, _, token in edition_scope_records(access_statuses):
             scopes.append(token)
             if len(scopes) > 20000:
@@ -157,7 +186,7 @@ def current_scopes(channel, access_statuses, filters=None, *, author_ranges=None
     return scopes
 
 
-def validate_discovery_results(channel, rows, access_statuses, *, filters=None):
+def validate_discovery_results(channel, rows, access_statuses, *, filters=None, require_keyword=True):
     """Hydrate by identity, then recheck source version AND the exact text slice."""
     if channel not in {"passages", "entities", "curation"}:
         return []
@@ -167,8 +196,10 @@ def validate_discovery_results(channel, rows, access_statuses, *, filters=None):
             refs[str(UUID(str(row.get("id") or row.get("document_id"))))] = row
         except (AttributeError, TypeError, ValueError):
             continue
-    documents = list(DiscoveryDocument.objects.filter(pk__in=refs, channel=channel, keyword_ready=True,
-                                                  access_status__in=access_statuses))
+    documents = DiscoveryDocument.objects.filter(pk__in=refs, channel=channel, access_status__in=access_statuses)
+    if require_keyword:
+        documents = documents.filter(keyword_ready=True)
+    documents = list(documents)
     # Sessions can retain a retired generation; it is safe only while the same
     # source remains public at the same revision. Its index is not consulted.
     headers, editions, output = {}, {}, {}
@@ -188,6 +219,14 @@ def validate_discovery_results(channel, rows, access_statuses, *, filters=None):
     spans = {str(row["id"]): row for row in EvidenceSpan.objects.filter(pk__in=span_ids, is_stale=False).values(
         "id", "document_revision_id", "page__asset_id", "page__index", "original_text", "page__text", "start_offset", "end_offset", "section")}
     pages = {str(row["id"]): row for row in Page.objects.filter(pk__in=page_ids).values("id", "asset_id", "index", "text")}
+    from catalog.models import DocumentNodeSegment
+    from catalog.services.knowledge_sources import digest
+    logical_ids = [key for d in documents for key in
+        (d.payload.get("node_segment_ids") or [d.payload.get("node_segment_id")]) if key]
+    # Share immutable page objects across OCR lines; do not join full page
+    # geometry/text once per segment on both sides of model ranking.
+    logical = {str(s.pk):s for s in DocumentNodeSegment.objects.filter(pk__in=logical_ids)
+        .select_related("node").prefetch_related("page")}
     contribution_cache = {}
     for doc in documents:
         ref = refs[str(doc.pk)]
@@ -197,13 +236,25 @@ def validate_discovery_results(channel, rows, access_statuses, *, filters=None):
         header = headers.get(key)
         if not header or header["source_revision"] != doc.source_revision or header["scope_token"] != doc.scope_token:
             continue
-        if (filters or {}).get("availability") and not _matches(header, {"availability": filters["availability"]},
+        if filters and not _matches(header, filters, edition=editions.get(str(doc.source_id)),
                 contribution_cache=contribution_cache, access_statuses=access_statuses):
             continue
         payload = dict(doc.payload)
+        if channel == "passages" and filters and filters.get("languages"):
+            from catalog.services.semantic_search import _language_filter_values
+            if payload.get("language") not in _language_filter_values(filters["languages"]):
+                continue
         if channel == "passages":
             span_id, page_id = payload.get("evidence_span_id"), payload.get("page_id")
-            if span_id:
+            segment_id = payload.get("node_segment_id")
+            if segment_id:
+                segment = logical.get(segment_id)
+                from catalog.services.discovery_sources import logical_unit_text
+                original = logical_unit_text(payload, logical, doc.document_revision_id)
+                if original is None:
+                    continue
+                unit = {"index":segment.page.page_number}
+            elif span_id:
                 unit = spans.get(span_id)
                 original = unit["original_text"] if unit and str(unit["document_revision_id"]) == str(doc.document_revision_id) and str(unit["page__asset_id"]) == header["asset_id"] else None
             else:
@@ -211,11 +262,15 @@ def validate_discovery_results(channel, rows, access_statuses, *, filters=None):
                 original = unit["text"] if unit and str(unit["asset_id"]) == header["asset_id"] else None
             if original is None or fingerprint(original) != payload.get("unit_hash") or original[doc.start_offset:doc.end_offset] != doc.text:
                 continue
-            payload["section_title"] = str(unit.get("section") or "") if span_id else ""
+            if not segment_id:
+                payload["section_title"] = str(unit.get("section") or "") if span_id else ""
             # Indexed similarity is not an editorial attribution decision.
             payload["attribution"] = {"status": "unknown", "label": "待人工核对",
                 "notice": "请结合上下文区分作者自述、转引与评论；检索相关性不证明观点归属。"}
-            if span_id:
+            if segment_id:
+                payload["page_text_range"] = page_text_range(segment.page.text,doc.text,
+                    segment.start+doc.start_offset,segment.start+doc.end_offset)
+            elif span_id:
                 # The saved span and index may predate the corrected extractor.
                 # Never certify raw-page offsets solely from cached metadata.
                 exact_unit = page_text_range(unit["page__text"], original, unit["start_offset"], unit["end_offset"])
@@ -241,7 +296,11 @@ def validate_discovery_results(channel, rows, access_statuses, *, filters=None):
                        token_count=doc.token_count)
         # Display metadata is fresh; no vectors or internal source text leak.
         output[str(doc.pk)] = payload
-    return [output[key] for key in refs if key in output]
+    values = [output[key] for key in refs if key in output]
+    if channel == "passages" and any(ref.get("knowledge_assertion_ids") for ref in refs.values()):
+        from catalog.services.retrieval.knowledge_graph import enrich_paths
+        values = enrich_paths(values, refs)
+    return values
 
 
 def _published_coverage(access_statuses, filters, eligible_ids, *, contribution_cache=None):
@@ -249,6 +308,10 @@ def _published_coverage(access_statuses, filters, eligible_ids, *, contribution_
     # OCR or bibliographic-only records to retrieval. Never inspect draft text.
     rows = public_editions().filter(Q(active_catalog_revision__reader_asset__isnull=True)
         | Q(active_catalog_revision__reader_asset__access_status__in=access_statuses))
+    if filters.get("work_ids"):
+        rows = rows.filter(work_id__in=filters["work_ids"])
+    if filters.get("_asset_id"):
+        rows = rows.filter(active_catalog_revision__reader_asset_id=filters["_asset_id"])
     if filters.get("_primary_only"):
         rows = rows.filter(is_primary=True)
     totals = {"published_editions": 0, "bibliographic_editions": 0, "text_pending_editions": 0}
@@ -268,14 +331,23 @@ def _published_coverage(access_statuses, filters, eligible_ids, *, contribution_
     return totals
 
 
-def discovery_coverage(access_statuses, filters=None, *, contribution_cache=None):
+_DEFAULT_COVERAGE_GENERATION = object()
+
+
+def discovery_coverage(access_statuses, filters=None, *, contribution_cache=None,
+                       generation=_DEFAULT_COVERAGE_GENERATION):
     contribution_cache = contribution_cache if contribution_cache is not None else {}
-    generation = active_generation()
+    # An explicitly missing pinned generation must not borrow active coverage.
+    if generation is _DEFAULT_COVERAGE_GENERATION:
+        generation = active_generation()
     # Stream snapshot metadata in batches. Coverage uses grouped SQL counts,
     # not one source-state query and two COUNTs for every book on every poll.
     current = {}
     filters = filters or {}
-    if not any(value for key, value in filters.items() if key != "languages"):
+    from catalog.services.retrieval.coverage import SCOPE_PREFILTER_LIMIT, filter_editions, sql_coverage
+    if filter_editions(public_editions(), filters).count() > SCOPE_PREFILTER_LIMIT:
+        return sql_coverage(access_statuses, filters, generation)
+    if not any(value for key, value in filters.items() if key not in {"languages", "_keyword_only"}):
         records = edition_scope_records(access_statuses)
     else:
         queryset = _edition_scope_queryset(access_statuses, filters)
@@ -306,7 +378,8 @@ def discovery_coverage(access_statuses, filters=None, *, contribution_cache=None
             continue
         count = counts.get(key, {})
         n = count.get("keywords", 0)
-        if n and n == state["expected_count"]:
+        # Fully written replacement slices may coexist with valid old vectors.
+        if n and n >= state["expected_count"]:
             ready += 1
             text_count += n
             vector += int(count.get("vectors", 0) == n)
@@ -349,17 +422,33 @@ def discovery_candidates(query, channel, filters, access_statuses, limit=120, ex
     # generation across channels and reuse query encoding without shared caches.
     context = request_context if request_context is not None else {}
     if "generation" not in context:
-        context["generation"] = active_generation()
+        pinned=(context.get('request_budget') or {}).get('generation_id')
+        context['generation'] = (SemanticIndexVersion.discovery_objects.filter(pk=pinned).first() if pinned else active_generation())
+        if context['generation'] and 'request_budget' in context:
+            context['request_budget']['generation_id']=str(context['generation'].pk)
+            if context.get('persist_budget'): context['persist_budget'](context['request_budget'])
     generation = context["generation"]
     filters = filters or {}
     contribution_cache = context.setdefault("contribution_projections", {})
     warnings = []
+    # Only the SQL active pointer is a serving contract. A session may retain
+    # a retired or building candidate for coverage and source revalidation,
+    # but those generations must not trigger an external identity probe here.
+    if generation and generation.status == "active" and context.get("verify_generation_index"):
+        try:
+            verify_generation_index(generation)
+        except DiscoveryIndexError as error:
+            warnings.append({
+                "code": "index_identity_drift" if error.code == "index_missing" else error.code,
+                "message": "活动检索代次尚未与外部索引完成核对，已停止候选召回。",
+            })
     try:
-        coverage = discovery_coverage(access_statuses, filters, contribution_cache=contribution_cache) if channel == "passages" else {}
+        coverage = discovery_coverage(access_statuses, filters, contribution_cache=contribution_cache,
+            generation=generation) if channel == "passages" else {}
     except DiscoveryIndexError as error:
         coverage = {}
         warnings.append({"code": error.code, "message": str(error)})
-    empty = {"sparse": [], "dense": [], "version": str(generation.pk) if generation else "",
+    empty = {"sparse": [], "dense": [], "contextual": [], "version": str(generation.pk) if generation else "",
              "index_uid": str(generation.uid) if generation else "",
              "embedding_artifact": generation.config_snapshot.get("embedding_artifact", "") if generation else "",
              "embedding_dimensions": int(generation.dimensions or generation.config_snapshot.get("dimensions") or 0) if generation else None,
@@ -375,7 +464,8 @@ def discovery_candidates(query, channel, filters, access_statuses, limit=120, ex
         return empty
     author_ranges = {}
     try:
-        scopes = current_scopes(channel, access_statuses, filters, author_ranges=author_ranges, contribution_cache=contribution_cache)
+        scopes = current_scopes(channel, access_statuses, filters, author_ranges=author_ranges,
+            contribution_cache=contribution_cache, allow_deferred=True)
     except DiscoveryIndexError as error:
         warnings.append({"code": error.code, "message": str(error)})
         return empty
@@ -383,10 +473,14 @@ def discovery_candidates(query, channel, filters, access_statuses, limit=120, ex
     # existing scope; no extra retrieval branch or model request is introduced.
     if channel == "passages" and (observe := context.pop("on_passage_scope", None)):
         observe(scopes, generation)
+    # Internal only: other bounded recall branches share this exact source
+    # scope. It is neither serialized nor reused after the query task finishes.
+    if channel == "passages":
+        context["passage_scopes"] = scopes
     if not generation:
         warnings.append({"code": "index_pending", "message": "检索索引尚未建立，管理员可在处理中心查看进度。"})
         return empty
-    if not scopes:
+    if scopes == []:
         return empty
     if channel != "passages" and filters:
         warnings.append({"code": "passage_facets", "message": "馆藏筛选作用于原文；知识入口与策展按问题检索。"})
@@ -395,17 +489,17 @@ def discovery_candidates(query, channel, filters, access_statuses, limit=120, ex
     try:
         normalized_cache = context.setdefault("normalized", {})
         normalization_key = (str(generation.pk), query)
-        if normalization_key not in normalized_cache:
-            normalized_cache[normalization_key] = normalize_texts([query])["texts"][0]
-        normalized = normalized_cache[normalization_key]
+        if normalization_key not in normalized_cache and not filters.get("_keyword_only"):
+            normalized_cache[normalization_key] = normalize_texts([query],expected_artifact=generation.config_snapshot.get("embedding_artifact", ""))["texts"][0]
+        normalized = normalized_cache.get(normalization_key, query)
     except DiscoveryInferenceError:
         warnings.append({"code": "normalization_unavailable", "message": "文字规范化服务暂不可用，当前保留输入文字检索。"})
     base = {"limit": limit, "filter": [f"channel = {json.dumps(channel)}",
-            f"scope_token IN {json.dumps(scopes)}", f"access_status IN {json.dumps(list(access_statuses))}"],
+            f"access_status IN {json.dumps(list(access_statuses))}"],
             "attributesToRetrieve": ["id", "source_revision"], "showRankingScoreDetails": True,
-            # A book-level title/author match must not rank every page as
-            # evidence for a question. Explicit field scopes remain below.
             "attributesToSearchOn": ["normalized_text"] if channel == "passages" else ["title", "aliases", "authors", "normalized_text"]}
+    if scopes is not None:
+        base["filter"].append(f"scope_token IN {json.dumps(scopes)}")
     if scope:
         from catalog.services.discovery_scope import SCOPE_FIELDS
         base["attributesToSearchOn"] = [SCOPE_FIELDS[scope]]
@@ -421,25 +515,26 @@ def discovery_candidates(query, channel, filters, access_statuses, limit=120, ex
     if channel == "passages" and filters.get("languages"):
         from catalog.services.semantic_search import _language_filter_values
         base["filter"].append(f"language IN {json.dumps(_language_filter_values(filters['languages']))}")
+    def search(payload):
+        return candidate_search(generation.uid, payload, channel, access_statuses, filters,
+            deferred=scopes is None, warnings=warnings)
     try:
-        sparse = meili("POST", f"/indexes/{generation.uid}/search", {**base, "q": normalized})
+        sparse = search({**base, "q": normalized})
         empty["sparse"] = _ranked_hits(sparse, warnings, channel, "keyword")
-        from .discovery_query import keyword_question
-        keywords = keyword_question(normalized)
-        if channel == "passages" and keywords != normalized and not scope:
-            extra = meili("POST", f"/indexes/{generation.uid}/search", {**base, "q": keywords, "attributesToSearchOn": ["normalized_text"]})
-            # Fuse before hydration so each source/text slice is loaded once.
-            scores, refs = {}, {}
-            for hits, weight in ((empty["sparse"], 1.0), (_ranked_hits(extra, warnings, channel, "keyword"), 0.85)):
-                for rank, row in enumerate(hits, 1):
-                    key = row.get("id")
-                    if key:
-                        scores[key] = scores.get(key, 0) + weight / (60 + rank)
-                        refs[key] = row
-            empty["sparse"] = [refs[key] for key in sorted(scores, key=lambda key: (-scores[key], key))][:limit]
     except DiscoveryIndexError:
         warnings.append({"code": "keyword_unavailable", "message": "关键词索引暂不可用。"})
-    if not scope:
+    # Separate, lower-weight recall preserves the exact-text baseline. A context
+    # hit may match a chapter title; that title must never replace the quotation.
+    if (channel == "passages" and not scope and not filters.get("_baseline")
+            and not query.lstrip().startswith(('"', '“'))
+            and generation.config_snapshot.get("context_fields_version") == 1):
+        try:
+            contextual = search({**base,
+                "q": normalized, "attributesToSearchOn": ["normalized_text", "context_text"]})
+            empty["contextual"] = contextual.get("hits", [])
+        except DiscoveryIndexError:
+            warnings.append({"code": "context_unavailable", "message": "章节语境检索暂不可用，保留原文检索结果。"})
+    if not scope and not filters.get("_keyword_only"):
         try:
             vector_cache = context.setdefault("vectors", {})
             dimensions = int(generation.dimensions or generation.config_snapshot.get("dimensions") or 384)
@@ -449,12 +544,43 @@ def discovery_candidates(query, channel, filters, access_statuses, limit=120, ex
                     [query], kind="query", expected_artifact=vector_key[0], expected_dimensions=dimensions,
                 )["vectors"][0]
             vector = vector_cache[vector_key]
-            dense = meili("POST", f"/indexes/{generation.uid}/search", {**base, "q": "", "vector": vector,
+            dense = search({**base, "q": "", "vector": vector,
                 "hybrid": {"embedder": "discovery", "semanticRatio": 1.0}})
             empty["dense"] = _ranked_hits(dense, warnings, channel, "dense")
         except (DiscoveryIndexError, DiscoveryInferenceError, KeyError):
             warnings.append({"code": "dense_unavailable", "message": "向量检索暂不可用，当前只显示关键词召回的材料。"})
-    hydrated = {row["id"]: row for row in validate_discovery_results(channel, [*empty["sparse"], *empty["dense"]], access_statuses, filters=filters)}
-    for branch in ("sparse", "dense"):
+    hydrated = {row["id"]: row for row in validate_discovery_results(channel, [*empty["sparse"], *empty["dense"], *empty["contextual"]], access_statuses, filters=filters)}
+    for branch in ("sparse", "dense", "contextual"):
         empty[branch] = [hydrated[row["id"]] for row in empty[branch] if row.get("id") in hydrated]
     return empty
+
+
+def candidate_search(index_uid, payload, channel, access_statuses, filters, *, deferred, warnings):
+    """Bounded overfetch of identities, never trust indexed text or permissions.
+
+    A dense search uses its top-1000 window once: vector pagination is not
+    assumed to behave like lexical offset pagination. Lexical reads stop as
+    soon as enough canonical candidates survive.
+    """
+    if not deferred:
+        return meili("POST", f"/indexes/{index_uid}/search", payload)
+    target = min(300, max(1, int(payload["limit"])))
+    budget, offset, accepted, seen = 1000, 0, [], set()
+    while offset < budget:
+        batch_size = budget if "vector" in payload else min(max(target * 2, 100), 400, budget-offset)
+        response = meili("POST", f"/indexes/{index_uid}/search",
+            {**payload, "limit": batch_size, **({"offset": offset} if offset else {})})
+        hits = response.get("hits", [])
+        ranked = _ranked_hits(response, warnings, channel, "dense" if "vector" in payload else "keyword")
+        fresh = [row for row in ranked if row.get("id") not in seen]
+        seen.update(row.get("id") for row in fresh)
+        accepted.extend(validate_discovery_results(channel, fresh, access_statuses, filters=filters))
+        offset += batch_size
+        if len(accepted) >= target or len(hits) < batch_size:
+            break
+        if offset >= budget or not fresh:
+            warning = {"code": "candidate_budget", "message": "本次候选核验达到预算，结果可能不完整；可按作品、作者或年份缩小范围后重试。"}
+            if warning not in warnings:
+                warnings.append(warning)
+            break
+    return {"hits": accepted[:target]}

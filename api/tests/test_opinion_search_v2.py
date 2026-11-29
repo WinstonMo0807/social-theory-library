@@ -53,6 +53,7 @@ def _chunk(
         file=SimpleUploadedFile(f"v2-{order}.pdf", b"%PDF-1.4\n%%EOF"),
         sha256=f"{order:064x}",
         status=Asset.Status.READY,
+        validation_status=Asset.ValidationStatus.VALID,
         is_current=True,
         access_status=access_status,
     )
@@ -393,7 +394,7 @@ def test_v1_remains_default_when_v2_flag_is_disabled(settings):
 
 
 @pytest.mark.django_db
-def test_anonymous_feedback_replaces_same_session_vote(api_client):
+def test_anonymous_session_cannot_write_search_feedback(api_client):
     chunk = _chunk("反馈去重", "农业组织应当建立稳定的利益联结机制。", order=9)
     endpoint = "/api/catalog/semantic-search/feedback/"
     first = api_client.post(
@@ -417,15 +418,8 @@ def test_anonymous_feedback_replaces_same_session_vote(api_client):
         format="json",
     )
 
-    assert first.status_code == 201
-    assert second.status_code == 201
-    assert first.data["id"] == second.data["id"]
-    assert SemanticSearchFeedback.objects.count() == 1
-    saved = SemanticSearchFeedback.objects.get()
-    assert saved.relevant is False
-    assert saved.result_rank == 2
-    assert saved.user_id is None
-    assert saved.feedback_key
+    assert first.status_code == second.status_code == 401
+    assert not SemanticSearchFeedback.objects.exists()
 
 
 @pytest.mark.django_db

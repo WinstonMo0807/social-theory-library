@@ -28,7 +28,8 @@ def transient(superadmin_user, settings, tmp_path):
     asset = Asset.objects.create(edition=Edition.objects.create(work=work), kind="original", sha256=sha256(content).hexdigest(), byte_size=len(content))
     asset.file.save("original.pdf", ContentFile(content), save=True)
     item = UploadItem.objects.create(batch=UploadBatch.objects.create(created_by=superadmin_user), source_filename="synthetic.pdf",
-        status="ready", dispatch_status="completed", staging_backend="r2", staging_status="cleaned", asset=asset,
+        status="ready", dispatch_status="completed", staging_backend="r2", staging_object_key="staging/transient.pdf",
+        staging_status="cleaned", asset=asset,
         sha256=asset.sha256, byte_size=len(content), staging_file_size=len(content))
     old = timezone.now()-timedelta(days=9)
     UploadItem.objects.filter(pk=item.pk).update(updated_at=old)

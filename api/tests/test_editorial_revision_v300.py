@@ -634,6 +634,9 @@ def test_generic_revision_endpoint_covers_other_published_knowledge_targets(api_
         description="正式主题原说明",
         editorial_status="published",
     )
+    from catalog.models import KnowledgeNode, KnowledgeNodeTopic
+    node = KnowledgeNode.objects.create(node_type="concept", canonical_name_zh="用于主题发布测试的概念", slug="topic-evidence-concept", status="published")
+    KnowledgeNodeTopic.objects.create(topic=topic, node=node, status="published")
     api_client.force_authenticate(editor)
     created = api_client.post(
         "/api/catalog/admin/editorial-revisions/",

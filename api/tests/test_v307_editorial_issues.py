@@ -3,6 +3,7 @@ from datetime import timedelta
 from uuid import uuid4
 from unittest.mock import patch
 
+from tests.v304_helpers import replace_fixture_revision
 import pytest
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -182,7 +183,7 @@ def test_website_save_is_draft_and_legacy_write_cannot_bypass(api_client, admin_
     assert result.status_code == 409
 
 
-@pytest.mark.parametrize("count,valid", [(1, True), (5, True), (6, False)])
+@pytest.mark.parametrize("count,valid", [(1, True), (6, True), (50, True), (51, False)])
 def test_upload_batch_limit_and_local_default(count, valid):
     serializer = UploadBatchCreateSerializer(data={"expected_count": count})
     assert serializer.is_valid() is valid
@@ -263,7 +264,7 @@ def test_reading_path_internal_note_stays_in_admin_serialization_only():
     ReadingPathItem.objects.create(reading_path=path, work=public_edition().work, stage_name="起步", editorial_note="仅后台的编辑备注", recommendation_reason="公开推荐理由")
     public = ReadingPathSerializer(path).data
     assert "editorial_note" not in public["items"][0]
-    assert public["items"][0]["recommendation_reason"] == "公开推荐理由"
+    assert public["items"][0]["reason"] == "公开推荐理由"
     private = ReadingPathSerializer(path, context={"include_unpublished_items": True}).data
     assert private["items"][0]["editorial_note"] == "仅后台的编辑备注"
 
@@ -281,7 +282,7 @@ def test_issue_reader_link_requires_valid_exact_public_reader_source(admin_user,
         "access_status": access, "is_current": False, "file": "synthetic/issue-reader.pdf", "sha256": "f" * 64, "byte_size": 20})
     revision = edition.active_catalog_revision
     revision.snapshot["document"] = {"asset_id": str(revision.reader_asset_id)}
-    revision.save(update_fields=["snapshot"])
+    revision = replace_fixture_revision(revision)
     assert revision.fulltext_ready is False  # Scans do not need searchable text to be readable.
     issue = service.create_issue(issue_data(edition), admin_user)
     service.publish_issue(issue.pk, service.issue_payload(issue)["edit_version"], admin_user)
@@ -290,5 +291,5 @@ def test_issue_reader_link_requires_valid_exact_public_reader_source(admin_user,
     assert bool(row["reader_url"]) is readable
     assert row["status"] == ("available" if readable else "bibliographic")
     revision.snapshot["document"]["asset_id"] = str(uuid4())
-    revision.save(update_fields=["snapshot"])
+    replace_fixture_revision(revision)
     assert service.issue_payload(issue, public=True)["items"][0]["reader_url"] == ""

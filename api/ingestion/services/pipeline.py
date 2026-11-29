@@ -73,6 +73,7 @@ from .prerequisites import (
 )
 from .taxonomy import controlled_vocabulary_candidates, suggest_relations
 from .workflow import idempotency_key_for_stage, legacy_workflow_state, transition_upload_item
+from .execution_guard import assert_execution_current, UploadExecutionLost
 
 
 class DuplicateDocument(RuntimeError):
@@ -96,6 +97,7 @@ def processing_attempt(
     *,
     reuse_completed: bool = True,
 ):
+    assert_execution_current(item.pk)
     attempt_number = item.attempts.filter(stage=stage).count() + 1
     input_fingerprint = item.sha256 or item.processing_token or str(item.id)
     idempotency_key = idempotency_key_for_stage(item, stage, input_fingerprint)
@@ -147,6 +149,9 @@ def processing_attempt(
         )
     try:
         yield attempt
+        assert_execution_current(item.pk)
+    except UploadExecutionLost:
+        raise
     except Exception as exc:
         attempt.status = "failed"
         attempt.error_code = exc.__class__.__name__
@@ -173,6 +178,7 @@ class ProcessingCancelled(Exception):
 
 
 def set_stage(item: UploadItem, status: str, progress: int) -> None:
+    assert_execution_current(item.pk)
     current = UploadItem.objects.filter(pk=item.pk).values(
         "status",
         "dispatch_task_id",
@@ -534,6 +540,7 @@ def _create_or_update_catalog(item: UploadItem, selected: dict, candidates: list
 
 
 def _copy_asset(item: UploadItem, edition: Edition, kind: str, filename: str) -> Asset:
+    assert_execution_current(item.pk)
     staged = workspace_file(item)
     if staged and kind == Asset.Kind.ORIGINAL:
         return edition.assets.get(pk=staged["original_asset_id"], kind=Asset.Kind.ORIGINAL,
@@ -592,6 +599,7 @@ def _copy_asset(item: UploadItem, edition: Edition, kind: str, filename: str) ->
 
 
 def _ensure_cloud_copy(item: UploadItem, asset: Asset) -> bool:
+    assert_execution_current(item.pk)
     if not settings.REQUIRE_CLOUD_FOR_PUBLICATION:
         return True
     ready = asset.cloud_objects.filter(status=CloudObject.Status.READY).exists()
@@ -655,6 +663,7 @@ def _replacement_readiness(item: UploadItem, normalized: Asset) -> list[str]:
 
 @transaction.atomic
 def _finalize_item_publication(item: UploadItem, normalized: Asset) -> dict:
+    assert_execution_current(item.pk)
     if item.replacement_of_asset_id:
         reasons = _replacement_readiness(item, normalized)
         if reasons:
@@ -1501,7 +1510,7 @@ def run_pipeline(item_id: str) -> UploadItem:
             force=True,
         )
         return item
-    except InitialIngestionPrerequisiteNotReady:
+    except (InitialIngestionPrerequisiteNotReady, UploadExecutionLost):
         raise
     except Exception as exc:
         item.status = UploadItem.Status.FAILED

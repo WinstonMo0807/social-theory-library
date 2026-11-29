@@ -201,6 +201,8 @@ class ObjectMediaWorkspaceView(ObjectMediaBase):
                 select_prepared_scholar_portrait(target.pk,primary,actor=actor,expected_person_id=target.person_id,fingerprint=version)
             else:
                 select_prepared_knowledge_image(object_type,target.pk,primary,actor=actor,fingerprint=version)
+        except EditConflict:
+            raise
         except (ValueError,OSError) as error:
             raise ValidationError(str(error)) from error
         row=AuditEvent.objects.create(actor=actor,action=ACTION,object_type=target._meta.label,object_id=str(target.pk),request_id=str(data["request_id"]),

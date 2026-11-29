@@ -18,12 +18,13 @@ test("pagination reads records after 24 and never forwards a supplied host", asy
       : { count: 25, results: [{ id: 24 }], next: null });
   };
   try {
-    const rows = await readAllPages("/reading/annotations/?asset=a", "cookie-session");
+    const rows = await readAllPages("/reading/annotations/?asset=a", "cookie-session", undefined, "31");
     assert.equal(rows.length, 25); assert.equal(rows[24].id, 24);
     assert.equal(calls[1][0], "/api/reading/annotations/?asset=a&p=2");
     assert.equal(calls[1][1].cache, "no-store");
     assert.ok(calls[1][1].signal instanceof AbortSignal);
     assert.equal(calls[1][1].headers.get("Authorization"), null);
+    assert.ok(calls.every(([, options]) => options.headers.get("X-Reader-Owner") === "31"));
   } finally { globalThis.fetch = original; }
 });
 
@@ -32,10 +33,11 @@ test("pagination rejects an endpoint switch and repeating pages instead of silen
   assert.throws(() => nextCollectionPath("/reading/annotations/?asset=a", "/api/reading/annotations/?asset=b&p=2"), /范围/);
   const original = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ results: [{ id: 1 }], next: "/api/reading/annotations/?p=1" });
-  try { await assert.rejects(readAllPages("/reading/annotations/?p=1", "cookie-session"), /完整读取/); }
+  try { await assert.rejects(readAllPages("/reading/annotations/?p=1", "cookie-session", undefined, "31"), /完整读取/); }
   finally { globalThis.fetch = original; }
   const aborted = new AbortController(); aborted.abort();
-  await assert.rejects(readAllPages("/reading/annotations/", "cookie-session", aborted.signal), { name: "AbortError" });
+  await assert.rejects(readAllPages("/reading/annotations/", "cookie-session", aborted.signal, "31"), { name: "AbortError" });
+  await assert.rejects(readAllPages("/reading/annotations/", "cookie-session", undefined, ""), /登录账户/);
 });
 
 test("outline identities keep same-page duplicates and ancestor-aware search", () => {
@@ -107,14 +109,22 @@ test("local transfer preserves branching and source identity without deleting th
 test("private and admin mutations preserve exact revisions, request keys and route contracts", async () => {
   const original = globalThis.fetch;
   const calls = [];
-  globalThis.fetch = async (url, options) => { calls.push([url, options]); return Response.json({ id: "result" }); };
+  const ownerChecks = [];
+  globalThis.fetch = async (url, options) => {
+    if (url === "/api/auth/me/") {
+      ownerChecks.push(calls.length);
+      return Response.json({ id: 31 });
+    }
+    calls.push([url, options]);
+    return Response.json({ id: "result" });
+  };
   try {
     await changeResearchSelection("project", { expected_revision: 7, action: "add", references: [anchor] });
     await commandReadingPlan("plan", { expected_revision: 3, action: "retry" });
     await updateResearchSubclaims("turn", { expected_revision: 2, subclaims: [{ id: "child", proposition: "农业组织化存在条件" }] });
     await readCitationOCR("audit", "page-1");
     await adoptOutline("asset", { expected_revision: 9, request_id: "request", revision_id: "revision", action: "restore" });
-    await changePlacements("scholar", "scholar", { action: "move", item_id: "item", position: 1, expected_revision: "version", request_id: "same-request" });
+    await changePlacements("scholar", "scholar", { action: "move", item_id: "item", position: 1, expected_revision: "version", request_id: "same-request" }, "31");
     await actOnEditorialAssistance("issue", "job", { action: "adopt", edit_version: "edit-v", suggestion_ids: ["suggestion"] });
     assert.equal(calls[0][0], "/api/reading/research-projects/project/selections/");
     assert.equal(JSON.parse(calls[0][1].body).expected_revision, 7);
@@ -123,6 +133,8 @@ test("private and admin mutations preserve exact revisions, request keys and rou
     assert.equal(calls[3][0], "/api/reading/citation-audits/audit/ocr/?unit_id=page-1");
     assert.equal(JSON.parse(calls[4][1].body).revision_id, "revision");
     assert.equal(JSON.parse(calls[5][1].body).request_id, "same-request");
+    assert.equal(calls[5][1].headers.get("X-Editor-Owner"), "31");
+    assert.deepEqual(ownerChecks, [5, 6]);
     assert.equal(calls[6][0], "/api/catalog/admin/recommendation-issues/issue/assistant/job/");
     assert.ok(calls.every(([, options]) => options.cache === "no-store"));
     assert.ok(calls.every(([, options]) => options.signal instanceof AbortSignal));

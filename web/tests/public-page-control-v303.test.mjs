@@ -40,7 +40,7 @@ test("Scholar Theory and Topic public routes remain registered and previewable",
   assert.match(preview, /TheoryTimelinePublicList/);
   assert.match(preview, /secondary_preview/);
   assert.match(preview, /legacy_theory_schools/);
-  assert.match(preview, /publicationStatusLabel/);
+  assert.match(preview, /payload\.active_perspective === "draft"[\s\S]*?尚未发布的修改[\s\S]*?公开版本/);
   assert.doesNotMatch(preview, /timeline=\{\[\]\} allPaths=\{\[\]\}/);
   assert.match(preview, /data-module-id/);
   assert.match(pageTree, /page\.preview\.supported/);
@@ -51,15 +51,20 @@ test("Scholar Theory and Topic public routes remain registered and previewable",
 });
 
 test("public evidence entry points preserve a Reader highlight locator", async () => {
-  const [topic, viewpoint, explore, ask, modeSwitch] = await Promise.all([
-    read("../components/public/topic-section-public-view.tsx"),
+  const [topic, viewpoint, detail, explore, ask, modeSwitch] = await Promise.all([
+    read("../components/public/topic-content.tsx"),
     read("../app/explore/opinions/page.tsx"),
+    read("../components/discovery-evidence-detail.tsx"),
     read("../app/explore/page.tsx"),
     read("../components/explore-ask-client.tsx"),
     read("../components/search-mode-switch.tsx"),
   ]);
-  assert.match(topic, /passage=\$\{encodeURIComponent\(passage\.id\)\}/);
-  assert.match(viewpoint, /阅读原文/);
+  assert.match(topic, /readingHref\(source\.reader_url, returnTo\)/);
+  assert.match(topic, /url\.searchParams\.set\("return_to", returnTo\)/);
+  assert.match(viewpoint, /redirect\(`\/explore\/evidence\?\$\{preserved\}/);
+  assert.match(detail, /new URL\(item\.reader_url/);
+  assert.match(detail, /url\.pathname}\$\{url\.search/);
+  assert.match(detail, /阅读原文/);
   assert.match(explore, /passage=\$\{encodeURIComponent\(passage\.id\)\}/);
   assert.match(ask, /source\.reader_url/);
   assert.match(ask, /SearchModeSwitch mode="ask"/);

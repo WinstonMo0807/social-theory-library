@@ -9,7 +9,6 @@ from catalog.models import (
     LegacyKnowledgeMapping,
     Person,
     QueryLexiconEntry,
-    QueryLexiconState,
     ReadingPath,
     ScholarProfile,
     Subdiscipline,
@@ -53,7 +52,8 @@ def create_scholar(name, *, status=Person.AuthorityStatus.VERIFIED, profile_stat
 
 
 def create_public_alias(person, alias):
-    state = QueryLexiconState.objects.get(key="default")
+    from catalog.services.query_lexicon.sync import ensure_query_lexicon_state
+    state = ensure_query_lexicon_state()
     normalized = normalize_term(alias)
     QueryLexiconEntry.objects.create(
         generation=state.active_generation,
@@ -157,10 +157,10 @@ def seeded_entities():
         ("reading_paths", "reading_path"),
     ],
 )
-def test_scoped_context_never_leaks_other_entities(api_client, context, expected_type):
+def test_scoped_context_never_leaks_other_entities(reader_client, context, expected_type):
     seeded_entities()
 
-    response = api_client.get(
+    response = reader_client.get(
         "/api/catalog/search/",
         {"context": context, "envelope": "1", "q": "共同"},
     )
@@ -175,10 +175,10 @@ def test_scoped_context_never_leaks_other_entities(api_client, context, expected
     }
 
 
-def test_theory_scope_uses_knowledge_node_identity_and_suppresses_mapped_legacy(api_client):
+def test_theory_scope_uses_knowledge_node_identity_and_suppresses_mapped_legacy(reader_client):
     rows = seeded_entities()
 
-    response = api_client.get(
+    response = reader_client.get(
         "/api/catalog/search/",
         {"context": "theories", "envelope": "1", "q": "共同理论"},
     )
@@ -191,7 +191,7 @@ def test_theory_scope_uses_knowledge_node_identity_and_suppresses_mapped_legacy(
     assert str(rows["draft_node"].id) not in {row["id"] for row in results}
 
 
-def test_topic_scope_does_not_merge_same_named_theory(api_client):
+def test_topic_scope_does_not_merge_same_named_theory(reader_client):
     seeded_entities()
     Topic.objects.create(
         name="共同理论",
@@ -199,7 +199,7 @@ def test_topic_scope_does_not_merge_same_named_theory(api_client):
         editorial_status="published",
     )
 
-    response = api_client.get(
+    response = reader_client.get(
         "/api/catalog/search/",
         {"context": "topics", "envelope": "1", "q": "共同理论"},
     )
@@ -209,10 +209,10 @@ def test_topic_scope_does_not_merge_same_named_theory(api_client):
     assert results[0]["entity_type"] == "topic"
 
 
-def test_global_context_is_explicit_grouped_and_empty_query_does_not_search(api_client):
+def test_global_context_is_explicit_grouped_and_empty_query_does_not_search(reader_client):
     seeded_entities()
 
-    response = api_client.get(
+    response = reader_client.get(
         "/api/catalog/search/",
         {"context": "global", "envelope": "1", "q": "共同"},
     )
@@ -230,7 +230,7 @@ def test_global_context_is_explicit_grouped_and_empty_query_does_not_search(api_
         for row in group["results"]
     )
 
-    empty = api_client.get(
+    empty = reader_client.get(
         "/api/catalog/search/",
         {"context": "global", "envelope": "1", "q": ""},
     )
@@ -239,10 +239,10 @@ def test_global_context_is_explicit_grouped_and_empty_query_does_not_search(api_
     assert all(group["count"] == 0 and group["results"] == [] for group in empty.data["groups"])
 
 
-def test_public_scholar_search_excludes_draft_and_accepts_public_lexicon_alias(api_client):
+def test_public_scholar_search_excludes_draft_and_accepts_public_lexicon_alias(reader_client):
     rows = seeded_entities()
 
-    alias = api_client.get(
+    alias = reader_client.get(
         "/api/catalog/search/",
         {"context": "scholars", "envelope": "1", "q": "共同别名"},
     )
@@ -250,12 +250,12 @@ def test_public_scholar_search_excludes_draft_and_accepts_public_lexicon_alias(a
         str(rows["person"].id)
     ]
 
-    draft = api_client.get(
+    draft = reader_client.get(
         "/api/catalog/search/",
         {"context": "scholars", "envelope": "1", "q": "共同草稿学者"},
     )
     assert draft.data["groups"][0]["results"] == []
-    legacy_list = api_client.get("/api/catalog/scholars/", {"q": "共同草稿学者"})
+    legacy_list = reader_client.get("/api/catalog/scholars/", {"q": "共同草稿学者"})
     assert legacy_list.status_code == 200
     assert legacy_list.data["results"] == []
 
@@ -272,9 +272,7 @@ def test_admin_visibility_is_explicit_and_anonymous_cannot_request_it(api_client
             "q": "共同草稿学者",
         },
     )
-    assert anonymous.status_code == 200
-    assert anonymous.data["visibility"] == "public"
-    assert anonymous.data["groups"][0]["results"] == []
+    assert anonymous.status_code == 401
 
     api_client.force_authenticate(admin_user)
     admin = api_client.get(
@@ -293,11 +291,11 @@ def test_admin_visibility_is_explicit_and_anonymous_cannot_request_it(api_client
     ]
 
 
-def test_exact_canonical_match_precedes_prefix_match(api_client):
+def test_exact_canonical_match_precedes_prefix_match(reader_client):
     Topic.objects.create(name="资本", slug="capital-exact", editorial_status="published")
     Topic.objects.create(name="资本主义", slug="capital-prefix", editorial_status="published")
 
-    response = api_client.get(
+    response = reader_client.get(
         "/api/catalog/search/",
         {"context": "topics", "envelope": "1", "q": "资本"},
     )
@@ -308,7 +306,7 @@ def test_exact_canonical_match_precedes_prefix_match(api_client):
     assert results[1]["match"]["type"] == "prefix"
 
 
-def test_work_context_returns_one_work_when_multiple_editions_exist(api_client):
+def test_work_context_returns_one_work_when_multiple_editions_exist(reader_client):
     work = create_public_work("多版本馆藏")
     Edition.objects.create(
         work=work,
@@ -317,7 +315,7 @@ def test_work_context_returns_one_work_when_multiple_editions_exist(api_client):
         public_slug=f"secondary-{work.id}",
     )
 
-    response = api_client.get(
+    response = reader_client.get(
         "/api/catalog/search/",
         {"context": "works", "envelope": "1", "q": "多版本馆藏"},
     )
@@ -328,7 +326,7 @@ def test_work_context_returns_one_work_when_multiple_editions_exist(api_client):
     assert results[0]["metadata"]["public_slug"].startswith("work-")
 
 
-def test_scoped_pagination_uses_context_total_not_frontend_slice(api_client):
+def test_scoped_pagination_uses_context_total_not_frontend_slice(reader_client):
     for index in range(26):
         Topic.objects.create(
             name=f"分页主题{index:02d}",
@@ -336,7 +334,7 @@ def test_scoped_pagination_uses_context_total_not_frontend_slice(api_client):
             editorial_status="published",
         )
 
-    response = api_client.get(
+    response = reader_client.get(
         "/api/catalog/search/",
         {"context": "topics", "envelope": "1", "page": 2, "limit": 10},
     )
@@ -351,10 +349,10 @@ def test_scoped_pagination_uses_context_total_not_frontend_slice(api_client):
     assert len(response.data["groups"][0]["results"]) == 10
 
 
-def test_legacy_global_payload_is_preserved_but_marked_deprecated(api_client):
+def test_legacy_global_payload_is_preserved_but_marked_deprecated(reader_client):
     create_public_work("兼容搜索馆藏")
 
-    response = api_client.get("/api/catalog/search/", {"q": "兼容搜索馆藏"})
+    response = reader_client.get("/api/catalog/search/", {"q": "兼容搜索馆藏"})
 
     assert response.status_code == 200
     assert response.data["context"] == "global"

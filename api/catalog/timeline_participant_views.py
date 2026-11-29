@@ -41,6 +41,8 @@ class TimelineEditionParticipantsSerializer(serializers.Serializer):
 
 
 class TimelineEditionParticipantsView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET",)
+
     permission_classes = [IsKnowledgeEditor]
 
     @extend_schema(responses=TimelineEditionParticipantsSerializer, parameters=[OpenApiParameter("page", int)])

@@ -40,6 +40,14 @@ class Bridge:
             raise ValueError("work_scope must be selected or catalog")
         self.domain_config = {key: self.config[key] for key in ("actor_id", "token_version", "allowed_work_ids")}
         self.domain_config["work_scope"] = mode
+        artifacts = self.config.get("allowed_model_artifacts", [])
+        if not isinstance(artifacts, list) or len(artifacts) > 8 or any(not isinstance(value, str) or not value for value in artifacts):
+            raise ValueError("allowed_model_artifacts must list trusted artifact identities")
+        self.domain_config["allowed_model_artifacts"] = artifacts
+        sections = self.config.get("required_sections", [])
+        if not isinstance(sections, list) or any(not isinstance(value, str) or not value for value in sections):
+            raise ValueError("required_sections must list the trusted curation requirements")
+        self.domain_config["required_sections"] = sections
         self.lock = threading.RLock()
         self.process = None
         self.responses = queue.Queue()

@@ -1,12 +1,5 @@
 /* Keep the approved A layout and brand; content type follows the readable scale.
    Local comparison: #font=balanced | song | sans | wenkai. */
-@font-face {
-  font-family: "STL Reading Kai";
-  src: url("/fonts/stl-type/wenkai-regular.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
 html[data-typeset="A"] {
   --content-display: "STL Display Serif", "Noto Serif SC", "Songti SC", SimSun, serif;
   --content-text: "STL Text Sans", "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;

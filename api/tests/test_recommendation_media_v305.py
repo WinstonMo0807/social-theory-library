@@ -60,7 +60,7 @@ def test_legacy_image_endpoint_stages_changes_and_preserves_published_file(api_c
     public = api_client.get(f"/api/catalog/works/{work.pk}/recommendation-image/")
     assert public.status_code == 200
     assert b"".join(public.streaming_content) == original_bytes
-    public.close()
+    assert public.closed
 
 
 def publish_reviewed_image(api_client, edition):
@@ -110,7 +110,7 @@ def test_recommendation_media_publish_clear_and_rollback_keep_exact_files(api_cl
     public_file = api_client.get(public.data["recommendation_image"])
     assert public_file.status_code == 200 and public_file["Content-Type"] == "image/webp"
     published_bytes = b"".join(public_file.streaming_content)
-    public_file.close()
+    assert public_file.closed
     assert api_client.get(f"/api/catalog/works/{work.pk}/recommendation-image/?rendition={primary.media_id}").status_code == 404
     api_client.force_authenticate(admin_user)
     removed = api_client.delete(endpoint)
@@ -131,7 +131,7 @@ def test_recommendation_media_publish_clear_and_rollback_keep_exact_files(api_cl
     restored_file = api_client.get(f"/api/catalog/works/{work.pk}/recommendation-image/")
     assert restored_file.status_code == 200
     assert b"".join(restored_file.streaming_content) == published_bytes
-    restored_file.close()
+    assert restored_file.closed
 
 
 def test_recommendation_and_cover_selection_are_independent(api_client, admin_user, settings, tmp_path):

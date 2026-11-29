@@ -17,8 +17,8 @@ FOLLOW = "/api/reading/source-follows/"
 SAVED = "/api/reading/saved-topics/"
 
 
-def topic():
-    return Topic.objects.create(name="合成公开主题", slug=f"topic-{uuid4()}", description="已发布导读", editorial_status="published")
+def topic(name="合成公开主题"):
+    return Topic.objects.create(name=name, slug=f"topic-{uuid4()}", description="已发布导读", editorial_status="published")
 
 
 def follow_command(row, **changes):
@@ -36,7 +36,7 @@ def test_follow_uuid_survives_slug_reuse_without_creating_a_collection(reader_us
     old_slug = row.slug
     row.slug = f"renamed-{uuid4()}"
     row.save(update_fields=["slug"])
-    other = topic()
+    other = topic("另一个公开主题")
     other.slug = old_slug
     other.save(update_fields=["slug"])
     current = follows.output(follows.refresh(created["id"], reader_user.pk))
@@ -118,7 +118,7 @@ def test_follow_privacy_pause_stops_writes_but_permits_cancel(reader_user):
     created = follows.command(reader_user, follow_command(row))["record"]
     privacy.update_preferences(reader_user, {"expected_revision": privacy.preferences(reader_user)["revision"], "retention": {"source_follows": False}})
     with pytest.raises(ValidationError):
-        follows.command(reader_user, follow_command(topic()))
+        follows.command(reader_user, follow_command(topic("其他公开主题")))
     current = follows.refresh(created["id"], reader_user.pk)
     assert follows.output(current)["updates_paused"]
     assert not follows.command(reader_user, follow_command(row, action="unsubscribe", expected_revision=current.revision))["record"]["active"]
@@ -139,7 +139,7 @@ def test_collection_uses_formal_projection_and_cannot_be_rebound(api_client, rea
     assert exported["name"] == "当前不可用的主题" and exported["slug"] == exported["description"] == ""
     assert privacy.describe_item(reader_user, "followed_topics", record)["source"]["path"] == ""
     api_client.force_authenticate(reader_user)
-    assert api_client.patch(SAVED + str(record.pk) + "/", {"topic": str(topic().pk)}, format="json", HTTP_X_READER_OWNER=str(reader_user.pk)).status_code == 405
+    assert api_client.patch(SAVED + str(record.pk) + "/", {"topic": str(topic("其他公开主题").pk)}, format="json", HTTP_X_READER_OWNER=str(reader_user.pk)).status_code == 405
     assert not topic_saves.command(reader_user, save_command(row, saved=False, expected_version=created["version"]))["saved"]
 
 
@@ -196,6 +196,6 @@ def test_collection_retention_is_distinct_from_topic_updates(reader_user):
     created = topic_saves.command(reader_user, save_command(row))
     privacy.update_preferences(reader_user, {"expected_revision": privacy.preferences(reader_user)["revision"], "retention": {"followed_topics": False}})
     with pytest.raises(ValidationError):
-        topic_saves.command(reader_user, save_command(topic()))
+        topic_saves.command(reader_user, save_command(topic("其他公开主题")))
     assert follows.command(reader_user, follow_command(row))["record"]["active"]
     assert not topic_saves.command(reader_user, save_command(row, saved=False, expected_version=created["version"]))["saved"]

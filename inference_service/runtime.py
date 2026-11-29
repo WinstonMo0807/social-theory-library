@@ -4,6 +4,7 @@ from __future__ import annotations
 import bisect
 import ctypes
 import gc
+from collections import OrderedDict
 import hashlib
 import json
 import os
@@ -50,6 +51,7 @@ class Runtime:
         self.error = "models_missing"
         self.session = None
         self.session_role = ""
+        self.rerank_scores = OrderedDict()
         self.loaded_roles: set[str] = set()
         self.completed_roles: set[str] = set()
         self.lock = threading.Lock()
@@ -512,6 +514,9 @@ class Runtime:
             return value, False
         return value[:encoding.offsets[47][1]], True
 
+    def passage_input(self, text):
+        return "passage: " + text
+
     def chunk(self, text: str, title: str, max_tokens: int, overlap: int) -> dict:
         self.require("embedding")
         deadline = time.monotonic() + self.seconds
@@ -538,7 +543,7 @@ class Runtime:
             end = start
             while low <= high:
                 middle = (low + high) // 2
-                prepared = "passage: " + heading + self.normalize(text[start:middle])
+                prepared = self.passage_input(heading + self.normalize(text[start:middle]))
                 if self.count(prepared) <= max_tokens:
                     end, low = middle, middle + 1
                 else:
@@ -551,6 +556,7 @@ class Runtime:
                 # slice forever; start exactly at the first uncovered character.
                 start = previous_end
                 continue
+            budget_end = end
             preferred = [value for value in boundaries
                          if max(previous_end + 1, start + (end - start) // 2) <= value <= end]
             if end < len(text) and preferred:
@@ -558,6 +564,16 @@ class Runtime:
             original = text[start:end]
             normalized = self.normalize(original)
             prepared = heading + normalized
+            token_count = self.count(self.passage_input(prepared))
+            if token_count > max_tokens:
+                # Token counts are not monotonic in character length: cutting
+                # at a sentence boundary can split a merged token. Fall back
+                # to the exact slice already checked by the budget search.
+                end = budget_end
+                original = text[start:end]
+                normalized = self.normalize(original)
+                prepared = heading + normalized
+                token_count = self.count(self.passage_input(prepared))
             flags = []
             if title_clipped:
                 flags.append("title_token_clipped")
@@ -567,7 +583,7 @@ class Runtime:
                 flags.append("possible_text_noise")
             chunks.append({"text": original, "start": start, "end": end,
                            "normalized_text": normalized, "embedding_text": prepared,
-                           "token_count": self.count("passage: " + prepared), "truncated": False,
+                           "token_count": token_count, "truncated": False,
                            "quality_flags": flags})
             if len(chunks) > 512:
                 raise InferenceError("too_many_chunks", "单次文字过长，请按原始页分批。", 422)
@@ -666,7 +682,23 @@ class Runtime:
         return {**self.identity("embedding"), "dimensions": self.embedding_dimensions, "vectors": vectors,
                 "token_counts": counts, "truncated": [False] * len(texts)}
 
-    def rerank(self, query: str, documents: list[str], top_n: int, expected: str, contexts=None) -> dict:
+    def _window_score(self, artifact, query, text, deadline):
+        # The process keeps only digests and scalar scores. Candidates, citations
+        # and reader permissions are resolved again for every search.
+        key = hashlib.sha256(json.dumps([artifact, query, text], ensure_ascii=False).encode()).digest()
+        if key in self.rerank_scores:
+            self.rerank_scores.move_to_end(key)
+            return self.rerank_scores[key]
+        logits, _ = self.run("reranker", [(query, text)], deadline)
+        if logits.shape != (1, 1) or not np.isfinite(logits[0, 0]):
+            raise InferenceError("invalid_output", "重排模型返回了无效的分数。")
+        score = float(logits[0, 0])
+        if len(self.rerank_scores) >= 2048:
+            self.rerank_scores.popitem(last=False)
+        self.rerank_scores[key] = score
+        return score
+
+    def rerank(self, query: str, documents: list[str], top_n: int, expected: str, contexts=None, window_budget=None) -> dict:
         self.require("reranker", expected)
         tokenizer = self.tokenizer("reranker")
         query = self.normalize(query)
@@ -678,7 +710,11 @@ class Runtime:
             query = query[:query_encoding.offsets[127][1]]
         deadline = time.monotonic() + self.seconds
         results = []
+        artifact = self.identity("reranker")["artifact_id"]
+        executed = 0
         for index, document in enumerate(documents):
+            if window_budget is not None and executed >= window_budget:
+                break
             document = self.normalize(document)
             if contexts is not None:
                 from context_window import fit_context
@@ -687,10 +723,9 @@ class Runtime:
                         self.normalize(contexts[index]["before"]), self.normalize(contexts[index]["after"]))
                 except ValueError as exc:
                     raise InferenceError("context_budget", "命中原文超出上下文实验预算。", 422) from exc
-                logits, _ = self.run("reranker", [(query, prepared)], deadline)
-                if logits.shape != (1, 1):
-                    raise InferenceError("invalid_output", "重排模型输出形状不符合固定契约。")
-                results.append({"index": index, "relevance_score": float(logits[0, 0]),
+                score = self._window_score(artifact, query, prepared, deadline)
+                executed += 1
+                results.append({"index": index, "relevance_score": score,
                                 "windows": 1, "truncated": clipped,
                                 "input_hash": hashlib.sha256(prepared.encode()).hexdigest()})
                 continue
@@ -701,6 +736,10 @@ class Runtime:
             truncated = len(starts) > 3
             if truncated:
                 starts = [starts[0], starts[len(starts) // 2], starts[-1]]
+            if window_budget is not None:
+                clipped_starts = starts[:max(0,window_budget-executed)]
+                truncated = truncated or len(clipped_starts) < len(starts)
+                starts = clipped_starts
             scores = []
             for start in starts:
                 stop = min(start + budget, total)
@@ -710,14 +749,12 @@ class Runtime:
                 while len(tokenizer.encode(query, pair=part).ids) > MAX_TOKENS:
                     part = part[:-1]
                     truncated = True
-                logits, _ = self.run("reranker", [(query, part)], deadline)
-                if logits.shape != (1, 1):
-                    raise InferenceError("invalid_output", "重排模型输出形状不符合固定契约。")
-                scores.append(float(logits[0, 0]))
+                scores.append(self._window_score(artifact, query, part, deadline))
+                executed += 1
             results.append({"index": index, "relevance_score": max(scores),
                             "windows": len(starts), "truncated": truncated})
         results.sort(key=lambda value: (-value["relevance_score"], value["index"]))
-        output = {**self.identity("reranker"), "results": results[:top_n], "query_truncated": query_truncated}
+        output = {**self.identity("reranker"), "results": results[:top_n], "query_truncated": query_truncated, "windows_executed":executed}
         if contexts is not None:
             from context_window import CONTEXT_POLICY
             output["context_policy"] = CONTEXT_POLICY

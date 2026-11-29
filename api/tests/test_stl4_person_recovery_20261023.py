@@ -11,7 +11,7 @@ from catalog.services.person_authority import FIELDS, digest, state
 
 @pytest.mark.django_db
 def test_person_stop_prevents_late_save_and_returns_applied_receipt():
-    actor = User.objects.create_user(username="person-recovery", role="admin")
+    actor = User.objects.create_user(username="person-recovery", email="person-recovery@example.org", role="admin")
     person = Person.objects.create(preferred_name="原规范名称", authority_status="draft")
     client = APIClient(); client.force_authenticate(actor)
     headers = {"HTTP_X_EDITOR_OWNER": str(actor.pk)}
@@ -33,7 +33,7 @@ def test_person_stop_prevents_late_save_and_returns_applied_receipt():
     saved = client.post(f"{base}command/", command, format="json", **headers)
     assert saved.status_code == 200 and saved.data["state"] == "applied"
     assert client.post(f"{base}receipts/{command['request_id']}/", {"action": "cancel_pending"}, format="json", **headers).data == saved.data
-    other = User.objects.create_user(username="other-person-recovery", role="admin")
+    other = User.objects.create_user(username="other-person-recovery", email="other-person-recovery@example.org", role="admin")
     client.force_authenticate(other)
     assert client.post(f"{base}receipts/{command['request_id']}/", {"action": "cancel_pending"}, format="json",
         HTTP_X_EDITOR_OWNER=str(other.pk)).status_code == 409

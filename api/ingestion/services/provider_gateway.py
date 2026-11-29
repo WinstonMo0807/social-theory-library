@@ -219,6 +219,7 @@ def invoke_provider(
     query: dict,
     resolver: Resolver,
     upload_item: UploadItem | None = None,
+    single_attempt: bool = False,
 ) -> tuple[list[Candidate], list[str]]:
     """Run one configured provider with cache, provenance and a small circuit breaker."""
 
@@ -260,7 +261,7 @@ def invoke_provider(
         snapshot = cached.raw_response.get("candidate_snapshot", [])
         return _attach_source_record(_deserialize_candidates(snapshot), cached), []
 
-    attempts = int(getattr(settings, "METADATA_PROVIDER_RETRIES", 1)) + 1
+    attempts = 1 if single_attempt else int(getattr(settings, "METADATA_PROVIDER_RETRIES", 1)) + 1
     last_error: Exception | None = None
     for attempt_number in range(1, attempts + 1):
         _respect_rate_limit(provider)

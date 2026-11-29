@@ -122,7 +122,7 @@ class ListCommand(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise serializers.ValidationError("书单操作包含不支持的字段。")
+            raise serializers.ValidationError({"non_field_errors": ["书单操作包含不支持的字段。"]})
         return super().to_internal_value(data)
 
     def validate(self, data):
@@ -167,7 +167,7 @@ class CitationListInput(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise serializers.ValidationError("保存请求包含不支持的字段。")
+            raise serializers.ValidationError({"non_field_errors": ["保存请求包含不支持的字段。"]})
         return super().to_internal_value(data)
 
 
@@ -222,7 +222,7 @@ class ListPlanInput(ListPlanPreviewInput, PlanPolicyInput):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise serializers.ValidationError("书单计划包含不支持的字段。")
+            raise serializers.ValidationError({"non_field_errors": ["书单计划包含不支持的字段。"]})
         return super().to_internal_value(data)
 
 

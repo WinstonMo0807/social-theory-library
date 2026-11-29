@@ -12,7 +12,7 @@ from .models import ReaderAIConnection
 class StrictRuntimeInput(serializers.Serializer):
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise serializers.ValidationError('只接受当前模型配置字段。')
+            raise serializers.ValidationError({"non_field_errors": ['只接受当前模型配置字段。']})
         return super().to_internal_value(data)
 
 

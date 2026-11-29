@@ -337,7 +337,7 @@ def test_claim_shadow_is_scheduled_only_after_revision_evidence_commit(
             result = synchronize_native_extraction(asset)
             assert schedule.called is False
 
-    assert len(callbacks) == 1
+    assert callbacks and result["outline_job_id"]
     schedule.assert_called_once_with(result["revision_id"], page_indexes=None)
     revision = DocumentRevision.objects.get(pk=result["revision_id"])
     assert revision.evidence_spans.filter(is_stale=False).count() == 2

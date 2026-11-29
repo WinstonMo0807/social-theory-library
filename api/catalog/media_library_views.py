@@ -33,7 +33,7 @@ class LibraryMediaMetadata(MediaRevisionMetadataSerializer):
 
     def to_internal_value(self, data):
         if isinstance(data, dict) and set(data) != set(FIELDS):
-            raise ValidationError("请完整填写图片来源资料；原文件及图片身份不能修改。")
+            raise ValidationError({"non_field_errors": ["请完整填写图片来源资料；原文件及图片身份不能修改。"]})
         return super().to_internal_value(data)
 
 

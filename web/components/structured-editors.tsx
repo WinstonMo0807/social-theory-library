@@ -271,13 +271,14 @@ type AuthoritySuggestionsProps = {
 
 export function AuthoritySuggestions({ entityType, query }: AuthoritySuggestionsProps) {
   const normalizedQuery = useMemo(() => query.normalize("NFKC").trim(), [query]);
-  const [request, setRequest] = useState<{ query: string; nonce: number } | null>(null);
+  const [request, setRequest] = useState<{ query: string; entityType: AuthoritySuggestionsProps["entityType"]; nonce: number } | null>(null);
   const [results, setResults] = useState<AuthoritySuggestion[]>([]);
+  const [answeredRequest, setAnsweredRequest] = useState<typeof request>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    if (!request) return;
+    if (!request || request.entityType !== entityType || request.query !== normalizedQuery) return;
     const controller = new AbortController();
     let active = true;
     queueMicrotask(() => {
@@ -297,13 +298,15 @@ export function AuthoritySuggestions({ entityType, query }: AuthoritySuggestions
             .filter((item): item is AuthoritySuggestion => item !== null)
             .slice(0, 3);
           const warning = (payload.warnings ?? []).map((item) => typeof item === "string" ? item : text(item.detail) || text(item.code)).filter(Boolean)[0] ?? "";
+          setAnsweredRequest(request);
           setResults(normalized);
-          setMessage(warning ? `来源提示：${warning}${payload.request_id ? `（请求编号 ${payload.request_id.slice(0, 12)}）` : ""}` : (normalized.length ? "" : "没有找到可核对的权威候选。可继续人工填写。"));
+          setMessage(warning ? `来源提示：${warning}${payload.request_id ? `（请求编号 ${payload.request_id.slice(0, 12)}）` : ""}` : (normalized.length ? "" : "没有找到对应条目，你可以继续填写。"));
         })
-        .catch((reason) => {
+        .catch(() => {
           if (!active || controller.signal.aborted) return;
+          setAnsweredRequest(request);
           setResults([]);
-          setMessage(reason instanceof Error ? `来源服务暂时不可用：${reason.message}` : "来源服务暂时不可用，请稍后重试。");
+          setMessage("暂时查不到网上的条目。可以重试，也可以继续填写。");
         })
         .finally(() => {
           if (active) setLoading(false);
@@ -313,22 +316,23 @@ export function AuthoritySuggestions({ entityType, query }: AuthoritySuggestions
       active = false;
       controller.abort();
     };
-  }, [entityType, request]);
+  }, [entityType, normalizedQuery, request]);
 
   const minimumLength = /[\u3400-\u9fff]/.test(normalizedQuery) ? 2 : 3;
   if (normalizedQuery.length < minimumLength) return null;
-  const currentRequest = request?.query === normalizedQuery;
+  const currentRequest = request?.query === normalizedQuery && request.entityType === entityType;
+  const currentReply = currentRequest && answeredRequest === request;
   return (
-    <section className="authority-suggestions" aria-label="联网权威候选">
+    <section className="authority-suggestions" aria-label="网上的条目">
       <header>
-        <div><strong>联网身份候选</strong><span>只用于确认“查的是谁”。当前检索词为 {normalizedQuery}；字段写入必须进入候选审核。</span></div>
-        <button type="button" disabled={loading} onClick={() => setRequest({ query: normalizedQuery, nonce: (request?.nonce ?? 0) + 1 })}>查找正式条目</button>
+        <div><strong>核对网上的条目</strong><span>检索词是“{normalizedQuery}”。打开来源，核对是否与当前填写的{entityType === "person" ? "人物" : "条目"}一致。</span></div>
+        <button type="button" disabled={loading && currentRequest} onClick={() => setRequest({ query: normalizedQuery, entityType, nonce: (request?.nonce ?? 0) + 1 })}>查找正式条目</button>
       </header>
       <div aria-live="polite" aria-atomic="true">
         {loading && currentRequest ? <LoadingState variant="compact" className="authority-suggestion-status">正在核对来源……</LoadingState> : null}
-        {!loading && currentRequest && message ? <p className="authority-suggestion-status">{message}</p> : null}
+        {!loading && currentReply && message ? <p className="authority-suggestion-status">{message}</p> : null}
       </div>
-      {!loading && currentRequest && results.length ? <div className="authority-suggestion-list">
+      {!loading && currentReply && results.length ? <div className="authority-suggestion-list">
         {results.map((result, index) => (
           <article key={result.id || `${result.label}-${index}`}>
             <div>

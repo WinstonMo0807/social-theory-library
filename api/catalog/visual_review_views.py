@@ -132,6 +132,8 @@ def require_review(request, *, lock=False):
 
 
 class VisualReviewView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [IsLibraryAdmin]
 
     @extend_schema(parameters=[OpenApiParameter("page", type=int)], responses=OpenApiTypes.OBJECT)
@@ -167,6 +169,8 @@ class VisualReviewView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
 
 
 class VisualReviewReceiptView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [IsLibraryAdmin]
 
     @extend_schema(responses=VisualReviewReceipt)
@@ -188,6 +192,8 @@ class VisualReviewReceiptView(EditorialErrorMixin, AdminPrivateResponseMixin, AP
 
 
 class VisualReviewReferenceView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET",)
+
     permission_classes = [IsLibraryAdmin]
 
     @extend_schema(responses={(200, "image/jpeg"): OpenApiTypes.BINARY, (200, "image/png"): OpenApiTypes.BINARY})

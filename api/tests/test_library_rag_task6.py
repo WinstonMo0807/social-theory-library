@@ -19,6 +19,8 @@ from reading.library_query import (
     LibraryScopeError,
     ResolvedLibraryScope,
     build_library_query,
+    classify_library_query,
+    requested_literal,
     normalize_library_scope,
     resolve_library_scope,
 )
@@ -162,7 +164,7 @@ def test_scope_normalization_is_strict_and_reader_asset_constrains_work():
 def test_reader_asset_without_published_fulltext_cannot_be_used_as_rag_source():
     _work, _edition, asset = create_reader_asset(3, fulltext_ready=False)
     scope = normalize_library_scope({"context": "work", "asset_id": str(asset.pk)})
-    with pytest.raises(LibraryScopeError, match="不可用于馆藏问答"):
+    with pytest.raises(LibraryScopeError, match="这份文件暂时不能用于馆藏问答"):
         resolve_library_scope(scope)
 
 
@@ -330,7 +332,7 @@ def test_empty_theory_scope_never_falls_back_to_global_search(monkeypatch):
         normalize_library_scope({"context": "theories", "ids": [str(node.id)]})
     )
     monkeypatch.setattr(
-        "reading.library_retrieval.semantic_search",
+        "reading.library_retrieval.retrieve_discovery_channel",
         lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("空 scope 不应执行全馆检索")),
     )
 
@@ -345,6 +347,19 @@ def test_empty_theory_scope_never_falls_back_to_global_search(monkeypatch):
     assert scope.empty is True
     assert response["results"] == []
     assert response["engine"] == "scope_empty"
+
+
+@pytest.mark.parametrize(("question", "literal"), [
+    ("书库中哪些文献讨论社会流动？请给出可以打开核对的原文出处。", ""),
+    ("比较两本书的观点，请附原文。", ""),
+    ("请找出《社会学》讨论社会分工的原文出处。", ""),
+    ("“社会事实”这句话出自哪一页？", "社会事实"),
+    ('exact phrase: habitus', "habitus"),
+])
+def test_source_requests_only_use_literal_search_for_a_supplied_passage(question, literal):
+    assert requested_literal(question) == literal
+    result = classify_library_query(question, language="zh", entity_anchors=())
+    assert (result == LibraryQueryType.QUOTED_PHRASE) == bool(literal)
 
 
 def test_quoted_phrase_uses_stable_keyword_path_and_requires_literal_match(monkeypatch):

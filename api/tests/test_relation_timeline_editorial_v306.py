@@ -63,7 +63,11 @@ def editor_object(kind, published=True):
         target = KnowledgeNode.objects.create(canonical_name_zh="关系终点", slug="relation-end", node_type="theory_tradition", status="published")
         row = KnowledgeRelation.objects.create(source_node=source, target_node=target, relation_type="criticizes", description="原说明", evidence_source="合成测试来源，第1页", status="published" if published else "pending")
         return row, f"/api/catalog/admin/theory-system/relations/{row.pk}/"
-    row = TheoryTimelineEvent.objects.create(title="原时间线事件", description="原说明", event_type="development", review_status="approved" if published else "suggested", start_year=2000)
+    row = TheoryTimelineEvent.objects.create(
+        title="原时间线事件", description="原说明", source="合成时间线书目，第 12 页",
+        editorial_details={"confirmed": True}, event_type="development",
+        review_status="approved" if published else "suggested", start_year=2000,
+    )
     TimelineEventRelation.objects.create(event=row, node=source)
     return row, f"/api/catalog/admin/theory-timeline/{row.pk}/"
 
@@ -130,7 +134,8 @@ def test_new_public_item_stays_private_until_explicit_publish(api_client, admin_
         payload = {"source_node": str(row.source_node_id), "target_node": str(row.target_node_id), "relation_type": "responds_to", "description": "新关系", "evidence_source": "合成来源", "status": "published"}
         status_field, public_value = "status", "published"
     else:
-        payload = {"title": "新时间线", "event_type": "development", "review_status": "approved", "relations": [{"node": str(row.normalized_relations.get().node_id), "relation_type": "subject"}]}
+        payload = {"title": "新时间线", "description": "合成事件说明", "source": "合成事件年谱，第 15 页",
+                   "editorial_details": {"confirmed": True}, "event_type": "development", "review_status": "approved", "relations": [{"node": str(row.normalized_relations.get().node_id), "relation_type": "subject"}]}
         status_field, public_value = "review_status", "approved"
     response = api_client.post(detail.rsplit(str(row.pk), 1)[0], payload, format="json", HTTP_X_EDITOR_OWNER=str(admin_user.pk), HTTP_IDEMPOTENCY_KEY=str(uuid4()))
     assert response.status_code == 201, response.data
@@ -151,6 +156,7 @@ def test_timeline_draft_preserves_relation_metadata_and_id(api_client, admin_use
     linked.description = "不可丢失的来源说明"
     linked.save()
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
     before = api_client.get(url)
     rows = [{"node": str(linked.node_id), "relation_type": "subject", "description": "新来源说明", "sort_order": 5}]
     saved = api_client.patch(url, {"relations": rows}, format="json", HTTP_IF_MATCH=before.data["edit_version"])
@@ -185,6 +191,7 @@ def test_withdraw_is_a_saved_draft_until_publisher_confirms(api_client, admin_us
 def test_relation_publication_rechecks_evidence_after_draft(api_client, admin_user):
     row, url = editor_object("knowledge_relation")
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
     saved = api_client.patch(url, {"description": "新说明"}, format="json", HTTP_IF_MATCH=api_client.get(url).data["edit_version"])
     assert saved.status_code == 202, saved.data
     row.evidence_source = ""

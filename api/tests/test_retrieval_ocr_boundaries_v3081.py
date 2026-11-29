@@ -3,7 +3,7 @@ from unittest.mock import patch
 import fitz
 from catalog.services.discovery_query import keyword_question
 from catalog.services.discovery_sessions import _diverse_prefix
-from ingestion.services.ocr_provider import _request_document_gateway
+from ingestion.services.ocr_provider import _request_document_gateway, OCR_MODEL_ID
 
 
 def test_question_branch_keeps_content_negation_and_chinese_terms():
@@ -31,7 +31,7 @@ def test_retry_sends_identical_pdf_subset_bytes_and_maps_page_back(tmp_path, set
     uploads = []
     class Response:
         def raise_for_status(self): pass
-        def json(self): return {"pages": [{"index": 1, "blocks": []}]}
+        def json(self): return {"engine":"RapidOCR","model":OCR_MODEL_ID,"model_revision":"fixture","pages": [{"index": 1, "blocks": []}]}
     def post(url, **kwargs):
         uploads.append(kwargs["files"]["file"][1].read())
         return Response()

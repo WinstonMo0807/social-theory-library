@@ -57,6 +57,7 @@ def _claim_source(*, title: str, state: str = PublicationState.PUBLISHED, seed: 
         edition=edition,
         kind=Asset.Kind.NORMALIZED,
         status=Asset.Status.READY,
+        validation_status=Asset.ValidationStatus.VALID,
         is_current=True,
         file=f"public/ask-v3-{seed}.pdf",
         sha256=f"{12000 + seed:064x}",
@@ -121,11 +122,11 @@ def _claim_source(*, title: str, state: str = PublicationState.PUBLISHED, seed: 
 def test_ask_semantic_recall_uses_shared_reader_qa_profile(monkeypatch):
     calls = []
 
-    def fake_unified(query, **kwargs):
-        calls.append((query, kwargs))
-        return {"results": [], "engine": "test", "search_version": "v2"}
+    def fake_discovery(query, channel, filters, access, **kwargs):
+        calls.append((query, channel, filters, access, kwargs))
+        return {"rows": [], "warnings": [], "version": "explicit-fixture-generation"}
 
-    monkeypatch.setattr("reading.library_retrieval.unified_retrieve", fake_unified)
+    monkeypatch.setattr("reading.library_retrieval.retrieve_discovery_channel", fake_discovery)
     scope = ResolvedLibraryScope(
         scope=LibraryScope(context="works"),
         semantic_filters={"work_ids": [str(uuid4())]},
@@ -139,8 +140,9 @@ def test_ask_semantic_recall_uses_shared_reader_qa_profile(monkeypatch):
         max_per_work=2,
     )
 
-    assert calls[0][1]["profile"] == "reader_qa"
-    assert calls[0][1]["filters"] == scope.semantic_filters
+    assert calls[0][1:3] == ("passages", {**scope.semantic_filters, "_primary_only": True})
+    assert set(calls[0][3]) == {"public", "inherit"}
+    assert result["discovery_generation"] == "explicit-fixture-generation"
     assert result["unified_retrieval_profile"] == "reader_qa"
     assert result["library_requested_profile"] == "stable"
 
@@ -215,21 +217,15 @@ def test_claim_recall_only_contributes_its_public_original_evidence(monkeypatch)
         },
     )
 
-    result = LibraryRetrievalService().retrieve(
-        library_query=_query(),
-        resolved_scope=ResolvedLibraryScope(
-            scope=LibraryScope(context="global"),
-            semantic_filters={},
-        ),
-    )
-
-    assert result.sufficient is True
-    assert [row.original_passage for row in result.evidence] == [public_span.original_text]
-    assert result.evidence[0].original_passage != public_claim.proposition
-    assert result.evidence[0].retrieval_provenance["source_kind"] == "derived_claim_evidence"
-    assert result.metadata["unified_retrieval_profile"] == "reader_qa"
-    assert result.metadata["derived_claim_recall"]["validated_count"] == 1
-    assert result.metadata["derived_claim_recall"]["rejected_count"] == 1
+    from reading.library_retrieval import _claim_recall
+    scope = ResolvedLibraryScope(scope=LibraryScope(context="global"), semantic_filters={})
+    evidence, metadata = _claim_recall(_query(), scope)
+    assert [row.original_passage for row in evidence] == [public_span.original_text]
+    assert evidence[0].original_passage != public_claim.proposition
+    assert evidence[0].retrieval_provenance["source_kind"] == "derived_claim_evidence"
+    assert metadata["validated_count"] == metadata["rejected_count"] == 1
+    result = LibraryRetrievalService().retrieve(library_query=_query(), resolved_scope=scope)
+    assert result.evidence == () and not result.sufficient
     assert result.metadata["answer_evidence_kind"] == "collection_original_text"
 
 
@@ -277,4 +273,25 @@ def test_claim_recall_failure_does_not_discard_semantic_original_evidence(monkey
 
     assert result.sufficient is True
     assert [row.original_passage for row in result.evidence] == [span.original_text]
-    assert result.metadata["derived_claim_recall"]["status"] == "degraded"
+    assert result.metadata["derived_claim_recall"]["status"] == "discovery_evidence_only"
+    from reading.library_retrieval import _claim_recall
+    _, diagnostics = _claim_recall(_query(), ResolvedLibraryScope(scope=LibraryScope(context="global"), semantic_filters={}))
+    assert diagnostics["status"] == "degraded"
+
+
+@pytest.mark.django_db
+def test_reader_evidence_preserves_the_verified_section_and_former_outline_path():
+    work, edition, asset, page, revision, span, _claim = _claim_source(title="独立序言", seed=47)
+    fact = {"role":"foreword", "page":2, "last_page":4, "document_revision_id":str(revision.pk),
+            "start":0, "end":1, "exact":"序", "page_sha256":"a"*64}
+    data = {"id":str(uuid4()), "asset_id":str(asset.pk), "page_index":page.index,
+            "snippet":span.original_text, "document_revision_id":str(revision.pk),
+            "_discovery_identity":True, "evidence_span_id":str(span.pk),
+            "observed_section":fact, "source_outline_path":["早期目录"]}
+    evidence, = _hydrate_evidence([data],retrieval_profile="stable")
+    assert evidence.section_title == "序" and evidence.original_passage == span.original_text
+    assert evidence.retrieval_provenance["observed_section"] == fact
+    assert evidence.retrieval_provenance["source_outline_path"] == ["早期目录"]
+    data["observed_section"] = {**fact,"document_revision_id":str(uuid4())}
+    evidence, = _hydrate_evidence([data],retrieval_profile="stable")
+    assert evidence.section_title == span.section and "observed_section" not in evidence.retrieval_provenance

@@ -230,7 +230,9 @@ def test_http_confirm_is_explicit_and_restore_does_not_mutate_original(outline_s
                                     "revision_id": original}, format="json")
     assert adopted.status_code == 200 and adopted.data["active"]["reviewed"]
     assert DocumentOutlineRevision.objects.get(pk=original).is_active is False
-    assert ProcessingJob.objects.count() == 0
+    followup = ProcessingJob.objects.get()
+    assert followup.stats["operation"] == "outline_export" and followup.asset_id == asset.pk
+    assert followup.stats["outline_revision_id"] == adopted.data["active"]["id"]
 
 
 def test_public_native_navigation_does_not_expose_private_candidate_sources(outline_source):

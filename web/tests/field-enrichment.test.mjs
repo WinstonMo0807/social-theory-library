@@ -9,7 +9,12 @@ test("field enrichment is explicitly triggered and renders auditable evidence", 
     "utf8",
   );
 
-  assert.match(source, /onClick=\{\(\) => void lookup\(true\)\}/);
+  const webSearch = await readFile(
+    new URL("../components/admin/workflow/curation-web-search.tsx", import.meta.url), "utf8",
+  );
+  assert.match(webSearch, /onClick=\{\(\)=>void search\(\)\}/);
+  assert.match(webSearch, /query:effective\.trim\(\),source/);
+  assert.match(webSearch, /receivedFor===fingerprint\?hits:\[\]/);
   assert.match(source, /lookupRef\.current\(false\)/);
   assert.match(source, /allow_external: external/);
   assert.match(source, /field-assistant\/lookup/);
@@ -18,6 +23,8 @@ test("field enrichment is explicitly triggered and renders auditable evidence", 
   assert.match(source, /evidence\.url/);
   assert.match(source, /CandidateDecisionBar/);
   assert.match(source, /action\.payload\.reason/);
+  assert.match(source, /if \(filled\) reviewField\.mark/);
+  assert.match(source, /if \(filled !== false\) reviewField\.mark/);
   assert.doesNotMatch(source, /在\$\{label\}字段确认不采用/);
   assert.doesNotMatch(source, /lookupRef\.current\(true\)/);
   assert.doesNotMatch(source, /推荐.*grade|自动接受/);

@@ -1,0 +1,6 @@
+# Generation-only overlay for pinned oMLX 9de79bc, Python 3.12 macOS arm64.
+# Install with --no-deps --require-hashes after requirements.lock. The pinned
+# upstream omlx._torch_stub supplies import-time torch names; grammar matching
+# uses native C++/numpy and masking uses MLX, never torch computation.
+xgrammar==0.2.8 --hash=sha256:e01f70fbb788d5a95e6a2ac686b746c2dd03bffc07c7d94f10ec3ca2a95c4447
+apache-tvm-ffi==0.1.11 --hash=sha256:6ae51cc7df415b5f373a9df4baa1165a65608e519bea81e7dd23428f00eeb689

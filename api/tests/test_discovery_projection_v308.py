@@ -70,6 +70,8 @@ def test_successful_external_task_required_before_ready(monkeypatch):
              "embedding_text": unit["text"][1:5], "token_count": 10, "quality_flags": []}
     job = ProcessingJob.objects.create(job_type="discovery_index", task_id=str(uuid4()), status="running",
         stats={"source_type": "edition", "source_id": str(edition.pk), "source_revision": header["source_revision"]})
+    DiscoverySourceState.objects.create(generation=generation, source_type="edition", source_id=edition.pk,
+        source_revision=header["source_revision"], job=job)
     monkeypatch.setattr(indexing, "embed_texts", lambda *a, **kw: {"vectors": [[1.0] + [0.0] * 383]})
     monkeypatch.setattr(indexing, "meili", lambda *a, **kw: {"taskUid": 7})
     def fail_task(*args, **kwargs):
@@ -80,6 +82,38 @@ def test_successful_external_task_required_before_ready(monkeypatch):
     projected = DiscoveryDocument.objects.exclude(pk__in=[doc.pk for doc in docs]).get()
     assert not projected.keyword_ready and not projected.vector_ready
     assert projected.indexed_at is None
+
+
+def test_vector_resume_reuses_only_the_identical_acknowledged_keyword_projection(monkeypatch):
+    edition, _, _, docs = fixture_source(1)
+    generation = docs[0].generation
+    header = sources.get_source("edition", edition.pk)[1]
+    unit = next(sources.source_units("edition", edition, header))
+    text = unit["text"][1:5]
+    child = {"start": 1, "end": 5, "text": text, "normalized_text": text, "embedding_text": text,
+             "token_count": 4, "quality_flags": []}
+    job = ProcessingJob.objects.create(job_type="discovery_index", task_id=str(uuid4()), status="running",
+        stats={"source_type": "edition", "source_id": str(edition.pk), "source_revision": header["source_revision"]})
+    DiscoverySourceState.objects.create(generation=generation, source_type="edition", source_id=edition.pk,
+        source_revision=header["source_revision"], job=job)
+    monkeypatch.setattr(indexing, "meili", lambda *args, **kwargs: {"taskUid": 8})
+    monkeypatch.setattr(indexing, "wait_index_task", lambda *args, **kwargs: None)
+    keyword, vectors = [], []
+    indexing._write_chunk(job, generation, header, unit, child, keyword_batch=keyword, semantic_batch=vectors)
+    assert len(keyword) == len(vectors) == 1
+    indexing._commit_keyword_batch(job, generation, header, keyword)
+    vectors.clear()  # Simulate resource exhaustion before the vector write.
+    indexing._write_chunk(job, generation, header, unit, child, keyword_batch=keyword, semantic_batch=vectors)
+    assert not keyword and len(vectors) == 1
+    row = vectors[0][0]
+    assert row.keyword_ready and not row.vector_ready
+    DiscoveryDocument.objects.filter(pk=row.pk).update(vector_ready=True)
+    vectors.clear()
+    changed = {**child, "quality_flags": ["reviewed_layout"]}
+    indexing._write_chunk(job, generation, header, unit, changed, keyword_batch=keyword, semantic_batch=vectors)
+    row.refresh_from_db()
+    assert len(keyword) == len(vectors) == 1
+    assert not row.keyword_ready and not row.vector_ready
 
 
 def test_old_claim_cannot_checkpoint_after_requeue():
@@ -128,6 +162,16 @@ def test_reader_model_admission_wait_does_not_exhaust_index_retries(monkeypatch)
     assert job.attempt == 0
     assert job.error_code == "waiting_model"
     assert "自动继续" in job.error_message
+    waiting_task = job.task_id
+    def finish(resumed, generation):
+        assert not resumed.error_code and resumed.stats["last_wait"]["code"] == "waiting_model"
+        return True
+    monkeypatch.setattr(indexing, "process_source", finish)
+    monkeypatch.setattr(indexing, "finish_builds", lambda: None)
+    indexing.run_job(job.pk, waiting_task)
+    job.refresh_from_db()
+    assert job.status == "succeeded" and not any((job.error_code, job.error_message, job.error_kind))
+    assert job.stats["last_wait"]["task_id"] == waiting_task
 
 
 def test_serialized_cpu_queue_wait_is_not_a_lost_running_lease(monkeypatch):
@@ -139,6 +183,7 @@ def test_serialized_cpu_queue_wait_is_not_a_lost_running_lease(monkeypatch):
         rows.append(job)
     monkeypatch.setattr(indexing, "active_generation", lambda: None)
     monkeypatch.setattr(indexing, "finish_builds", lambda: None)
+    monkeypatch.setattr("common.broker_presence.broker_delivery_ids", lambda: frozenset())
     indexing._reconcile()
     for job in rows:
         job.refresh_from_db()
@@ -203,6 +248,10 @@ def test_ready_revision_refresh_keeps_single_visible_build_coordinator(monkeypat
 
 def _queued_topic(monkeypatch, generation_status="active"):
     topic = Topic.objects.create(name="可恢复的公开主题", slug="restored-discovery-topic", editorial_status="published")
+    from tests.test_reading_paths_20261021 import source
+    _, edition, _, _ = source()
+    topic.curation = {"edition_ids": [str(edition.pk)]}
+    topic.save(update_fields=["curation"])
     def current_topic(kind):
         if kind == "topic":
             row, header = sources.get_source(kind, topic.pk)
@@ -247,7 +296,8 @@ def test_withdrawn_topic_restored_unchanged_requeues_superseded_source(api_clien
     assert restored.status_code == 200
     detail_url = f"/api/catalog/admin/topics/{topic.pk}/"
     republished = api_client.patch(detail_url, {"editorial_status": "published"}, format="json",
-        HTTP_IF_MATCH=api_client.get(detail_url).data["edit_version"])
+        HTTP_IF_MATCH=api_client.get(detail_url).data["edit_version"],
+        HTTP_X_EDITOR_OWNER=str(admin_user.pk), HTTP_IDEMPOTENCY_KEY=str(uuid4()))
     assert republished.status_code == 200
     assert sources.get_source("topic", topic.pk)[1]["source_revision"] == header["source_revision"]
     assert indexing.schedule_sources(generation) == 1

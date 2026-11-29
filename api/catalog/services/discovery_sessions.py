@@ -42,6 +42,7 @@ CURSOR_SALT = "catalog.discovery.cursor.v1"
 ACTIVE = ("queued", "running")
 MAX_MATERIALIZED = 400
 MAX_VISIBLE_PASSAGES = MAX_MATERIALIZED + 40
+DEFAULT_PASSAGE_LIMIT = 6
 STALE_MINUTES = {"queued": 30, "running": 15}
 
 
@@ -275,7 +276,7 @@ def _resume_locked(session, access_statuses, *, expand, expected_generation):
             if session.status not in {"failed", "partial", "canceled"}:
                 raise ValidationError({"detail": "只有失败、部分完成或已取消的检索可以继续。"})
         if session.status in ACTIVE:
-            raise ValidationError({"detail": "当前检索尚在进行，请等待完成后扩大范围。"})
+            raise ValidationError({"detail": "正在检索。结果出来后可以扩大范围。"})
         if expand and session.status == "canceled":
             raise ValidationError({"detail": "请先继续已取消的检索，再扩大范围。"})
         if expand and session.expansion_count >= 1:
@@ -348,7 +349,13 @@ def _mark_additions(session, channel: str, rows: list[dict]) -> list[dict]:
 
 
 def _reference(row: dict) -> dict:
+    from .retrieval.section_recall import section_reference
     return {"id": _identity(row), "source_revision": str(row.get("source_revision") or ""),
+            **section_reference(row),
+            "knowledge_assertion_ids": [str(value) for value in row.get("knowledge_assertion_ids", [])[:4]],
+            "paths":list(row.get("paths") or [])[:8],
+            "retrieved_via":list(row.get("retrieved_via") or [])[:8],
+            "family_ranks":dict(row.get("family_ranks") or {}),
             "match_basis": [str(item)[:160] for item in row.get("match_basis", [])[:5]]}
 
 
@@ -398,43 +405,8 @@ def _rrf(branches: list[tuple[list[dict], float]]) -> list[dict]:
 
 
 def _deduplicate(rows: list[dict]) -> list[dict]:
-    seen, output = set(), []
-    for row in rows:
-        text = re.sub(r"\s+", "", str(row.get("excerpt") or row.get("text") or ""))
-        # Same paragraph duplicated by overlapping windows does not consume
-        # multiple reranker slots. Preserve other passages from the same book.
-        key = (str(row.get("asset_id") or (row.get("metadata") or {}).get("asset_id") or ""),
-               hashlib.sha256(text.encode()).hexdigest())
-        if text and key in seen:
-            continue
-        metadata = row.get("metadata") or {}
-        start = row.get("start_offset", metadata.get("start_offset"))
-        end = row.get("end_offset", metadata.get("end_offset"))
-        if "page_text_range" in row:
-            exact = row["page_text_range"] or {}
-            start, end = exact.get("start"), exact.get("end")
-        page = row.get("pdf_page") or metadata.get("pdf_page") or metadata.get("page_number")
-        if isinstance(start, int) and isinstance(end, int) and end > start:
-            duplicate = False
-            for prior in output:
-                old = prior.get("metadata") or {}
-                other_start = prior.get("start_offset", old.get("start_offset"))
-                other_end = prior.get("end_offset", old.get("end_offset"))
-                if "page_text_range" in prior:
-                    exact = prior["page_text_range"] or {}
-                    other_start, other_end = exact.get("start"), exact.get("end")
-                if (key[0] == str(prior.get("asset_id") or old.get("asset_id") or "") and
-                        page == (prior.get("pdf_page") or old.get("pdf_page") or old.get("page_number")) and
-                        isinstance(other_start, int) and isinstance(other_end, int) and other_end > other_start):
-                    overlap = max(0, min(end, other_end) - max(start, other_start))
-                    if overlap / min(end - start, other_end - other_start) >= 0.8:
-                        duplicate = True
-                        break
-            if duplicate:
-                continue
-        seen.add(key)
-        output.append(row)
-    return output
+    from .retrieval.ranking import unique
+    return unique(rows)
 
 
 def _diverse_prefix(rows: list[dict], *, eligible_count: int | None = None) -> list[dict]:
@@ -442,7 +414,7 @@ def _diverse_prefix(rows: list[dict], *, eligible_count: int | None = None) -> l
     # ranked passages per work. Scan the eligible pool, retaining deferred hits
     # in their original order after the first screen.
     counts, prefix, deferred = Counter(), [], []
-    eligible = rows if eligible_count is None else rows[:eligible_count]
+    eligible = rows[:6 if eligible_count is None else eligible_count]
     for row in eligible:
         work = row.get("work") or (row.get("metadata") or {}).get("work") or {}
         work_id = str(work.get("id") or row.get("work_id") or _identity(row))
@@ -454,26 +426,27 @@ def _diverse_prefix(rows: list[dict], *, eligible_count: int | None = None) -> l
     return prefix + deferred + rows[len(eligible):]
 
 
-def _rerank(query: str, rows: list[dict], limit: int, expected_artifact: str) -> tuple[list[dict], list[dict]]:
-    if not rows:
+def _rerank(query: str, rows: list[dict], limit: int, expected_artifact: str, *, budget=None, contexts=None) -> tuple[list[dict], list[dict]]:
+    if not rows or not limit:
         return rows, []
     from catalog.services.discovery_inference import DiscoveryInferenceError, rerank
-    candidates = rows[:limit]
+    candidates=rows[:limit]
+    reserved=budget.reserve_windows(min(32 if budget.state['round']==0 else 8,48)) if budget else min(32,limit)
+    if not reserved:
+        return rows, [_warning('rerank_budget','本次重排预算已用完，保留已核原文次序。','passages')]
     try:
         if not expected_artifact:
-            raise DiscoveryInferenceError("artifact_missing", "当前索引未固定重排模型版本。")
-        ranked = rerank(query, [str(row.get("excerpt") or row.get("text") or "") for row in candidates],
-                        top_n=len(candidates), expected_artifact=expected_artifact)
-        order = [int(item["index"]) for item in ranked.get("results", [])]
-        if sorted(order) != list(range(len(candidates))):
-            raise ValueError("Incomplete reranker permutation")
-        warnings = []
-        if ranked.get("query_truncated") or any(item.get("truncated") for item in ranked.get("results", [])):
-            warnings.append(_warning("rerank_windowed", "部分长文本按有界窗口参与相关性重排；展示原文未被改写。", "passages"))
-        return [candidates[index] for index in order] + rows[len(candidates):], warnings
-    except (DiscoveryInferenceError, ValueError, TypeError, KeyError) as exc:
-        logger.warning("Discovery reranker unavailable: %s", type(exc).__name__)
-        return rows, [_warning("reranker_unavailable", "本地重排暂不可用，已保留关键词与向量融合次序。", "passages")]
+            raise DiscoveryInferenceError('artifact_missing')
+        ranked=rerank(query,[str(row.get('text') or row.get('excerpt') or '') for row in candidates],
+            top_n=len(candidates),expected_artifact=expected_artifact,window_budget=reserved,contexts=contexts)
+        order=[item['index'] for item in ranked['results']]
+        if budget: budget.settle_windows(reserved,ranked['windows_executed'])
+        warnings=[]
+        if ranked.get('query_truncated') or len(order)<len(candidates) or any(r.get('truncated') for r in ranked['results']):
+            warnings.append(_warning('rerank_windowed','长文按有界窗口重排，未评分候选保留融合次序。','passages'))
+        return [{**candidates[i],'_rerank_scored':True} for i in order]+[row for i,row in enumerate(candidates) if i not in order]+rows[len(candidates):],warnings
+    except (DiscoveryInferenceError,ValueError,TypeError,KeyError):
+        return rows,[_warning('reranker_unavailable','本地重排暂不可用，保留关键词与向量融合次序。','passages')]
 
 
 def _task_current(session_id, generation: int, task_id: str) -> bool:
@@ -481,65 +454,10 @@ def _task_current(session_id, generation: int, task_id: str) -> bool:
                                                  status__in=ACTIVE, expires_at__gt=timezone.now()).exists()
 
 
-def retrieve_discovery_channel(query, channel, filters, access_statuses, *, limit=100,
-                               expanded=False, aliases=(), request_context=None, is_current=None):
-    """One recall/fusion/source-check/order path for sessions and the legacy Ask adapter.
-
-    ``filters`` here is a server-resolved scope, not unvalidated HTTP input. This
-    preserves large curated paths and the internal exact-file restriction.
-    """
-    from catalog.services.discovery_projection import discovery_candidates, validate_discovery_results
-    request_context = request_context if request_context is not None else {}
-    result = discovery_candidates(query, channel, filters, access_statuses, limit=limit,
-                                  expanded=expanded, request_context=request_context)
-    branches = [(result.get("sparse", []), 1.0), (result.get("dense", []), 1.0)]
-    warnings = list(result.get("warnings", []))
-    if channel == "passages" and filters.get("search_scope") == "terms":
-        from catalog.models import QueryLexiconState
-        from catalog.services.query_lexicon.search import resolve_search_query
-        from catalog.services.query_lexicon.sync import QueryLexiconInvariantError
-        try:
-            resolution = resolve_search_query(query)
-            translations = list(dict.fromkeys(row["query"] for row in resolution["expansion_branches"]
-                if row.get("branch_type") == "verified_translation" and row.get("displayable")
-                and row.get("language", "").split("-")[0] in {"zh", "en"} and not row.get("ambiguous")))[:4]
-            for translated in translations:
-                if is_current and not is_current():
-                    return {"rows": [], "warnings": warnings, "canceled": True, "version": str(result.get("version") or "")}
-                branch = discovery_candidates(translated, channel, filters, access_statuses, limit=limit, request_context=request_context)
-                branches.append((branch.get("sparse", []), 1.0 / max(len(translations), 1)))
-                warnings.extend(branch.get("warnings", []))
-        except (QueryLexiconState.DoesNotExist, QueryLexiconInvariantError):
-            warnings.append(_warning("terms_pending", "已确认的中英文术语索引尚未就绪，本次保留输入词的原文匹配。", channel))
-    if channel == "passages" and expanded and aliases and not filters.get("search_scope"):
-        for alias in aliases[:4]:
-            if is_current and not is_current():
-                return {"rows": [], "warnings": warnings, "canceled": True, "version": str(result.get("version") or "")}
-            branch = discovery_candidates(alias, channel, filters, access_statuses, limit=40,
-                                          expanded=True, request_context=request_context)
-            branches.extend([(branch.get("sparse", []), 0.2 / len(aliases[:4])),
-                             (branch.get("dense", []), 0.2 / len(aliases[:4]))])
-            warnings.extend(branch.get("warnings", []))
-    rows = validate_discovery_results(channel, _rrf(branches)[:MAX_MATERIALIZED], access_statuses, filters=filters)
-    if channel == "passages":
-        rows = _deduplicate(rows)
-        if is_current and not is_current():
-            return {"rows": [], "warnings": warnings, "canceled": True, "version": str(result.get("version") or "")}
-        rerank_count = 40 if expanded else 20
-        rows, rerank_warnings = _rerank(query, rows, rerank_count, str(result.get("reranker_artifact") or ""))
-        warnings.extend(rerank_warnings)
-        # Only the scored pool is eligible for promotion. The unscored fusion
-        # tail remains available, but work diversity is not evidence relevance.
-        if not any(warning.get("code") == "reranker_unavailable" for warning in rerank_warnings):
-            rows = _diverse_prefix(rows, eligible_count=rerank_count)
-    # Model calls may outlive a publication change. Recheck after them as well.
-    rows = validate_discovery_results(channel, rows, access_statuses, filters=filters)
-    return {"rows": rows, "warnings": warnings, "version": str(result.get("version") or ""),
-            "index_uid": str(result.get("index_uid") or getattr(request_context.get("generation"), "uid", "")),
-            "embedding_artifact": str(result.get("embedding_artifact") or ""),
-            "embedding_dimensions": result.get("embedding_dimensions"),
-            "reranker_artifact": str(result.get("reranker_artifact") or ""),
-            "canceled": False}
+def retrieve_discovery_channel(*args, **kwargs):
+    """Compatibility name for existing callers."""
+    from catalog.services.retrieval.search import retrieve_channel
+    return retrieve_channel(*args, **kwargs)
 
 
 def _deep_task_current(session_id, generation: int, task_id: str) -> bool:
@@ -738,6 +656,22 @@ def execute_session(session_id, generation: int, task_id: str) -> None:
     # across users or retained as query history.
     retrieval_context: dict = {"on_passage_scope": lambda scopes, index: begin_document_query(
         session_id, generation, task_id, scopes, index)}
+    def persist_budget(state):
+        from .retrieval.budget import BudgetExhausted
+        with transaction.atomic():
+            current=DiscoverySearchSession.objects.select_for_update().filter(pk=session_id,generation=generation,task_id=task_id,status__in=ACTIVE).first()
+            if current is None:
+                raise BudgetExhausted('superseded')
+            current.results={**(current.results or {}),'_request_budget':state}
+            current.save(update_fields=['results','updated_at'])
+    if (session.results or {}).get('_request_budget'):
+        retrieval_context['request_budget']=session.results['_request_budget']
+    retrieval_context['persist_budget']=persist_budget
+    # An expanded/retried task retains its model and candidate counters.
+    identity=(session.versions or {}).get('_identity') or {}
+    if identity.get('index_generation'):
+        from catalog.models import SemanticIndexVersion
+        retrieval_context['generation']=SemanticIndexVersion.discovery_objects.filter(pk=identity['index_generation']).first()
     channel_states = {}
     # Return source evidence before optional knowledge/curation work. Expansion
     # still resolves knowledge aliases before using them for additional recall.
@@ -769,6 +703,18 @@ def execute_session(session_id, generation: int, task_id: str) -> None:
                             aliases.append(value)
                 aliases = aliases[:6]
             channel_state = {"status": "degraded" if warnings else "completed"}
+            diagnostics = result.get("retrieval") or {}
+            # Persist only measured numeric diagnostics with the existing
+            # session. No source text, credentials or new polling task.
+            timings = diagnostics.get("timings") or {}
+            channel_state["timings"] = {key:timings[key] for key in (
+                "recall_ms", "knowledge_graph_ms", "source_validation_ms", "ranking_ms",
+                "final_validation_locators_ms", "total_ms") if type(timings.get(key)) is int and timings[key] >= 0}
+            inference = diagnostics.get("inference") or {}
+            channel_state["inference"] = {key:inference[key] for key in ("calls", "elapsed_ms")
+                if type(inference.get(key)) is int and inference[key] >= 0}
+            if inference.get("scope") == "query_task":
+                channel_state["inference"]["scope"] = "query_task_cumulative"
             version = str(result.get("version") or "")
         except SoftTimeLimitExceeded:
             raise
@@ -818,7 +764,7 @@ def execute_session(session_id, generation: int, task_id: str) -> None:
     statuses = list(channel_states.values())
     terminal = "failed" if all(value == "failed" for value in statuses) else (
         "partial" if any(value in {"failed", "degraded"} for value in statuses) else "completed")
-    deep_enabled = bool(getattr(settings, "STL_DEEP_RETRIEVAL_ENABLED", False)) and not session.filters.get("search_scope")
+    deep_enabled = bool(getattr(settings, "STL_DEEP_RETRIEVAL_ENABLED", False)) and not session.filters.get("search_scope") and not (retrieval_context.get("generation") and retrieval_context["generation"].config_snapshot.get("native_manifest"))
     deep_task_id = str(uuid4()) if deep_enabled else ""
     with transaction.atomic():
         current = DiscoverySearchSession.objects.select_for_update().filter(
@@ -915,6 +861,18 @@ def _rehydrate(session, access_statuses) -> dict[str, list[dict]]:
         fresh = validate_discovery_results(channel, refs, access_statuses, filters=effective_filters(session))
         if channel == "passages":
             fresh = allowed_rows(session, fresh)
+        if channel=='passages' and any(ref.get('paths') for ref in refs):
+            from catalog.models import SemanticIndexVersion
+            from catalog.services.discovery_projection import current_scopes
+            from .retrieval.knowledge_graph import revalidate_paths, enrich_paths
+            references={ref['id']:ref for ref in refs}
+            for row in fresh:
+                row['family_ranks']=references.get(row['id'],{}).get('family_ranks',{})
+            identity=(session.versions or {}).get('_identity') or {}
+            index=SemanticIndexVersion.discovery_objects.filter(pk=identity.get('index_generation')).first() if identity.get('index_generation') else None
+            scopes=current_scopes('passages',access_statuses,effective_filters(session),allow_deferred=True)
+            fresh=revalidate_paths(fresh,references,access_statuses,generation=index,scopes=scopes,filters=effective_filters(session))
+            fresh=enrich_paths(fresh,{row['id']:row for row in fresh})
         by_id = {(_identity(row), str(row.get("source_revision") or "")): row for row in fresh}
         output[channel] = []
         for position, ref in enumerate(refs):
@@ -925,6 +883,10 @@ def _rehydrate(session, access_statuses) -> dict[str, list[dict]]:
                 row["match_basis"] = ref.get("match_basis") or row.get("match_basis") or []
                 output[channel].append(row)
         output[channel] = _mark_additions(session, channel, output[channel])
+        if channel == "passages":
+            from catalog.services.retrieval.locators import attach_locators
+            from catalog.services.retrieval.section_recall import rebind_section_references
+            output[channel] = rebind_section_references(attach_locators(output[channel]), refs)
     return output
 
 
@@ -947,7 +909,9 @@ def _rehydrate_deep(session, access_statuses) -> list[dict]:
             if key in annotations:
                 row[key] = annotations[key]
         output.append(row)
-    return _mark_additions(session, "passages", output)
+    from catalog.services.retrieval.locators import attach_locators
+    from catalog.services.retrieval.section_recall import rebind_section_references
+    return rebind_section_references(attach_locators(_mark_additions(session, "passages", output)), refs)
 
 
 def _deep_order_token(session) -> str:
@@ -995,7 +959,8 @@ def _public_row(row: dict) -> dict:
                "linked_work_ids", "match_basis", "pdf_page", "page_number", "printed_page", "asset_id",
                "edition_id", "work_id", "document_revision_id", "evidence_span_id", "passage_id",
                "work", "authors", "locator_precision", "context_reference", "deep_rank", "deep_score",
-               "deep_context", "bibliography", "section_title", "attribution", "is_new"}
+               "deep_context", "bibliography", "section_title", "observed_section", "source_outline_path", "attribution", "is_new",
+               "locator", "anchor_id", "node_id", "coverage", "source_type", "knowledge_paths"}
     output = {key: value for key, value in row.items() if key in allowed}
     metadata = row.get("metadata") or {}
     if "pdf_page" not in output:
@@ -1099,7 +1064,7 @@ def _year_order(row: dict, sort: str) -> tuple[int, int, int]:
             row["_position"])
 
 
-def serialize_session(session, access_statuses, *, cursor="", limit=3, sort="relevance") -> dict:
+def serialize_session(session, access_statuses, *, cursor="", limit=DEFAULT_PASSAGE_LIMIT, sort="relevance") -> dict:
     if sort not in DISPLAY_SORTS:
         raise ValidationError({"sort": "请选择相关度、出版年份从新到旧或从旧到新。"})
     offset = 0
@@ -1160,14 +1125,19 @@ def serialize_session(session, access_statuses, *, cursor="", limit=3, sort="rel
     counts["passages"] = len(passage_rows)
     # No cached corpus totals are returned after permissions change.
     from catalog.services.discovery_projection import discovery_coverage
-    coverage = discovery_coverage(access_statuses, filters=effective_filters(session))
-    coverage = {**coverage, "message": (
+    identity = (session.versions or {}).get("_identity", {})
+    identity = identity if isinstance(identity, dict) else {}
+    pinned = identity.get("index_generation") or ((session.results or {}).get("_request_budget") or {}).get("generation_id")
+    coverage_options = {}
+    if pinned:
+        from catalog.models import SemanticIndexVersion
+        coverage_options["generation"] = SemanticIndexVersion.discovery_objects.filter(pk=pinned).first()
+    coverage = discovery_coverage(access_statuses, filters=effective_filters(session), **coverage_options)
+    coverage = {**coverage, "message": coverage.get("notice") or (
         f"当前权限与筛选范围内有 {coverage.get('published_editions', 0)} 份已公开书目，"
         f"其中 {coverage.get('eligible_editions', 0)} 份具备全文检索资格，"
         f"{coverage.get('text_pending_editions', 0)} 份文档的正文尚未就绪，"
         f"{coverage.get('bibliographic_editions', 0)} 份为纯书目记录。关键词与向量覆盖分别统计。")}
-    identity = (session.versions or {}).get("_identity", {})
-    identity = identity if isinstance(identity, dict) else {}
     return {
         "id": str(session.id), "query": session.query, "original_query": session.query,
         "documents": document_payload(session, access_statuses, passage_rows),

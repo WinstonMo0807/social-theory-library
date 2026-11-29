@@ -18,7 +18,6 @@ from catalog.models import (
     SemanticIndexJob,
     SemanticIndexVersion,
     SemanticSearchFeedback,
-    TheorySchool,
     Topic,
     Work,
 )
@@ -69,6 +68,7 @@ def create_asset(
         file=f"public/{marker}.pdf",
         sha256=(marker * 64)[:64],
         status=Asset.Status.READY,
+        validation_status=Asset.ValidationStatus.VALID,
         page_count=len(page_texts or ["观点检索测试正文"]),
         extraction_method="embedded",
     )
@@ -97,14 +97,14 @@ def create_asset(
 
 
 @pytest.mark.django_db
-def test_document_search_returns_ranked_page_candidates(api_client):
+def test_document_search_returns_ranked_page_candidates(reader_client):
     _work, _edition, asset, _pages = create_asset(
         "候选页测试",
         "a",
         page_texts=["组织依赖首先出现", "没有命中", "组织依赖再次出现"],
     )
     with patch("catalog.views.external_passage_ids", return_value=None):
-        response = api_client.get(
+        response = reader_client.get(
             f"/api/catalog/assets/{asset.id}/search/",
             {"q": "组织依赖"},
         )
@@ -115,7 +115,7 @@ def test_document_search_returns_ranked_page_candidates(api_client):
 
 
 @pytest.mark.django_db
-def test_document_search_falls_back_when_external_index_is_empty(api_client):
+def test_document_search_falls_back_when_external_index_is_empty(reader_client):
     _work, _edition, asset, _pages = create_asset(
         "空外部索引回退测试",
         "aa",
@@ -123,7 +123,7 @@ def test_document_search_falls_back_when_external_index_is_empty(api_client):
     )
     empty_external = ExternalPassageSearch(ids=[], estimated_total=0)
     with patch("catalog.views.external_passage_ids", return_value=empty_external):
-        response = api_client.get(
+        response = reader_client.get(
             f"/api/catalog/assets/{asset.id}/search/",
             {"q": "industrial"},
         )
@@ -171,7 +171,7 @@ def test_semantic_search_filters_and_vector_failure_fallback(settings):
 
 
 @pytest.mark.django_db
-def test_semantic_search_uses_page_index_when_chunks_are_missing(settings, api_client):
+def test_semantic_search_uses_page_index_when_chunks_are_missing(settings, api_client, reader_user):
     _work, _edition, asset, _ = create_asset(
         "旧馆藏页码回退",
         "old-page-fallback",
@@ -192,6 +192,7 @@ def test_semantic_search_uses_page_index_when_chunks_are_missing(settings, api_c
     assert result["results"][0]["id"].startswith("passage:")
     assert "page=1" in result["results"][0]["reader_url"]
 
+    api_client.force_authenticate(reader_user)
     feedback = api_client.post(
         "/api/catalog/semantic-search/feedback/",
         {
@@ -301,7 +302,8 @@ def test_site_stats_are_dynamic_and_include_version(api_client):
         authority_status=Person.AuthorityStatus.VERIFIED,
     )
     ScholarProfile.objects.create(person=person, slug="test-scholar", editorial_status="published")
-    TheorySchool.objects.create(name="测试流派", slug="test-theory", editorial_status="published")
+    from catalog.models import KnowledgeNode
+    KnowledgeNode.objects.create(canonical_name_zh="测试流派", node_type="theory_school", slug="test-theory", status="published")
     Topic.objects.create(name="测试专题", slug="test-topic", editorial_status="published")
     response = api_client.get("/api/catalog/site-stats/")
     assert response.status_code == 200
@@ -309,7 +311,7 @@ def test_site_stats_are_dynamic_and_include_version(api_client):
     assert response.data["scholars"] == 1
     assert response.data["knowledge_objects"] == 2
     from config.version import APP_VERSION
-    assert response.data["version"] == APP_VERSION == "3.0.6"
+    assert response.data["version"] == APP_VERSION
     assert "年" in response.data["last_updated_label"]
 
 
@@ -400,7 +402,7 @@ def test_unknown_publication_place_uses_gbt_brackets():
     )
     rows = detect_publication_places(asset, force=True)
     assert any(row.verification_status == PublicationPlaceEvidence.VerificationStatus.UNKNOWN for row in rows)
-    assert "[出版地不详]：未知城市出版社，2018" in format_gbt_7714_2025(edition)
+    assert "[出版地不详]: 未知城市出版社, 2018" in format_gbt_7714_2025(edition)
 
 
 @pytest.mark.django_db

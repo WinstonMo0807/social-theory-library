@@ -1349,6 +1349,57 @@ class ClaimBenchmarkJudgment(UUIDTimeStampedModel):
         super().save(*args, **kwargs)
 
 
+class ClaimBenchmarkAnnotation(UUIDTimeStampedModel):
+    """One blind reviewer label before adjudicated gold is written."""
+
+    class Status(models.TextChoices):
+        SUBMITTED = "submitted", "已提交"
+        WITHDRAWN = "withdrawn", "已撤回"
+
+    query = models.ForeignKey(
+        SearchEvaluationQuery,
+        on_delete=models.CASCADE,
+        related_name="claim_annotations",
+    )
+    evidence_span = models.ForeignKey(
+        EvidenceSpan,
+        on_delete=models.PROTECT,
+        related_name="claim_annotations",
+    )
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="claim_benchmark_annotations",
+    )
+    expected_relation = models.CharField(max_length=20, choices=ClaimBenchmarkJudgment.Relation.choices)
+    expected_attribution = models.CharField(
+        max_length=32,
+        choices=ClaimBenchmarkJudgment.Attribution.choices,
+        default=ClaimBenchmarkJudgment.Attribution.UNCERTAIN,
+    )
+    relevance = models.PositiveSmallIntegerField(
+        default=2,
+        validators=[MinValueValidator(0), MaxValueValidator(3)],
+    )
+    locator_verified = models.BooleanField(default=False)
+    notes = models.TextField(blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.SUBMITTED, db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["query", "evidence_span", "reviewer"],
+                name="unique_claim_benchmark_annotation",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["query", "status"],
+                name="catalog_cla_query_2f5777_idx",
+            )
+        ]
+
+
 class PublisherAuthority(UUIDTimeStampedModel):
     canonical_name = models.CharField(max_length=300, unique=True)
     aliases = models.JSONField(default=list, blank=True)
@@ -1405,12 +1456,8 @@ class OrganizationAuthority(UUIDTimeStampedModel):
 
     class Meta:
         ordering = ["preferred_name"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["preferred_name", "organization_type"],
-                name="unique_organization_authority_name_type",
-            ),
-        ]
+        # Name/category collisions do not establish institutional identity.
+        # Migration 0099 retains rows and permits independently sourced names.
 
     def clean(self):
         super().clean()
@@ -3728,6 +3775,7 @@ class ClaimEvidence(UUIDTimeStampedModel):
 
 class EditorialRevision(UUIDTimeStampedModel):
     class TargetType(models.TextChoices):
+        KNOWLEDGE_PAGE = "knowledge_page", "知识页"
         WORK = "work", "作品"
         EDITION = "edition", "版本"
         KNOWLEDGE_NODE = "knowledge_node", "知识节点"
@@ -5656,6 +5704,7 @@ class ProjectionState(UUIDTimeStampedModel):
 class CapabilityExecutor(UUIDTimeStampedModel):
     class Kind(models.TextChoices):
         NAS = "nas", "NAS"
+        MAC_NATIVE = "mac_native", "Mac mini 原生"
         REMOTE_GPU = "remote_gpu", "远程 GPU"
         CLOUD = "cloud", "云端"
 
@@ -6614,3 +6663,11 @@ class PublicFeedback(UUIDTimeStampedModel):
 # Kept separate so short-lived reader queries do not expand editorial models.
 from .discovery_models import DiscoverySearchSession  # noqa: E402,F401
 from .discovery_index_models import DiscoveryDocument, DiscoverySourceState  # noqa: E402,F401
+
+from .knowledge_models import (  # noqa: E402,F401
+    RevisionPage, DocumentStructure, DocumentNode, DocumentNodeSegment,
+    DocumentNodeReference, EvidenceAnchor, EvidenceSegment, Entity, EntityAlias,
+    EntityIdentifier, Assertion, AssertionParticipant, AssertionSource,
+    AssertionEvidence, KnowledgePage, KnowledgeLegacyMapping, KnowledgeBlockDependency, ResearchObjectProfile,
+)
+from .intelligence_models import CurationRun, CurationArtifact, ChangeSet, ChangeItem, ChangeReceipt, KnowledgeCompilation  # noqa: E402,F401

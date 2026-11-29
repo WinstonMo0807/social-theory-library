@@ -43,6 +43,8 @@ class PersonSearchResponseSerializer(serializers.Serializer):
 
 
 class PersonPrivateView(PrivateAccountResponses, APIView):
+    editor_owner_methods = ("DELETE", "PATCH", "POST", "PUT")
+
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
         if request.method not in {"GET", "HEAD", "OPTIONS"} and request.headers.get("X-Editor-Owner") != str(request.user.pk):

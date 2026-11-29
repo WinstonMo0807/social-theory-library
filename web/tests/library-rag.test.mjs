@@ -20,24 +20,27 @@ test("Ask Library reuses cookie-first auth and does not clear sessions on servic
 
 
 test("Reader and public entity pages use one scoped Ask link contract", async () => {
-  const [shared, reader, scholar, theory, topic, explore] = await Promise.all([
+  const [shared, reader, scholar, theory, topic, explore, scholarSource, topicSource] = await Promise.all([
     "../components/ask-library-link.tsx",
     "../components/reader-shell.tsx",
-    "../components/public/scholar-public-view.tsx",
-    "../components/public/knowledge-node-public-view.tsx",
-    "../components/public/topic-public-view.tsx",
-    "../app/explore/page.tsx",
+    "../components/public/scholar-profile.tsx",
+    "../components/public/theory-detail-public-view.tsx",
+    "../components/public/topic-profile.tsx",
+    "../app/explore/ask/ask-library-view.tsx",
+    "../../api/catalog/services/public_scholars.py", "../../api/catalog/services/public_topics.py",
   ].map((path) => readFile(new URL(path, import.meta.url), "utf8")));
 
   assert.match(shared, /mode: "ask", context/);
   assert.match(shared, /params\.append\("id", id\)/);
   assert.match(shared, /params\.set\("asset_id", assetId\)/);
   assert.match(reader, /<AskLibraryLink[\s\S]*context="works"[\s\S]*assetId=\{work\.id\}/);
-  assert.match(scholar, /context="scholars" ids=\{\[scholar\.id\]\}/);
+  assert.match(scholar, /href=\{data\.research_href\}/);
+  assert.match(scholarSource, /"context": "scholars", "id": str\(profile\.person_id\)/);
   assert.match(theory, /context="theories" ids=\{\[node\.id\]\}/);
-  assert.match(topic, /context="topics" ids=\{\[topic\.id\]\}/);
+  assert.match(topic, /!preview && topic.research_href && <Link[^>]*href=\{topic\.research_href\}/);
+  assert.match(topicSource, /"context": "topics", "id": str\(topic\.pk\)/);
   assert.match(explore, /"global", "works", "scholars", "disciplines", "subdisciplines", "theories", "topics", "reading_paths"/);
-  assert.match(explore, /asset_id: firstParam\(params\.asset_id\)/);
+  assert.match(explore, /asset_id: first\(params\.asset_id\)/);
 });
 
 
@@ -78,6 +81,7 @@ test("registered readers can configure a personal model connection without brows
   assert.match(source, /\/reading\/library-assistant\/connection\//);
   assert.match(source, /保存并测试/);
   assert.match(source, /name="reader-ai-key"/);
-  assert.match(source, /不会写入 Local Storage/);
+  assert.doesNotMatch(source, /(?:localStorage|sessionStorage)\.setItem/);
+  assert.match(source, /setConnectionDraft\(\(current\) => \(\{ \.\.\.current, api_key: "" \}\)\)/);
   assert.match(source, /个人模型服务/);
 });

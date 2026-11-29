@@ -236,9 +236,15 @@ def celery_redis_runtime(tmp_path, settings, monkeypatch):
     # priority over app.conf, including after Django override_settings.
     monkeypatch.setenv("CELERY_BROKER_URL", environment["CELERY_BROKER_URL"])
     settings.CELERY_BROKER_URL = environment["CELERY_BROKER_URL"]
+    settings.CELERY_TASK_ALWAYS_EAGER = False
     monkeypatch.setitem(celery_app.conf, "broker_url", environment["CELERY_BROKER_URL"])
     celery_app.close()
-    assert celery_app.connection_for_write().as_uri() == f"redis://127.0.0.1:{redis_port}/14"
+    assert not process_query_lexicon_events.app.conf.task_always_eager
+    with celery_app.connection_for_write() as broker:
+        assert (broker.transport.driver_type, broker.hostname, broker.port, broker.virtual_host) == (
+            "redis", "127.0.0.1", redis_port, "14",
+        )
+        assert broker.userid is None and broker.password is None
     ensure_query_lexicon_state()
     runtime = CeleryRedisRuntime(
         redis_server=Path(redis_server),

@@ -31,6 +31,8 @@ class TimelineSaveReceipt(serializers.Serializer):
 
 
 class TimelineSaveReceiptView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET",)
+
     permission_classes = [CanAccessBackOffice]
 
     @extend_schema(responses=TimelineSaveReceipt)
@@ -68,6 +70,8 @@ class TimelineSimilarResult(serializers.Serializer):
 
 
 class TimelineSimilarView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("POST",)
+
     permission_classes = [CanAccessBackOffice]
 
     @extend_schema(request=TimelineSimilarInput, responses=TimelineSimilarResult)

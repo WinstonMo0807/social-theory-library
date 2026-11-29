@@ -207,12 +207,16 @@ def test_stream_only_preserves_real_source_markers_and_progressively_exposes_sou
             f"/api/reading/library-conversations/{conversation.id}/messages/stream/",
             {"question": "解释权力与主体", "assist_mode": "auto"},
             format="json",
+            HTTP_ACCEPT="text/event-stream",
         )
         body = stream_text(response)
 
     assert "[S1]" in body
     assert "[S99]" not in body
     assert "[S1234]" not in body
+    assert body.startswith(": connected\n\n")
+    assert response["X-Accel-Buffering"] == "no"
+    assert {"private", "no-store", "no-transform"} <= set(response["Cache-Control"].split(", "))
     meta = event_payloads(body, "meta")[0]
     assert meta["source_count"] == 2
     answer = conversation.messages.get(role=LibraryMessage.Role.ASSISTANT)

@@ -63,6 +63,8 @@ class SiteHistoryPageSerializer(serializers.Serializer):
 
 
 class SiteHistoryView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET",)
+
     permission_classes = [IsLibraryAdmin]
 
     @extend_schema(parameters=[HistoryQuerySerializer], responses=SiteHistoryPageSerializer)

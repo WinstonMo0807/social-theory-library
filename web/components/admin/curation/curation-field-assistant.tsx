@@ -138,12 +138,12 @@ export function CurationFieldAssistant({
   const [outcome, setOutcome] = useContextState(objectKey, "");
   const [refreshFailed, setRefreshFailed] = useContextState(objectKey, false);
   const [stopping,setStopping]=useContextState(objectKey,false);
-  const [review, setReview] = useContextState<AssistantCandidate | null>(objectKey, null);
+  const [review, setReview] = useContextState<AssistantCandidate | null>(contextKey, null);
   const [editingClaim, setEditingClaim] = useContextState<{ key: string; proposition: string } | null>(contextKey, null);
   const requestRef = useRef<AbortController | null>(null);
   const objectRef = useRef(objectKey);
   const contextRef=useRef(contextKey);
-  const reviewField=useMaterialField(label,()=>setOpen(true));
+  const reviewField=useMaterialField(label,()=>setOpen(true),()=>{if(busy||command.busy)return false;setReview(null);setOpen(false);return true;});
   const lookupRef = useRef<(external?: boolean) => Promise<void>>(async () => {});
   useLayoutEffect(() => { objectRef.current = objectKey; contextRef.current=contextKey; lookupRef.current = lookup; });
   useEffect(()=>{expected.current=null;},[objectKey]);
@@ -166,7 +166,7 @@ export function CurationFieldAssistant({
     const objectType = targetType || (authorityType === "concept" || authorityType === "theory_tradition" ? "knowledge_node" : authorityType);
     if (!objectType) {
       setLoading(false);
-      setMessage("请先保存当前对象，再查找建议。");
+      setMessage("请先保存这条记录，再查建议。");
       return;
     }
     const timeout = setTimeout(() => request.abort(), 30_000);
@@ -186,8 +186,8 @@ export function CurationFieldAssistant({
       setMessage(result.message || (!result.results.length ? "暂时没有合适建议，可以继续手工编辑。" : ""));
     } catch (reason) {
       if (requestRef.current === request) setMessage(request.signal.aborted
-        ? "建议读取超时，你的填写没有改变。可以重新读取已有结果；不要连续发起外部查找。"
-        : reason instanceof Error ? reason.message : "建议服务暂时不可用，可以继续手工编辑。");
+        ? "查找超时。你的填写还在，可以再查一次已有建议。"
+        : reason instanceof Error ? reason.message : "暂时查不到建议，你可以继续填写。");
     } finally {
       clearTimeout(timeout);
       if (requestRef.current === request) setLoading(false);
@@ -195,13 +195,23 @@ export function CurationFieldAssistant({
   }
 
   async function choose(candidate: AssistantCandidate, confirmed = false) {
-    if(blocked)return;
+    if (blocked || busyRef.current) return;
     if (candidate.enrichment && onFillSuggestion && !candidate.claim) {
       if (candidate.conflicts.length && !confirmed) { setReview(candidate); return; }
-      const filled = await onFillSuggestion(candidate.enrichment.id, candidate.enrichment.proposed_value, candidate.label);
-      setReview(null);
-      setOutcome(filled ? `已填入${label}，尚未保存。请核对后点击本页保存；可在表单中修改或撤销。` : "表单没有变化。已有内容不会重复添加；取消替换时也会保留当前填写。");
-      reviewField.mark("已填入，待保存");
+      busyRef.current = true;
+      setBusy("fill");
+      try {
+        const filled = await onFillSuggestion(candidate.enrichment.id, candidate.enrichment.proposed_value, candidate.label);
+        if (objectKey !== objectRef.current) return;
+        setReview(null);
+        setOutcome(filled ? `已填入${label}。核对后可保存草稿。` : "已保留原填写。");
+        if (filled) reviewField.mark("已填入，待保存");
+      } catch (error) {
+        if (objectKey === objectRef.current) setMessage(error instanceof Error ? error.message : "填入失败，请重试。");
+      } finally {
+        busyRef.current = false;
+        setBusy("");
+      }
       return;
     }
     if (!candidate.enrichment && !candidate.claim && onApply) {
@@ -209,8 +219,8 @@ export function CurationFieldAssistant({
       // Filling a field is local. Never save the old form or refresh it away.
       const filled = onApply(candidate.label, candidate.authority);
       setReview(null);
-      setOutcome(filled === false ? "表单已有这项内容，没有重复填写或保存。" : `已填入${(affectedFields || [label]).join("、")}。这一步只修改了表单，请核对后保存本页；没有合并人物或修改公开页面。`);
-      reviewField.mark("已填入，待保存");
+      setOutcome(filled === false ? "草稿已有这项内容。" : `已填入${(affectedFields || [label]).join("、")}。核对后可保存草稿。`);
+      if (filled !== false) reviewField.mark("已填入，待保存");
       return;
     }
     setReview(candidate);
@@ -224,12 +234,12 @@ export function CurationFieldAssistant({
     let saved=false;
     try{
       if(action!=="reject"){
-        if(hasUnsavedChanges||reviewField.dirty)throw Error("请先保存本页填写，再单独保存这项关联。不会替你自动保存整页。");
-        if(beforeAction&&!await beforeAction())throw Error("本页仍有未保存填写，请先显式保存。");
+        if(hasUnsavedChanges||reviewField.dirty)throw Error("请先保存本页修改，再保存这条关联。");
+        if(beforeAction&&!await beforeAction())throw Error("本页还有修改，请先点保存。");
       }
       if(scope!==objectRef.current||context!==contextRef.current)return;
       const source=candidate.claim||candidate.enrichment;
-      if(!targetId||!source||!candidate.decision_version)throw Error("尚未取得这项建议的保存版本，请重新读取候选。");
+      if(!targetId||!source||!candidate.decision_version)throw Error("请重新打开这条建议，核对最新内容后再保存。");
       expected.current={action,sourceId:source.id};
       const result=await command.send({action,field_name:field,source_type:candidate.claim?"claim":"enrichment",source_id:source.id,expected_version:candidate.decision_version,reason,proposition});
       if(!result)return;
@@ -238,16 +248,16 @@ export function CurationFieldAssistant({
       if(!saved){setOutcome("尚未执行的操作已取消，请刷新建议。");return;}
       reviewField.mark(action==="reject"?"已记录忽略":"已保存采用决定");
       setReview(null);setEditingClaim(null);
-      setOutcome(action==="reject"?`已记录不采用：${reason}。原有资料未改变。`:`已保存${label}建议。尚未正式发布，请在本页核对草稿与公开预览。`);
+      setOutcome(action==="reject"?`已记下跳过这条建议的原因：${reason}`:`${label}建议已存入草稿。可以预览读者将看到的内容。`);
       setResults(current=>current.filter(row=>row.key!==candidate.key));
       if(action!=="reject"){
-        if(context!==contextRef.current){setRefreshFailed(true);setOutcome("决定已保存。等待期间填写已经变化，请先保留当前输入再读取结果，不会用旧响应替换新填写。");return;}
+        if(context!==contextRef.current){setRefreshFailed(true);setOutcome("上次的选择已保存。你刚刚又改了内容，请先保存这次修改，再刷新建议。");return;}
         onApply?.(candidate.enrichment?.proposed_value??candidate.label);
         await onAccepted?.();
         setRefreshFailed(false);setOpen(false);
       }
     }catch(error){
-      if(scope===objectRef.current){const detail=error instanceof Error?error.message:"请稍后重试。";setMessage(detail);setRefreshFailed(saved);setOutcome(saved?`决定已经保存，页面尚未刷新。${detail} 请重新读取，不要重复保存。`:`没有完成保存。${detail}`);}
+      if(scope===objectRef.current){const detail=error instanceof Error?error.message:"请稍后重试。";setMessage(detail);setRefreshFailed(saved);setOutcome(saved?`决定已经保存，页面尚未刷新。${detail} 请刷新查看结果。`:`没有完成保存。${detail}`);}
     }finally{busyRef.current=false;if(scope===objectRef.current)setBusy("");}
   }
   function adopt(candidate:AssistantCandidate,editedProposition?:string){return decide(candidate,editedProposition===undefined?"accept":"accept_with_edit",`在${label}字段采用建议`,editedProposition||"");}
@@ -257,14 +267,24 @@ export function CurationFieldAssistant({
     const result=retry?await command.send():await command.lookup(cancel);
     if(!result||scope!==objectRef.current)return;
     expected.current=null;setStopping(false);setReview(null);setResults([]);
-    setOutcome(result.state==="cancelled"?"已取消尚未执行的操作。已保存内容保留。":"已查看处理结果，没有重复保存。请核对当前资料，候选不会自动填入后来修改的表单。");
+    setOutcome(result.state==="cancelled"?"已取消待处理的操作。":"已查到上次的处理结果。你可以继续编辑当前草稿。");
     if(result.state==="applied"&&result.action!=="reject")setRefreshFailed(true);
     await lookup(false);
   }
-  const recoveryNotice=<>{command.error?<p role="alert">{command.error}</p>:null}{command.recovery?<section className="field-assistant-message"><p>{label}有一项尚待核对的决定。请查询原请求，或停止尚未执行的请求后继续。</p><button type="button" disabled={command.busy} onClick={()=>void recover()}>查看处理结果</button>{command.canRetry?<button type="button" disabled={command.busy} onClick={()=>void recover(false,true)}>重试该操作</button>:null}<button type="button" disabled={command.busy} onClick={()=>setStopping(true)}>停止尚未执行的请求</button></section>:null}</>;
+  const recoveryNotice=<>{command.error?<p role="alert">{command.error}</p>:null}{command.recovery?<section className="field-assistant-message"><p>上次对{label}的操作还没收到结果。可以查看进度，或取消仍在等待的操作。</p><button type="button" disabled={command.busy} onClick={()=>void recover()}>查看处理结果</button>{command.canRetry?<button type="button" disabled={command.busy} onClick={()=>void recover(false,true)}>重试该操作</button>:null}<button type="button" disabled={command.busy} onClick={()=>setStopping(true)}>取消待处理的操作</button></section>:null}</>;
 
   const visible = showMore ? results : results.slice(0, 3);
   const moreCount = Math.max(0, results.length - 3);
+
+  const first = results.length === 1 ? results[0] : undefined;
+  const proof = first?.evidence.find(row => materialSourceHref(row.locator?.url || row.url)) || first?.evidence[0];
+  const href = materialSourceHref(proof?.locator?.url || proof?.url);
+  const compactContent = loading ? <p role="status">正在查馆内材料…</p> : first ? <>
+    <p>{first.label}</p>
+    {(proof?.summary || first.summary) && <p>{proof?.summary || first.summary}</p>}
+    {href && <a href={href} target="_blank" rel="noreferrer">{proof?.locator?.page ? `查看原文第 ${proof.locator.page} 页` : "打开来源"}</a>}
+    {first.conflicts[0] && <p>{first.conflicts[0]}</p>}
+  </> : <p>{results.length ? `有 ${results.length} 项建议，可逐项查看依据。` : message || "这项还没有可核对的馆内材料。"}</p>;
 
   return <div className="field-assistant-control curation-field-assistant">
     <button type="button" className="field-assistant-trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls={popoverId} disabled={blocked} onClick={() => setOpen(true)}>
@@ -276,11 +296,11 @@ export function CurationFieldAssistant({
       if (busyRef.current||blocked) return;
       busyRef.current = true;
       setBusy("reload");
-      try { if(hasUnsavedChanges||reviewField.dirty||beforeAction&&!await beforeAction())throw Error("请先保留本页未保存的填写，再读取已保存结果。"); await onAccepted?.(); setRefreshFailed(false); setOutcome(`${label}已保存，页面结果已重新读取。尚未正式发布。`); }
+      try { if(hasUnsavedChanges||reviewField.dirty||beforeAction&&!await beforeAction())throw Error("请先保存本页修改，再刷新结果。"); await onAccepted?.(); setRefreshFailed(false); setOutcome(`已显示刚保存的${label}草稿。`); }
       catch (reason) { setOutcome(reason instanceof Error ? reason.message : "页面读取失败，请稍后重试。"); }
       finally { busyRef.current = false; setBusy(""); }
     }}>重新读取保存结果</button> : null}
-    {open ? <MaterialAssistantDialog currentValue={typeof currentValue==="string"||typeof currentValue==="number"?String(currentValue):Array.isArray(currentValue)?currentValue.filter(row=>typeof row==="string").join("、")||"已填写关联条目":query||""} refresh={()=>void lookup(false)} fieldId={reviewField.id} fieldLabel={label} sources={visible.map(row=>({id:row.key,label:row.label,evidence:row.evidence}))} open id={popoverId} className="field-assistant-dialog field-assistant-popover" aria-label={`${label}建议`} aria-busy={loading||Boolean(busy)||command.busy} onRequestClose={() => { if (!busy&&!command.busy) { setReview(null); setOpen(false); } }}>
+    {open ? <MaterialAssistantDialog compactContent={compactContent} currentValue={typeof currentValue==="string"||typeof currentValue==="number"?String(currentValue):Array.isArray(currentValue)?currentValue.filter(row=>typeof row==="string").join("、")||"已填写关联条目":query||""} refresh={()=>void lookup(false)} fieldId={reviewField.id} fieldLabel={label} sources={visible.map(row=>({id:row.key,label:row.label,evidence:row.evidence}))} open id={popoverId} className="field-assistant-dialog field-assistant-popover" aria-label={`${label}建议`} aria-busy={loading||Boolean(busy)||command.busy} onRequestClose={() => { if (!busy&&!command.busy) { setReview(null); setOpen(false); } }}>
       <header><strong>{label}建议</strong><button type="button" disabled={blocked} aria-label={`关闭${label}建议`} onClick={() => { setReview(null); setOpen(false); }}><X size={14} /></button></header>
       {recoveryNotice}
       {outcome ? <p role="status">{outcome}</p> : null}
@@ -289,7 +309,7 @@ export function CurationFieldAssistant({
         <p>{review.label}</p>
         <p>{review.summary}</p>
         {editingClaim?.key === review.key ? <label>修改后的{label}<textarea rows={5} value={editingClaim.proposition} disabled={blocked} onChange={(event) => setEditingClaim({ key: review.key, proposition: event.target.value })} /></label> : null}
-        <p>{(!review.enrichment && !review.claim) || (review.enrichment && onFillSuggestion) ? `只填入${(affectedFields || [label]).join("、")}，不保存、不合并人物；其他填写保持不变。` : "此操作只保存当前建议及它的关联，不保存本页其他填写。已有未保存内容时，请先用本页保存按钮保存。正式发布前不会替换公开页面。"}</p>
+        <p>{(!review.enrichment && !review.claim) || (review.enrichment && onFillSuggestion) ? `这次会填入${(affectedFields || [label]).join("、")}。你可以继续编辑，核对后再保存。` : "先保存本页的修改，再保存这条建议和关联记录。读者会在正式发布后看到修改。"}</p>
         {review.conflicts.length ? <p className="field-assistant-conflict">请先核对冲突：{review.conflicts.join("；")}。不确定时可返回继续编辑。</p> : null}
         <button type="button" disabled={blocked || (editingClaim?.key === review.key && !editingClaim.proposition.trim())} onClick={() => {
           if ((!review.enrichment && !review.claim) || (review.enrichment && onFillSuggestion)) choose(review, true);
@@ -298,10 +318,9 @@ export function CurationFieldAssistant({
         <button type="button" disabled={blocked} onClick={() => setReview(null)}>返回查看建议</button>
         {message ? <p role="alert">{message}</p> : null}
       </section> : <>
-      <p>先查看馆内记录和已有依据，不会保存或改变你的填写。</p>
+      <p>选中一条建议，可以先看出处，再决定是否采用。</p>
       {externalAllowed === false ? <p>当前账户没有外部查找权限，仍可核对已有建议或手工填写。</p> : null}
-      <small>这里核对馆内记录及已有来源。未启用的来源会说明原因，不会生成示例建议。</small>
-      {loading ? <LoadingState variant="compact">正在查找馆内记录和可核对资料</LoadingState> : null}
+      {loading ? <LoadingState variant="compact">正在查馆内资料…</LoadingState> : null}
       {!loading && visible.map((candidate) => <MaterialCandidate key={candidate.key} id={candidate.key} label={candidate.label}>
         <div><strong>{candidate.label}</strong><span>{candidate.statusLabel}</span></div>
         {candidate.secondary ? <small>{candidate.secondary}</small> : null}

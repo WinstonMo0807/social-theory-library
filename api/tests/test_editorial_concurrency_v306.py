@@ -25,6 +25,7 @@ def test_busy_editor_never_writes_and_retry_preserves_public_content(admin_user,
     original = getattr(row, field)
     client = APIClient()
     client.force_authenticate(admin_user)
+    client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
     version = client.get(url).data["edit_version"]
     ready, release = Event(), Event()
 

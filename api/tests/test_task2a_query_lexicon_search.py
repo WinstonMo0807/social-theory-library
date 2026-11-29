@@ -356,6 +356,7 @@ def test_v2_retrieval_calls_bounded_verified_translation_branch_for_english_quer
         file=SimpleUploadedFile("cross.pdf", b"%PDF-1.4\n%%EOF"),
         sha256=sha256(str(uuid4()).encode()).hexdigest(),
         status=Asset.Status.READY,
+        validation_status=Asset.ValidationStatus.VALID,
         is_current=True,
         access_status=Asset.AccessStatus.PUBLIC,
         page_count=1,

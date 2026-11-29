@@ -20,7 +20,7 @@ OWNER = OpenApiParameter("X-Reader-Owner", str, location=OpenApiParameter.HEADER
 class StrictInput(serializers.Serializer):
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise serializers.ValidationError("请求包含不支持的字段。")
+            raise serializers.ValidationError({"non_field_errors": ["请求包含不支持的字段。"]})
         return super().to_internal_value(data)
 
 

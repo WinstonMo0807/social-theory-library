@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 from uuid import uuid4
 
+from tests.v304_helpers import replace_fixture_revision
 import pytest
 from django.core.exceptions import ValidationError as ModelValidationError
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -77,7 +78,10 @@ def test_draft_preview_and_follow_summary_keep_formal_identity(admin_user, api_c
     assert preview["person"]["preferred_name"] == "Unpublished identity" and preview["public_revision"]["token"] == "preview"
     with pytest.raises(PermissionDenied):
         preview_scholar(scholar, snapshot=draft.materialized_preview)
-    Person.objects.filter(pk=scholar.person_id).update(preferred_name="Live unpublished identity", portrait="private/draft-portrait.jpg")
+    person = scholar.person
+    person.preferred_name = "Live unpublished identity"
+    person.portrait = "private/draft-portrait.jpg"
+    person.save(update_fields=["preferred_name", "portrait"])
     formal = public_scholar_detail(scholar.slug)
     assert formal["person"]["preferred_name"] == "Synthetic scholar" and formal["person"]["portrait"] == ""
     assert scholar_follow_summary(scholar.pk)["portrait_url"] == ""
@@ -136,7 +140,7 @@ def test_work_cover_and_reader_keep_exact_version_and_source_checksum():
     snapshot = revision.snapshot
     snapshot["work"]["cover"] = "public/synthetic-cover.jpg"
     revision.snapshot = snapshot
-    revision.save(update_fields=["snapshot"])
+    revision = replace_fixture_revision(revision)
     row = public_scholar_detail(scholar.slug)["works"]["results"][0]
     assert f"edition_id={material.pk}" in row["cover_url"] and row["reader_href"]
     document = revision.document_revision

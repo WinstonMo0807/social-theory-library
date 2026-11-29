@@ -44,6 +44,7 @@ def lifecycle_adapters(settings, tmp_path, monkeypatch):
     monkeypatch.setattr(UploadItem._meta.get_field("file"), "storage", FileSystemStorage(location=tmp_path / "incoming"))
     with ExitStack() as stack:
         stack.enter_context(patch("catalog.services.edition_files.schedule_upload_item"))
+        stack.enter_context(patch("catalog.services.edition_file_intake.schedule_upload_item"))
         stack.enter_context(patch("catalog.services.knowledge_publication.dispatch_knowledge_event", return_value=True))
         stack.enter_context(patch("catalog.services.document_intelligence._schedule_claim_shadow"))
         stack.enter_context(patch("catalog.services.front_matter_intelligence.schedule_library_synthesis", return_value={"status": "waiting_for_capability"}))
@@ -101,6 +102,17 @@ def submit_file(client, edition, content, *, action="supplement", key=None):
     return result, UploadItem.objects.get(pk=result.data["item_id"])
 
 
+def select_prepared_file(client, item):
+    normalized = item.edition.assets.get(kind="normalized", source_asset_id=item.preflight_summary["file_workspace"]["original_asset_id"])
+    path = f"/api/catalog/admin/editions/{item.edition_id}/files/{normalized.pk}/adopt/"
+    preview = client.get(path)
+    assert preview.status_code == 200 and preview.data["can_adopt"], preview.data
+    body = {"request_key":preview.data["request_key"], "fingerprint":preview.data["fingerprint"], "confirm":True}
+    accepted = client.post(path, body, format="json")
+    assert accepted.status_code == 202, accepted.data
+    return normalized, accepted, path, body
+
+
 def publish(client, edition):
     prepared = client.get(f"/api/catalog/admin/editions/{edition.pk}/publication/prepare/")
     assert prepared.status_code == 200
@@ -116,7 +128,7 @@ def range_header(client, asset):
     assert response.status_code == 206
     assert response["Content-Range"].startswith("bytes 0-4/")
     assert b"".join(response.streaming_content) == b"%PDF-"
-    response.close()
+    assert response.closed
 
 
 def test_A05_manual_report_without_pdf_publishes_via_real_http_and_activation(api_client, admin_user):
@@ -152,7 +164,9 @@ def test_A09_early_manual_pdf_supplement_runs_without_rebinding_or_automatic_met
     assert session.source_type == "manual" and session.upload_item_id is None
     assert edition.work.title == "人工确认的社会调查报告" and edition.work.language == "zh-CN"
     assert Work.objects.count() == Edition.objects.count() == CatalogingSession.objects.count() == UploadItem.objects.count() == 1
-    normalized = edition.assets.get(kind="normalized", is_current=True)
+    assert not edition.assets.filter(kind="normalized",is_current=True).exists()
+    normalized, accepted, _, _ = select_prepared_file(api_client, item)
+    assert accepted.data["effective"] and not accepted.data["public_effective"]
     assert normalized.validation_status == "valid" and normalized.pages.count() == 3
     assert normalized.document_revisions.exists()
     assert edition.assets.get(kind="original").file.read() == content
@@ -170,43 +184,36 @@ def test_A09_published_bibliography_adds_pdf_only_after_explicit_publication(api
     edition.refresh_from_db()
     assert edition.active_catalog_revision_id == old_revision
     assert edition.active_catalog_revision.reader_asset_id is None
-    normalized = edition.assets.get(kind="normalized", is_current=True)
-    from catalog.services.publication_commands import catalog_health
-    assert catalog_health(edition)["publication"] == "changes_pending"
+    endpoint = f"/api/catalog/admin/library/works/{edition.work_id}/sections/work/?edition={edition.pk}"
     if metadata_change:
-        response = api_client.patch(f"/api/catalog/admin/library/works/{edition.work_id}/sections/work/?edition={edition.pk}",
-                                    {"data": {"title": "明确发布的报告新题名"}, "confirm_section": True}, format="json")
+        response = api_client.patch(endpoint, {"data":{"title":"明确发布的报告新题名"}, "confirm_section":True}, format="json")
         assert response.status_code == 202, response.data
-        before_publish = api_client.get(f"/api/catalog/works/{edition.public_slug}/")
-        assert before_publish.data["title"] == "人工确认的社会调查报告"
-    published, prepared = publish(api_client, edition)
-    assert any(row["field"] in {"file", "reader_asset"} for row in prepared["changes"])
-    pending = KnowledgePublicationEvent.objects.filter(catalog_revision__edition=edition, catalog_revision__reader_asset=normalized)
-    assert pending.count() == 1, "Explicit publish must create the first PDF-bearing public revision."
-    assert CatalogPublicationRevision.objects.filter(edition=edition).count() == 2, "Metadata and first PDF share one new public revision."
-    event_id = pending.get().pk
-    again = api_client.post(f"/api/catalog/admin/library/works/{edition.work_id}/publication/?edition={edition.pk}",
-                            {"confirm_warnings": True, "prepared_fingerprint": prepared["fingerprint"]}, format="json")
-    assert again.status_code == 200, again.data
-    assert again.data["request_receipt"]["id"] == published.data["request_receipt"]["id"]
-    assert again.data["request_receipt"]["replayed"]
-    assert pending.count() == 1 and pending.get().pk == event_id
+    normalized, accepted, path, body = select_prepared_file(api_client, item)
+    event_id = accepted.data["event_id"]
+    assert event_id and accepted.data["public_effective"] is False
+    assert KnowledgePublicationEvent.objects.filter(catalog_revision__edition=edition, catalog_revision__reader_asset=normalized).count() == 1
+    assert CatalogPublicationRevision.objects.filter(edition=edition).count() == 2
+    replay = api_client.post(path,body,format="json")
+    assert replay.status_code == 202 and replay.data["event_id"] == event_id
     acknowledge_catalog_projections(edition)
     assert edition.active_catalog_revision.reader_asset_id == normalized.pk
     range_header(api_client, normalized)
-    detail = api_client.get(f"/api/catalog/works/{edition.public_slug}/")
-    assert detail.data["title"] == ("明确发布的报告新题名" if metadata_change else "人工确认的社会调查报告")
+    public_path = f"/api/catalog/works/{edition.public_slug}/"
+    assert api_client.get(public_path).data["title"] == "人工确认的社会调查报告"
+    if metadata_change:
+        publish(api_client, edition)
+        acknowledge_catalog_projections(edition)
+        assert api_client.get(public_path).data["title"] == "明确发布的报告新题名"
     session.refresh_from_db()
     assert session.source_type == "manual" and session.upload_item_id is None and session.edition_id == edition.pk
     assert Work.objects.count() == Edition.objects.count() == 1
-    # A delayed retry of the old accepted request must not publish a later edit.
-    later = api_client.patch(f"/api/catalog/admin/library/works/{edition.work_id}/sections/work/?edition={edition.pk}",
-                             {"data": {"title": "随后保存但未批准的报告题名"}, "confirm_section": True}, format="json")
+    # A late retry of the file command cannot publish subsequent metadata changes.
+    old_title = api_client.get(public_path).data["title"]
+    later = api_client.patch(endpoint, {"data":{"title":"随后保存但未批准的报告题名"}, "confirm_section":True}, format="json")
     assert later.status_code == 202
-    replay = api_client.post(f"/api/catalog/admin/library/works/{edition.work_id}/publication/?edition={edition.pk}",
-                             {"confirm_warnings": True, "prepared_fingerprint": prepared["fingerprint"]}, format="json")
-    assert replay.status_code == 200 and replay.data["request_receipt"]["replayed"]
-    assert api_client.get(f"/api/catalog/works/{edition.public_slug}/").data["title"] == detail.data["title"]
+    replay = api_client.post(path,body,format="json")
+    assert replay.status_code == 202 and replay.data["event_id"] == event_id
+    assert api_client.get(public_path).data["title"] == old_title
 
 
 def test_A13_never_accepted_stale_fingerprint_still_conflicts_without_publication(api_client, admin_user):
@@ -228,6 +235,7 @@ def test_A06_A08_A13_A28_replacement_keeps_stable_reader_private_ids_and_recover
     old_bytes = pdf_bytes("OriginalStableReader")
     _, initial = submit_file(api_client, edition, old_bytes)
     assert run_pipeline(str(initial.pk)).status == "ready"
+    select_prepared_file(api_client, initial)
     publish(api_client, edition)
     acknowledge_catalog_projections(edition)
     old_revision = edition.active_catalog_revision_id
@@ -255,9 +263,16 @@ def test_A06_A08_A13_A28_replacement_keeps_stable_reader_private_ids_and_recover
     locks_before = list(edition.field_locks.values("id", "field_name", "locked_value", "locked_by_id", "reason"))
     replacement_bytes = pdf_bytes("ReplacementPendingThenPublished")
     key = uuid4()
-    _, replacement = submit_file(api_client, edition, replacement_bytes, action="replace", key=key)
-    _, repeat = submit_file(api_client, edition, replacement_bytes, action="replace", key=key)
-    assert repeat.pk == replacement.pk
+    # This legacy ingestion entry point activates replacements via the pipeline.
+    path = f"/api/ingestion/items/{initial.pk}/replace/"
+    def replace():
+        return api_client.post(path, {"request_key":str(key),
+            "file":SimpleUploadedFile("replacement.pdf",replacement_bytes,content_type="application/pdf")}, format="multipart")
+    response = replace()
+    assert response.status_code == 202, response.data
+    replacement = UploadItem.objects.get(pk=response.data["id"])
+    replay = replace()
+    assert replay.status_code == 200 and str(replay.data["id"]) == str(replacement.pk)
     range_header(api_client, old_reader)
     if fail_before_publication:
         with patch("ingestion.services.pipeline._finalize_item_publication", side_effect=RuntimeError("controlled late file failure")):
@@ -318,7 +333,11 @@ def test_A06_A08_A13_A28_replacement_keeps_stable_reader_private_ids_and_recover
 def test_A13_duplicate_race_never_rebinds_requested_manual_edition(api_client, admin_user, timing):
     session, target = manual_report(api_client, admin_user)
     content = pdf_bytes(f"DuplicateRace-{timing}")
-    _, item = submit_file(api_client, target, content)
+    from catalog.services.edition_files import submit_edition_file
+    item, created = submit_edition_file(edition_id=target.pk, actor=admin_user, action="supplement",
+        uploaded=SimpleUploadedFile("legacy.pdf",content,content_type="application/pdf"),
+        request_key=uuid4(), expected_updated_at=target.updated_at.isoformat())
+    assert created
     other = Edition.objects.create(work=Work.objects.create(title="并发进入的另一份馆藏"))
     def create_duplicate():
         return Asset.objects.create(edition=other, kind="original", status="ready", validation_status="valid", sha256=sha256(content).hexdigest(),
@@ -345,3 +364,34 @@ def test_A13_duplicate_race_never_rebinds_requested_manual_edition(api_client, a
     assert session.source_type == "manual" and session.upload_item_id is None
     assert Asset.objects.filter(edition=other, kind="original").count() == 1
     assert not CatalogPublicationRevision.objects.filter(edition=target).exists()
+
+
+@pytest.mark.parametrize("stale_duplicate_read", [False, True])
+def test_staged_upload_conflict_preserves_original_at_hash_reservation(api_client, admin_user, tmp_path, stale_duplicate_read):
+    from django.db.models.query import QuerySet
+    session, target = manual_report(api_client, admin_user)
+    other = Edition.objects.create(work=Work.objects.create(title="先登记原件"))
+    blob = pdf_bytes("shared-original")
+    checksum = sha256(blob).hexdigest()
+    retained = Asset.objects.create(edition=other,kind="original",status="ready",sha256=checksum,
+        file=SimpleUploadedFile("first.pdf",blob,content_type="application/pdf"))
+    before = {p for p in tmp_path.rglob("*") if p.is_file()}
+    real_exists = QuerySet.exists
+    observations = []
+    def duplicate_check(query):
+        present = real_exists(query)
+        if query.model is Asset and checksum in query.query.sql_with_params()[1]:
+            observations.append(present)
+            if stale_duplicate_read and len(observations) == 1:
+                return False  # Initial read precedes the other transaction's commit.
+        return present
+    with patch.object(QuerySet,"exists",duplicate_check):
+        response = api_client.post(f"/api/catalog/admin/editions/{target.pk}/files/", {"action":"supplement",
+            "file":SimpleUploadedFile("second.pdf",blob,content_type="application/pdf"), "confirm":True,
+            "request_key":str(uuid4()),"expected_updated_at":target.updated_at.isoformat()},format="multipart")
+    assert response.status_code == 409 and response.data["code"] == "catalog.duplicate_edition_file", response.data
+    assert observations == ([True,True] if stale_duplicate_read else [True])
+    assert not UploadItem.objects.filter(edition=target).exists() and not target.assets.exists()
+    assert session.edition_id == target.pk and not CatalogPublicationRevision.objects.filter(edition=target).exists()
+    assert Asset.objects.filter(kind="original",sha256=checksum).get().pk == retained.pk
+    assert retained.file.read() == blob and before == {p for p in tmp_path.rglob("*") if p.is_file()}

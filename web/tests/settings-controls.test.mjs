@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
 import test from "node:test";
+import { NavigationLink } from "../components/navigation-link.tsx";
 import { readStyleSource } from "../scripts/style-source.mjs";
 import { selectedQueueItem } from "../lib/api/admin-collections.ts";
 import { buildCandidateActionBody, resolveCandidateActionDescriptors } from "../components/admin/research/candidate-action-contract.ts";
@@ -156,17 +157,25 @@ test("AI settings expose every 3.0 capability and immutable Prompt revisions", a
 
 test("admin navigation does not prefetch every management page at once", async () => {
   const source = await readFile(new URL("../components/admin-shell.tsx", import.meta.url), "utf8");
-  assert.match(source, /navigation\.filter[\s\S]*\.map[\s\S]*prefetch=\{false\}/);
-  assert.match(source, /admin-processing-link[\s\S]*prefetch=\{false\}/);
+  assert.match(source, /import \{ NavigationLink as Link \} from "\.\/navigation-link"/);
+  const link = NavigationLink({ href: "/admin", children: "管理", "aria-current": "page" });
+  assert.equal(link.props.href, "/admin");
+  assert.equal(link.props.prefetch, false);
+  assert.equal(link.props["aria-current"], "page");
 });
 
 test("shared public navigation avoids anonymous API bursts from route prefetch", async () => {
   const [header, footer] = await Promise.all([
     readFile(new URL("../components/site-header.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../components/site-footer.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../components/public/site-footer-view.tsx", import.meta.url), "utf8"),
   ]);
-  assert.doesNotMatch(header, /<Link(?![^>]*prefetch=\{false\})[^>]*>/);
-  assert.doesNotMatch(footer, /<Link(?![^>]*prefetch=\{false\})[^>]*>/);
+  for (const view of [header, footer]) {
+    assert.match(view, /import \{ NavigationLink as Link \} from "[^"]+navigation-link"/);
+    assert.doesNotMatch(view, /from "next\/link"/);
+  }
+  const link = NavigationLink({ href: "/explore/ask", children: "向书库提问" });
+  assert.equal(link.props.prefetch, false);
+  assert.equal(link.props.children, "向书库提问");
 });
 
 test("publication filters keep the detail pane on a visible item", async () => {
@@ -286,11 +295,13 @@ test("authority identity suggestions require an explicit request and never fill 
   ]);
 
   assert.match(shared, /authority-suggestions\/\?entity_type=\$\{encodeURIComponent\(entityType\)\}&q=\$\{encodeURIComponent\(request\.query\)\}/);
-  assert.match(shared, /查找权威对象/);
-  assert.match(shared, /setRequest\(\{ query: normalizedQuery, nonce:/);
+  assert.match(shared, /查找正式条目/);
+  assert.match(shared, /currentReply = currentRequest && answeredRequest === request/);
+  assert.match(shared, /setRequest\(\{ query: normalizedQuery, entityType, nonce:/);
   assert.doesNotMatch(shared, /\}, 650\)/);
   assert.match(shared, /\.slice\(0, 3\)/);
-  assert.match(shared, /只用于确认“查的是谁”。[\s\S]*字段写入必须进入候选审核/);
+  assert.match(shared, /打开来源，核对是否与当前填写的/);
+  assert.match(shared, /!loading && currentReply && results\.length/);
   assert.match(shared, /result\.source_url/);
   assert.doesNotMatch(shared, /onApply/);
   assert.match(shared, /typeof entry === "string"/);
@@ -300,7 +311,9 @@ test("authority identity suggestions require an explicit request and never fill 
   assert.match(knowledge, /entityType="subdiscipline"/);
   assert.match(theory, /authorityType=\{draft\.node_type === "theory_tradition"/);
   const assistant = await readFile(new URL("../components/admin/curation/curation-field-assistant.tsx", import.meta.url), "utf8");
-  assert.match(assistant, /async function adopt[\s\S]*onApply\?\./);
+  assert.match(assistant, /function adopt[\s\S]*?return decide\(candidate,/);
+  assert.match(assistant, /if \(candidate\.conflicts\.length && !confirmed\) \{ setReview\(candidate\); return; \}/);
+  assert.match(assistant, /await onFillSuggestion\(candidate\.enrichment\.id/);
   assert.match(assistant, /onClick=\{\(\) => choose\(candidate\)/);
   assert.match(assistant, /void adopt\(review,/);
   assert.doesNotMatch(shared, /editorial_status|publication_status|published_at/);
@@ -368,7 +381,9 @@ test("shared identity decisions require server descriptors and preserve confirma
 });
 
 test("candidate evidence and action layouts wrap inside the review sidebar", async () => {
-  const styles = readStyleSource();
+  const entry = await readFile(new URL("../app/admin/route-styles.tsx", import.meta.url), "utf8");
+  assert.match(entry, /import "\.\/route-styles\.css"/);
+  const styles = readStyleSource(new URL("../app/admin/route-styles.css", import.meta.url));
 
   assert.match(styles, /\.candidate-panel > header \{[\s\S]*?flex-wrap: wrap;/);
   assert.match(styles, /\.candidate-count-summary \{[\s\S]*?overflow-wrap: anywhere;/);

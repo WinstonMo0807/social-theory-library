@@ -23,7 +23,7 @@ class RestoreHistoryQuery(serializers.Serializer):
 
     def to_internal_value(self, data):
         if set(data) - set(self.fields) or any(len(data.getlist(key)) != 1 for key in data):
-            raise serializers.ValidationError('恢复记录筛选包含未知或重复参数。')
+            raise serializers.ValidationError({"non_field_errors": ['恢复记录筛选包含未知或重复参数。']})
         return super().to_internal_value(data)
 
 

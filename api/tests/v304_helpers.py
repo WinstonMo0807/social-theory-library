@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from hashlib import sha256
 
+from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
 
@@ -17,6 +18,7 @@ from catalog.models import (
 from catalog.services.knowledge_publication import catalog_snapshot
 
 
+@transaction.atomic
 def activate_catalog_revision(
     edition: Edition,
     *,
@@ -89,6 +91,9 @@ def activate_catalog_revision(
         ).encode("utf-8")
     ).hexdigest()
     now = timezone.now()
+    CatalogPublicationRevision.objects.filter(
+        edition=edition, status=CatalogPublicationRevision.Status.ACTIVE,
+    ).update(status=CatalogPublicationRevision.Status.SUPERSEDED, superseded_at=now)
     revision = CatalogPublicationRevision.objects.create(
         edition=edition,
         revision=revision_number,
@@ -118,3 +123,28 @@ def activate_catalog_revision(
         ]
     )
     return revision
+
+
+@transaction.atomic
+def replace_fixture_revision(revision):
+    """Activate a fixture's new snapshot while preserving its former revision."""
+    from catalog.services.knowledge_sources import digest
+
+    edition = revision.edition
+    locked = Edition.objects.select_for_update().get(pk=edition.pk)
+    if locked.active_catalog_revision_id != revision.pk:
+        raise ValueError("the fixture replacement must start from the current publication")
+    now = timezone.now()
+    CatalogPublicationRevision.objects.filter(pk=revision.pk).update(
+        status=CatalogPublicationRevision.Status.SUPERSEDED, superseded_at=now)
+    number = edition.catalog_revisions.aggregate(n=Max("revision"))["n"] + 1
+    updated = CatalogPublicationRevision.objects.create(edition=edition, revision=number,
+        status=CatalogPublicationRevision.Status.ACTIVE, activated_at=now, snapshot=revision.snapshot,
+        changed_fields=revision.changed_fields, related_entities=revision.related_entities,
+        document_revision_id=revision.document_revision_id, reader_asset_id=revision.reader_asset_id,
+        metadata_ready=revision.metadata_ready, fulltext_ready=revision.fulltext_ready,
+        provenance=revision.provenance, created_by_id=revision.created_by_id,
+        content_fingerprint=digest([revision.snapshot, str(revision.document_revision_id), str(revision.reader_asset_id)]))
+    edition.active_catalog_revision = updated
+    edition.save(update_fields=["active_catalog_revision"])
+    return updated

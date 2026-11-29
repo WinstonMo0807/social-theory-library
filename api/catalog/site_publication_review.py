@@ -172,6 +172,8 @@ class SiteReviewSerializer(serializers.Serializer):
 
 
 class SiteReviewView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET",)
+
     permission_classes = [IsLibraryAdmin]
 
     @extend_schema(parameters=[OpenApiParameter("edit_version", required=True)], responses=SiteReviewSerializer)

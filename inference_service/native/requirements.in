@@ -1,0 +1,4 @@
+# Isolated macOS candidate. The legacy ONNX environment is not upgraded.
+omlx @ git+https://github.com/jundot/omlx@9de79bc39a01c1f3fec1e849903aaf0dd5478d7a
+opencc-python-reimplemented==0.1.7
+onnxruntime==1.32.0

@@ -980,6 +980,9 @@ def serialize_record(record, user, *, memory_context_rows=None):
                 for finding in version.get("findings", []):
                     if "references" in finding:
                         finding["references"] = [resolve_reference(ref, user) for ref in finding["references"]]
+                        for ref in finding["references"]:
+                            if ref["source_status"] == "unavailable":
+                                ref["source_status"] = "source_unavailable"
                         available = [ref for ref in finding["references"] if ref["source_status"] == "available"]
                         if finding["references"] and not available:
                             finding.update(status="unverified", source_status="source_unavailable",
@@ -1485,7 +1488,7 @@ def generate_plan(user, data, *, existing=None):
     if data.get("turn_id"):
         turn = owned(ResearchTurn, user, data["turn_id"])
         if turn.status in ACTIVE:
-            raise ResearchConflict("检索尚在进行，请在材料就绪后生成计划。")
+            raise ResearchConflict("正在查找材料。结果出来后可以生成阅读计划。")
         if project and turn.project_id != project.id:
             raise ValidationError({"turn_id": "轮次不属于当前研究。"})
         project = project or turn.project

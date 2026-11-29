@@ -382,7 +382,8 @@ def test_searxng_endpoint_alias_is_consumed_without_returning_its_value(
 
     assert response.status_code == 200
     assert SearXNGSearchAdapter()._base_url() == "https://search.example"
-    assert "local-search" not in str(response.data)
+    source = next(row for row in response.data["adapters"] if row["key"] == "searxng")
+    assert source["endpoint_alias"] == "local-search"
     assert "https://search.example" not in str(response.data)
 
 

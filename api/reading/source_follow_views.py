@@ -93,7 +93,7 @@ class SourceFollowsPage(serializers.Serializer):
 class SourceCommandInput(serializers.Serializer):
     def to_internal_value(self, data):
         if not hasattr(data, "items") or set(data) - set(self.fields):
-            raise serializers.ValidationError("操作包含不支持的字段。")
+            raise serializers.ValidationError({"non_field_errors": ["操作包含不支持的字段。"]})
         if isinstance(data.get("expected_revision"), bool):
             raise serializers.ValidationError({"expected_revision": "修订号不能使用布尔值。"})
         return super().to_internal_value(data)

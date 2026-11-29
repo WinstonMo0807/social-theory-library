@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+import math
 import os
 import re
 from typing import Any
@@ -364,15 +365,53 @@ def _stored_profile_document() -> dict | None:
     return value if isinstance(value, dict) else None
 
 
-def _bounded_reasoning(value: object) -> dict:
+def sampling_parameters(reasoning: dict | None, provider: str) -> dict:
+    """Explicit opt-in sampling contract; never activate legacy ignored keys."""
+    if not isinstance(reasoning, dict) or "sampling" not in reasoning:
+        return {}
+    value = reasoning["sampling"]
+    bounds = {
+        "top_p": (0, 1, False), "min_p": (0, 1, True),
+        "top_k": (0, 100000, True),
+        "presence_penalty": (-2, 2, True), "frequency_penalty": (-2, 2, True),
+        "repetition_penalty": (0, 2, False),
+    }
+    if provider not in {"openai_compatible", "vllm"}:
+        raise AIRuntimeProfileError("sampling 仅支持明确配置的 OpenAI 兼容接口。")
+    if not isinstance(value, dict) or set(value) - set(bounds):
+        raise AIRuntimeProfileError("sampling 必须是仅含受支持采样参数的对象。")
+    for key, item in value.items():
+        lower, upper, inclusive = bounds[key]
+        if (type(item) not in {int, float}
+                or (key == "top_k" and type(item) is not int)
+                or not (lower <= item <= upper if inclusive else lower < item <= upper)
+                or not math.isfinite(item)):
+            raise AIRuntimeProfileError(f"sampling.{key} 数值或范围无效。")
+    return dict(value)
+
+
+def _bounded_reasoning(value: object, provider: str) -> dict:
     if not isinstance(value, dict):
         return {}
     output = {}
+    sampling = sampling_parameters(value, provider)
+    if "sampling" in value and "sampling" not in list(value)[:12]:
+        raise AIRuntimeProfileError("sampling 超出 reasoning 的 12 项上限，未静默丢弃参数。")
+    transport_entries = [(index, key, item) for index, (key, item) in enumerate(value.items())
+        if str(key).strip()[:80] == "source_transport"]
+    if transport_entries:
+        if (len(transport_entries) != 1 or transport_entries[0][1] != "source_transport"
+                or transport_entries[0][2] != "source_spans_page_pairs_v1"):
+            raise AIRuntimeProfileError("source_transport 必须是明确的 source_spans_page_pairs_v1。")
+        if transport_entries[0][0] >= 12:
+            raise AIRuntimeProfileError("source_transport 超出 reasoning 的 12 项上限，未静默丢弃协议。")
     for key, item in list(value.items())[:12]:
         normalized_key = str(key).strip()[:80]
         if not normalized_key:
             continue
-        if isinstance(item, (str, int, float, bool)) or item is None:
+        if key == "sampling":
+            output[normalized_key] = sampling
+        elif isinstance(item, (str, int, float, bool)) or item is None:
             output[normalized_key] = item
     return output
 
@@ -394,7 +433,7 @@ def validate_runtime_profile(value: dict) -> AIRuntimeProfile:
     if provider not in SUPPORTED_AI_PROVIDERS:
         raise AIRuntimeProfileError("不支持的 AI provider。")
     if capability == AICapability.PRIVATE_RESEARCH and provider not in {'none', 'openai_compatible'}:
-        raise AIRuntimeProfileError('私人研究请使用 API 服务；本地模型可在 STL 智能助手中配置。')
+        raise AIRuntimeProfileError('私人研究请使用 API 服务；本地模型可在“向书库提问”的模型配置中选择。')
     if not ALIAS_RE.fullmatch(endpoint_alias) or not ALIAS_RE.fullmatch(credential_alias):
         raise AIRuntimeProfileError("Endpoint/Credential alias 格式无效。")
     enabled = bool(value.get("enabled", False))
@@ -443,7 +482,7 @@ def validate_runtime_profile(value: dict) -> AIRuntimeProfile:
         retrieval_profile=retrieval_profile,
         answer_behavior=answer_behavior,
         fallback_profile_key=fallback,
-        reasoning=_bounded_reasoning(value.get("reasoning")),
+        reasoning=_bounded_reasoning(value.get("reasoning"), provider),
     )
 
 

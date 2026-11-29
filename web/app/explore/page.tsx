@@ -21,7 +21,7 @@ import {
   SectionHeading,
 } from "@/components/ui";
 import { SiteFooter } from "@/components/site-footer";
-import { ExploreAskClient, type LibraryScope } from "@/components/explore-ask-client";
+import { AskLibraryView } from "./ask/ask-library-view";
 import { ExploreLanding } from "@/components/explore-landing";
 import { SemanticResultActions } from "@/components/semantic-result-actions";
 import { SearchClickTracker, UsageTracker } from "@/components/usage-tracker";
@@ -64,22 +64,7 @@ export default async function ExplorePage({
   const requestedMode = firstParam(params.mode);
   const mode = requestedMode === "semantic" || requestedMode === "ask" ? requestedMode : "exact";
   if (mode === "ask") {
-    const requestedContext = firstParam(params.context) ?? "global";
-    const allowedContexts = new Set<LibraryScope["context"]>([
-      "global", "works", "scholars", "disciplines", "subdisciplines", "theories", "topics", "reading_paths",
-    ]);
-    const context = allowedContexts.has(requestedContext as LibraryScope["context"])
-      ? requestedContext as LibraryScope["context"]
-      : "global";
-    return <AskLibraryPage
-      query={query}
-      scope={{
-        context,
-        ids: listParam(params.id),
-        asset_id: firstParam(params.asset_id),
-        visibility: "public",
-      }}
-    />;
+    return <AskLibraryView params={params} />;
   }
   if (mode === "semantic") {
     const semanticFilters: SearchFilters = {
@@ -292,7 +277,7 @@ export default async function ExplorePage({
               </strong>
               <form className="sort-form" action="/explore/original">
                 {preservedForSort.map(([name, value]) => <input type="hidden" name={name} value={value} key={`${name}-${value}`} />)}
-                <select name="sort" aria-label="结果排序" defaultValue={sort}><option value="relevance">相关性降序</option><option value="newest">最新入库</option><option value="year">出版年份</option></select><button type="submit">应用</button>
+                <select data-stl-select name="sort" aria-label="结果排序" defaultValue={sort}><option value="relevance">相关性降序</option><option value="newest">最新入库</option><option value="year">出版年份</option></select><button type="submit">应用</button>
               </form>
               <div>
                 <Link
@@ -784,17 +769,6 @@ function documentTypeLabel(value: string) {
     thesis: "学位论文",
     report: "研究报告",
   }[value] ?? value;
-}
-
-function AskLibraryPage({ query, scope }: { query: string; scope: LibraryScope }) {
-  return (
-    <>
-      <div className="page-shell explore-page ask-library-page">
-        <ExploreAskClient initialQuestion={query} initialScope={scope} />
-      </div>
-      <SiteFooter />
-    </>
-  );
 }
 
 function FilterGroup({

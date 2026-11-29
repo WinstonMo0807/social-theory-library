@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 
 from catalog.services.discovery_sessions import (
     cancel_session, create_session, expand_session, get_session, normalize_filters,
-    serialize_session, session_access, retry_session, DISPLAY_SORTS,
+    serialize_session, session_access, retry_session, DISPLAY_SORTS, DEFAULT_PASSAGE_LIMIT,
 )
 from catalog.services.api_contract import (
     CANONICAL_DISCOVERY_ENDPOINT,
@@ -106,6 +106,17 @@ class DiscoveryAttributionSerializer(serializers.Serializer):
     notice = serializers.CharField()
 
 
+class ObservedSectionSerializer(serializers.Serializer):
+    document_revision_id = serializers.UUIDField()
+    role = serializers.CharField()
+    exact = serializers.CharField(trim_whitespace=False)
+    page = serializers.IntegerField(min_value=1)
+    last_page = serializers.IntegerField(min_value=1)
+    start = serializers.IntegerField(min_value=0)
+    end = serializers.IntegerField(min_value=1)
+    page_sha256 = serializers.CharField()
+
+
 class DiscoveryPassageSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     is_new = serializers.BooleanField(required=False)
@@ -130,6 +141,8 @@ class DiscoveryPassageSerializer(serializers.Serializer):
     deep_context = serializers.DictField(required=False)
     bibliography = DiscoveryBibliographySerializer(required=False)
     section_title = serializers.CharField(required=False, allow_blank=True)
+    observed_section = ObservedSectionSerializer(required=False)
+    source_outline_path = serializers.ListField(child=serializers.CharField(), required=False)
     attribution = DiscoveryAttributionSerializer(required=False)
 
 
@@ -278,9 +291,9 @@ class DiscoveryView(APIView):
         return annotate_response(response, canonical_endpoint=CANONICAL_DISCOVERY_ENDPOINT,
                                  deprecated=isinstance(self, LegacyDiscoverySearchView))
 
-    def payload(self, request, session):
+    def payload(self, request, session, *, sort=None):
         try:
-            limit = int(request.query_params.get("limit", 3))
+            limit = int(request.query_params.get("limit", DEFAULT_PASSAGE_LIMIT))
         except (TypeError, ValueError):
             raise ValidationError({"limit": "每页数量必须为整数。"})
         payload = serialize_session(
@@ -288,7 +301,7 @@ class DiscoveryView(APIView):
             session_access(session, request),
             cursor=request.query_params.get("cursor", ""),
             limit=limit,
-            sort=request.query_params.get("sort", "relevance"),
+            sort=request.query_params.get("sort", "relevance") if sort is None else sort,
         )
         payload["api_version"] = api_version()
         payload["canonical_endpoint"] = CANONICAL_DISCOVERY_ENDPOINT
@@ -378,14 +391,24 @@ class LegacyDiscoverySearchView(DiscoveryView):
         for key in ("year_min", "year_max"):
             if key in filters:
                 filters[key] = request.query_params.get(key)
+        from catalog.services.discovery_sessions import DISPLAY_SORTS
+
+        requested_sort = request.query_params.get("sort", "relevance")
+        sort = {"year": "year_desc", "newest": "relevance"}.get(requested_sort, requested_sort)
+        if sort not in DISPLAY_SORTS:
+            raise ValidationError({"sort": "请选择相关度或出版年份排序。"})
         session, token = create_session(request, request.query_params.get("q", ""), normalize_filters(filters))
-        payload = self.payload(request, session)
+        payload = self.payload(request, session, sort=sort)
         payload.update({"access_token": token, "results": payload["passages"], "groups": {},
                         "stance_counts": {}, "q": session.query, "engine": "discovery_v308",
                         "search_version": "3.0.8", "status_url": f"/api/catalog/discovery-search/{session.id}/",
                         "api_version": api_version(), "canonical_endpoint": CANONICAL_DISCOVERY_ENDPOINT,
                         "deprecated": True,
                         "compatibility_notice": "观点检索已升级为异步三通道检索，请读取 status_url 获取原文、知识与策展结果；旧立场分组已退役。"})
+        if requested_sort == "newest":
+            payload["compatibility_notice"] += " 旧版入馆时间排序已退役，本次按相关度返回。"
+        if sort != "relevance":
+            payload["status_url"] += f"?sort={sort}"
         response = Response(payload, status=202, headers={"Location": payload["status_url"]})
         return annotate_response(
             response,

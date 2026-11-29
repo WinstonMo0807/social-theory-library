@@ -413,6 +413,11 @@ def _withdraw_edition(edition: Edition, actor=None, reason: str = "") -> Edition
     edition.state = PublicationState.WITHDRAWN
     edition.withdrawn_at = now
     edition.save(update_fields=["state", "withdrawn_at", "updated_at"])
+    # Invalidate knowledge blocks immediately after the authoritative
+    # withdrawal. Public projection cleanup remains asynchronous, while
+    # current reads and compilation see the stale dependency at once.
+    from catalog.services.knowledge_workspace import invalidate_source
+    invalidate_source("work", edition.work_id)
     knowledge_event = create_catalog_publication_event(
         edition,
         event_type="catalog_withdrawn",

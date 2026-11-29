@@ -442,6 +442,7 @@ def test_published_reading_path_explicit_semantics_publish_through_revision(
     stage = reading_path.stages.get()
     item = reading_path.items.get()
     api_client.force_authenticate(user=admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
 
     drafted = editorial_request(api_client, "patch",
         f"/api/catalog/admin/theory-system/reading-paths/{reading_path.id}/",

@@ -51,8 +51,8 @@ def collection_queries(*, search="", kind="", state="", since=None, actor=None, 
         selected=entries.filter(restored_at__isnull=not restored)
         if restored:
             for config in LIFECYCLE_MODELS.values():
-                if config.status_field:
-                    selected=selected.exclude(model_label=config.model._meta.label_lower,object_id__in=config.model.objects.filter(**{config.status_field:config.archived_value}).values("pk"))
+                if config.archive_lookup_field:
+                    selected=selected.exclude(model_label=config.model._meta.label_lower,object_id__in=config.model.objects.filter(**{config.archive_lookup_field:config.archived_value}).values("pk"))
         restore_event=AuditEvent.objects.annotate(normalized_object=Replace(F("object_id"),Value("-"),Value(""))).filter(action="record.restore",
             object_type=OuterRef("model_label"),normalized_object=Replace(Cast(OuterRef("object_id"),output_field=CharField()),Value("-"),Value(""))).order_by("-created_at","-id")
         actor_name=Subquery(restore_event.values("actor__display_name")[:1]) if restored else F("deleted_by__display_name")
@@ -64,9 +64,9 @@ def collection_queries(*, search="", kind="", state="", since=None, actor=None, 
         queries.append(filter_recovery_rows(query,operator,reason).values(*FIELDS))
     if state in ("", "archived"):
         for key, config in LIFECYCLE_MODELS.items():
-            if not config.status_field or kind and key != kind:
+            if not config.archive_lookup_field or kind and key != kind:
                 continue
-            query = filter_related_objects(config.model.objects.filter(**{config.status_field:config.archived_value}),actor).order_by()
+            query = filter_related_objects(config.model.objects.filter(**{config.archive_lookup_field:config.archived_value}),actor).order_by()
             # A previously restored record is shown in the current archived group only.
             if search:
                 query = query.filter(**{config.name_field + "__icontains":search})
@@ -227,7 +227,7 @@ def source_file_check(obj, kind):
 def detail(kind, identifier, actor, *, locked=None, check_files=False):
     config,obj,entry=locked or object_and_entry(kind,identifier,actor=actor)
     deleted=bool(entry and entry.restored_at is None)
-    archived=bool(obj and config.status_field and getattr(obj,config.status_field)==config.archived_value)
+    archived=bool(obj and config.archive_lookup_field and getattr(obj,config.archive_lookup_field)==config.archived_value)
     state="deleted" if deleted else "archived" if archived else "restored"
     from .recycle_related import destination, name_summary, history_query, history_payload
     from .recycle_names import rename_info
@@ -235,6 +235,8 @@ def detail(kind, identifier, actor, *, locked=None, check_files=False):
     names=name_summary(kind,obj,actor)
     rename=rename_info(kind,obj,actor,restoring=True)
     blockers=[row["detail"] for row in deps if row["blocking"]]
+    if archived and not deleted and not config.status_field:
+        blockers.append("此归档记录由人物管理维护，请在人物管理中核对其权威状态。")
     if names["limited"]:blockers.append("同名对象超过500个，本次未完成身份比较，请先沿原管理入口整理同名记录。")
     if obj is None:
         blockers.append("原数据库对象缺失，不能从回收标记重建。请核对备份与历史。")

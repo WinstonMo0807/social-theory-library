@@ -169,7 +169,38 @@ def _remove_stale_asset_documents(asset_id: str, current_ids: set[str], *, catal
     return len(stale_ids)
 
 
-def index_asset(asset: Asset, *, is_public: bool | None = None, catalog_revision=None) -> dict:
+def _passage_payload_is_current(asset_id, revision_id, passages):
+    """A completed write may outlive the worker's polling deadline."""
+    remaining = {row["id"]: row for row in passages}
+    total = len(passages)
+    if len(remaining) != total or not total:
+        return False
+    offset = 0
+    while remaining:
+        response = httpx.post(
+            f"{settings.MEILISEARCH_URL.rstrip('/')}/indexes/passages/documents/fetch",
+            headers=_headers(),
+            json={
+                "filter": f'asset_id = "{asset_id}" AND catalog_revision_id = "{revision_id}"',
+                "offset": offset, "limit": 128,
+            },
+            timeout=30,
+        )
+        response.raise_for_status()
+        body = response.json()
+        rows = body.get("results")
+        if body.get("total") != total or not rows:
+            return False
+        for row in rows:
+            expected = remaining.pop(row["id"], None)
+            if expected is None or row != expected:
+                return False
+        offset += len(rows)
+    return offset == total
+
+
+def index_asset(asset: Asset, *, is_public: bool | None = None, catalog_revision=None,
+                verify_existing: bool = False) -> dict:
     if is_public is False:
         return {"backend": "staging-only", "documents": 0, "reason": "awaiting_formal_fulltext_publication"}
     work = asset.edition.work
@@ -249,6 +280,9 @@ def index_asset(asset: Asset, *, is_public: bool | None = None, catalog_revision
                 "documents": 0,
                 "removed_stale_documents": removed,
             }
+        if verify_existing and _passage_payload_is_current(str(asset.id), revision_id, passages):
+            return {"backend": "meilisearch", "documents": len(passages),
+                    "removed_stale_documents": 0, "verified_existing": True}
         response = httpx.post(
             f"{settings.MEILISEARCH_URL.rstrip('/')}/indexes/passages/documents",
             headers=_headers(),

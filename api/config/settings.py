@@ -273,7 +273,7 @@ SPECTACULAR_SETTINGS = {
 }
 
 REST_FRAMEWORK = {
-    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_SCHEMA_CLASS": "common.openapi.LibraryAutoSchema",
     "DEFAULT_RENDERER_CLASSES": ("config.renderers.ContractJSONRenderer", "rest_framework.renderers.BrowsableAPIRenderer"),
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "accounts.authentication.VersionedJWTAuthentication",
@@ -392,13 +392,15 @@ NAS_ON_DEMAND_ENABLED = env_bool("NAS_ON_DEMAND_ENABLED", False)
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TASK_TIME_LIMIT = 60 * 60
-CELERY_IMPORTS = ("distribution.storage_tasks",)
+CELERY_IMPORTS = ("distribution.storage_tasks", "catalog.intelligence_tasks")
 INGESTION_TASK_QUEUE = os.getenv("INGESTION_TASK_QUEUE", "ingestion").strip() or "ingestion"
 SEARCH_EVALUATION_TASK_QUEUE = os.getenv("SEARCH_EVALUATION_TASK_QUEUE", "celery").strip() or "celery"
 QUERY_LEXICON_TASK_QUEUE = os.getenv("QUERY_LEXICON_TASK_QUEUE", "celery").strip() or "celery"
 DISCOVERY_ENABLED = env_bool("DISCOVERY_ENABLED", False)
 DISCOVERY_QUERY_TASK_QUEUE = os.getenv("DISCOVERY_QUERY_TASK_QUEUE", "discovery_query").strip() or "discovery_query"
 DISCOVERY_INDEX_TASK_QUEUE = os.getenv("DISCOVERY_INDEX_TASK_QUEUE", "discovery_index").strip() or "discovery_index"
+DISCOVERY_INDEX_SLICE_SECONDS = max(1, min(30, int(os.getenv("DISCOVERY_INDEX_SLICE_SECONDS", "2"))))
+DISCOVERY_INDEX_KEYWORD_ONLY = os.getenv("DISCOVERY_INDEX_KEYWORD_ONLY", "0").strip().lower() in {"1", "true", "yes"}
 DISCOVERY_MAX_QUEUED_QUERIES = max(2, min(24, int(os.getenv("DISCOVERY_MAX_QUEUED_QUERIES", "12"))))
 DISCOVERY_INFERENCE_URL = os.getenv("DISCOVERY_INFERENCE_URL", "http://discovery-inference:8091")
 DISCOVERY_INFERENCE_ALLOWED_HOSTS = os.getenv("DISCOVERY_INFERENCE_ALLOWED_HOSTS", "discovery-inference,127.0.0.1,localhost")
@@ -408,6 +410,10 @@ DISCOVERY_EMBEDDING_DIMENSIONS = max(
     min(4096, int(os.getenv("DISCOVERY_EMBEDDING_DIMENSIONS", "384"))),
 )
 CELERY_TASK_ROUTES = {
+    "catalog.knowledge.refresh_compilations": {"queue": "intelligence"},
+    "catalog.intelligence.refresh_source": {"queue": "intelligence"},
+    "catalog.intelligence.structure": {"queue": "structure"},
+    "catalog.intelligence.execute": {"queue": "intelligence"},
     "accounts.tasks.deliver_account_link": {"queue": "celery"},
     "catalog.tasks.run_discovery_search": {"queue": DISCOVERY_QUERY_TASK_QUEUE},
     "catalog.tasks.run_discovery_deep": {"queue": DISCOVERY_QUERY_TASK_QUEUE},
@@ -1009,6 +1015,7 @@ PUBLIC_API_URL = os.getenv("PUBLIC_API_URL", "http://localhost:8000")
 REQUIRE_CLOUD_FOR_PUBLICATION = env_bool("REQUIRE_CLOUD_FOR_PUBLICATION", False)
 ALLOW_LOCAL_PUBLIC_ASSET_ACCESS = env_bool("ALLOW_LOCAL_PUBLIC_ASSET_ACCESS", DEBUG)
 X_ACCEL_REDIRECT_ENABLED = env_bool("X_ACCEL_REDIRECT_ENABLED", False)
+PROXY_STREAM_LIBRARY_FILES = env_bool("PROXY_STREAM_LIBRARY_FILES", False)
 X_ACCEL_REDIRECT_PREFIX = os.getenv("X_ACCEL_REDIRECT_PREFIX", "/__protected_assets/")
 HEAVY_TASK_WINDOW_START = max(0, min(int(os.getenv("HEAVY_TASK_WINDOW_START", "1")), 23))
 HEAVY_TASK_WINDOW_END = max(0, min(int(os.getenv("HEAVY_TASK_WINDOW_END", "7")), 23))
@@ -1237,3 +1244,20 @@ if PUBLIC_DEPLOYMENT_MODE:
         production_errors.append("X_ACCEL_REDIRECT_PREFIX 必须是安全的站内绝对路径并以 / 结尾")
     if production_errors:
         raise ImproperlyConfigured("公网安全配置不完整：" + "；".join(production_errors))
+
+# Mac intelligence candidate: no activation of existing production tasks/models.
+MAC_INTELLIGENCE_ENABLED = env_bool("MAC_INTELLIGENCE_ENABLED", False)
+MAC_KNOWLEDGE_AUXILIARY_ENABLED = env_bool("MAC_KNOWLEDGE_AUXILIARY_ENABLED", False)
+MAC_BOUNDED_RESEARCH_ENABLED = env_bool("MAC_BOUNDED_RESEARCH_ENABLED", False)
+MAC_RESEARCH_EVIDENCE_TOKENS = min(8000, max(1024, int(os.getenv("MAC_RESEARCH_EVIDENCE_TOKENS", "8000"))))
+STL_NATIVE_API_KEY = os.getenv("STL_NATIVE_API_KEY", "")
+INTELLIGENCE_CONTEXT_TOKENS = max(1024, int(os.getenv("INTELLIGENCE_CONTEXT_TOKENS", "65536")))
+INTELLIGENCE_EXECUTION = os.getenv("INTELLIGENCE_EXECUTION", "local").strip().lower()
+if INTELLIGENCE_EXECUTION not in {"local", "remote"}:
+    raise ValueError("INTELLIGENCE_EXECUTION must be local or remote.")
+INTELLIGENCE_PROVIDER_CONCURRENCY = max(1, int(os.getenv("INTELLIGENCE_PROVIDER_CONCURRENCY", "1")))
+if MAC_INTELLIGENCE_ENABLED:
+    CELERY_BEAT_SCHEDULE["refresh-knowledge-compilations"] = {
+        "task": "catalog.knowledge.refresh_compilations", "schedule": 300.0,
+        "options": {"queue": "intelligence", "expires": 3600},
+    }

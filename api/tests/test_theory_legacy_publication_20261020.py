@@ -1,6 +1,8 @@
 """Legacy public source regressions, written for final acceptance; not run here."""
+from hashlib import sha256
 from uuid import uuid4
 
+from tests.v304_helpers import replace_fixture_revision
 import pytest
 from django.test import RequestFactory
 
@@ -34,7 +36,7 @@ def source(*, primary=True):
     )
     asset = Asset.objects.create(
         edition=edition, kind="normalized", status="ready", validation_status="valid",
-        access_status="public", file=f"test/legacy-{uuid4()}.pdf", sha256="a" * 64, page_count=1,
+        access_status="public", file=f"test/legacy-{uuid4()}.pdf", sha256=sha256(str(edition.pk).encode()).hexdigest(), page_count=1,
     )
     Page.objects.create(asset=asset, index=1, text="隔离测试原文", text_source="embedded", width=600, height=900)
     activate_catalog_revision(edition, reader_asset=asset)
@@ -118,7 +120,7 @@ def test_public_legacy_paths_mask_unavailable_source(api_client, unavailable):
         _other_work, other_edition, _other_asset = source()
         revision = edition.active_catalog_revision
         revision.document_revision = other_edition.active_catalog_revision.document_revision
-        revision.save(update_fields=["document_revision"])
+        revision = replace_fixture_revision(revision)
 
     for row in evidence_rows(api_client, left, right, relation, event):
         assert row["evidence_text"] == ""

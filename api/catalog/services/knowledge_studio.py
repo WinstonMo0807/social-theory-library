@@ -104,7 +104,7 @@ PUBLIC_MODULE_FIELDS = {
         ("核心作品", ("works",)),
         ("核心观点与批评回应", ("curated_claims",)),
         ("理论贡献", ("knowledge_nodes",)),
-        ("建议阅读顺序", ("curated",)),
+        ("建议阅读顺序", ("paths",)),
     ),
     "discipline": (
         ("学科介绍", ("description", "introduction")),

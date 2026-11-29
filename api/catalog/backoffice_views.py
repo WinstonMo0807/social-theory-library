@@ -481,7 +481,7 @@ class TopicPreviewCurationSerializer(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise ValidationError("主题预览只接受明确的编排字段。")
+            raise ValidationError({"non_field_errors": ["主题预览只接受明确的编排字段。"]})
         values = super().to_internal_value(data)
         return {key: [str(item) for item in value] if isinstance(value, list) else str(value) if value else None
             for key, value in values.items()}
@@ -493,7 +493,7 @@ class TopicPreviewRequestSerializer(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise ValidationError("主题预览只接受上级主题与编排选择，不保存任何资料。")
+            raise ValidationError({"non_field_errors": ["主题预览只接受上级主题与编排选择，不保存任何资料。"]})
         result = super().to_internal_value(data)
         if result.get("parent") is not None:
             result["parent"] = str(result["parent"])
@@ -508,7 +508,7 @@ class ScholarPreviewRequestSerializer(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise ValidationError("学者预览只接受原文、作品和阅读路径选择。")
+            raise ValidationError({"non_field_errors": ["学者预览只接受原文、作品和阅读路径选择。"]})
         values = super().to_internal_value(data)
         return {key: [str(item) for item in value] if isinstance(value, list) else str(value) if value else None for key, value in values.items()}
 

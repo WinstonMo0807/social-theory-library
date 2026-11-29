@@ -20,6 +20,7 @@ REFERENCE_LIMIT = 500
 PERSON_REFERENCES = (
     (models.Person, "merged_into", "已有合并来源"),
     (models.PersonNameVariant, "person", "规范名称变体"),
+    (models.Entity, "person", "知识实体绑定"),
     (models.ScholarProfile, "person", "学者档案"),
     (models.Contribution, "person", "书目贡献关系"),
     (models.PersonKnowledgeRelation, "person", "旧知识关系"),

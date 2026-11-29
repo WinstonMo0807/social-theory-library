@@ -4,7 +4,7 @@ from django.core.files.base import ContentFile
 
 from accounts.models import User
 from catalog.models import Asset, Edition, Person, RecycleEntry, Work
-from catalog.recycle_workspace import directory, source_file_check
+from catalog.recycle_workspace import detail, directory, source_file_check
 from ingestion.models import AuditEvent
 
 
@@ -36,6 +36,8 @@ def test_archived_operator_comes_from_original_event_without_inventing_reason(ad
     assert result["count"] == 1
     assert result["results"][0]["actor_id"] == str(admin_user.pk)
     assert result["results"][0]["reason"] == ""
+    archived = detail("person", person.pk, admin_user)
+    assert archived["record_state"] == "archived" and not archived["can_restore"]
     assert directory(actor=admin_user, state="archived", reason="误删")["count"] == 0
 
 

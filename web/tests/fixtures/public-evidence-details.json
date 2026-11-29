@@ -1,0 +1,352 @@
+{
+  "scholars": {
+    "id": "scholar-profile-fixture",
+    "person_id": "scholar-fixture",
+    "slug": "pierre-bourdieu",
+    "href": "/scholars/pierre-bourdieu",
+    "person": {
+      "id": "scholar-fixture",
+      "preferred_name": "皮埃尔·布迪厄",
+      "original_name": "Pierre Bourdieu",
+      "birth_year": null,
+      "death_year": null,
+      "biography": "",
+      "portrait": "",
+      "portrait_media": null,
+      "aliases": []
+    },
+    "short_description": "",
+    "affiliations": [],
+    "key_concerns": [],
+    "nationalities": [],
+    "occupations": [],
+    "matched_alias": "",
+    "fields": [],
+    "schools": [],
+    "work_count": 0,
+    "authored_work_count": 0,
+    "profile_state": "sparse",
+    "profile_prose": {},
+    "works": {
+      "count": 0,
+      "page": 1,
+      "page_size": 12,
+      "total_pages": 0,
+      "next": null,
+      "previous": null,
+      "results": []
+    },
+    "concepts": {
+      "count": 0,
+      "page": 1,
+      "page_size": 12,
+      "total_pages": 0,
+      "next": null,
+      "previous": null,
+      "results": []
+    },
+    "questions": {
+      "count": 0,
+      "page": 1,
+      "page_size": 12,
+      "total_pages": 0,
+      "next": null,
+      "previous": null,
+      "results": []
+    },
+    "topics": {
+      "count": 0,
+      "page": 1,
+      "page_size": 12,
+      "total_pages": 0,
+      "next": null,
+      "previous": null,
+      "results": []
+    },
+    "recommended_works": [],
+    "paths": {
+      "count": 0,
+      "page": 1,
+      "page_size": 12,
+      "total_pages": 0,
+      "next": null,
+      "previous": null,
+      "results": []
+    },
+    "timeline": {
+      "count": 0,
+      "page": 1,
+      "page_size": 12,
+      "total_pages": 0,
+      "next": null,
+      "previous": null,
+      "results": []
+    },
+    "relations": {
+      "count": 0,
+      "page": 1,
+      "page_size": 12,
+      "total_pages": 0,
+      "next": null,
+      "previous": null,
+      "results": []
+    },
+    "sources": {
+      "count": 0,
+      "page": 1,
+      "page_size": 12,
+      "total_pages": 0,
+      "next": null,
+      "previous": null,
+      "results": []
+    },
+    "evidence": {
+      "count": 0,
+      "page": 1,
+      "page_size": 12,
+      "total_pages": 0,
+      "next": null,
+      "previous": null,
+      "results": []
+    },
+    "featured_quote": null,
+    "public_revision": {
+      "token": "legacy:fixture",
+      "id": null,
+      "number": null,
+      "published_at": null,
+      "change_note": "旧正式档案；读取不创建版本。"
+    },
+    "period_notice": "时期按已知生卒年份区间交叠筛选，不代表思想活跃期；仅有一个年份时按该年，年代未知者不归入时期。",
+    "graph_href": "/theories/graph?center_kind=scholar&center=scholar-profile-fixture",
+    "research_href": "/explore?mode=ask&context=scholars&id=scholar-fixture",
+    "disambiguation": [],
+    "candidate_access": {
+      "allowed": false,
+      "requested": false,
+      "review_href": "",
+      "notice": "待审关系仅供具有原文查看及知识编辑权限的编辑核对；不计入正式关系。"
+    },
+    "candidate_relations": null,
+    "filters": {
+      "section": "evidence",
+      "role": [],
+      "relation_type": [],
+      "relation_direction": "all"
+    },
+    "counts": {
+      "works": 0,
+      "concepts": 0,
+      "questions": 0,
+      "timeline": 0,
+      "relations": 0,
+      "topics": 0,
+      "paths": 0,
+      "sources": 0,
+      "evidence": 0
+    },
+    "facets": {
+      "roles": [
+        {
+          "value": "author",
+          "label": "作者",
+          "count": 0
+        },
+        {
+          "value": "chief_editor",
+          "label": "主编",
+          "count": 0
+        },
+        {
+          "value": "editor",
+          "label": "编者",
+          "count": 0
+        },
+        {
+          "value": "translator",
+          "label": "译者",
+          "count": 0
+        },
+        {
+          "value": "annotator",
+          "label": "校注",
+          "count": 0
+        },
+        {
+          "value": "photographer",
+          "label": "摄影",
+          "count": 0
+        },
+        {
+          "value": "advisor",
+          "label": "导师",
+          "count": 0
+        },
+        {
+          "value": "subject",
+          "label": "研究对象",
+          "count": 0
+        },
+        {
+          "value": "other",
+          "label": "其他贡献者",
+          "count": 0
+        }
+      ],
+      "relation_types": []
+    },
+    "knowledge_nodes": [],
+    "curated_claims": {
+      "core_viewpoint": [],
+      "major_criticism": [],
+      "major_response": []
+    }
+  },
+  "topics": {
+    "id": "topic-cleared",
+    "slug": "cleared-evidence",
+    "name": "测试主题",
+    "href": "/topics/cleared-evidence",
+    "description": "",
+    "problem_statement": "",
+    "hero_image": "",
+    "cover_media": null,
+    "tags": [],
+    "matched_alias": "",
+    "parent": null,
+    "work_count": 0,
+    "edition_count": 0,
+    "scholar_count": 0,
+    "question_count": 0,
+    "profile_state": "sparse",
+    "public_revision": {
+      "token": "legacy:fixture",
+      "id": null,
+      "number": null,
+      "published_at": null,
+      "change_note": "既有已发布主题；读取不创建版本。"
+    },
+    "introduction": {
+      "description": "",
+      "problem_statement": "",
+      "formation_context": "",
+      "core_questions": [],
+      "research_dimensions": [],
+      "methods": []
+    },
+    "questions": {
+      "count": 0,
+      "page": 1,
+      "page_size": 12,
+      "total_pages": 0,
+      "next": null,
+      "previous": null,
+      "results": []
+    },
+    "concepts": {
+      "count": 0,
+      "page": 1,
+      "page_size": 12,
+      "total_pages": 0,
+      "next": null,
+      "previous": null,
+      "results": []
+    },
+    "works": {
+      "count": 0,
+      "page": 1,
+      "page_size": 12,
+      "total_pages": 0,
+      "next": null,
+      "previous": null,
+      "results": []
+    },
+    "scholars": {
+      "count": 0,
+      "page": 1,
+      "page_size": 12,
+      "total_pages": 0,
+      "next": null,
+      "previous": null,
+      "results": []
+    },
+    "articles": {
+      "count": 0,
+      "page": 1,
+      "page_size": 12,
+      "total_pages": 0,
+      "next": null,
+      "previous": null,
+      "results": []
+    },
+    "paths": {
+      "count": 0,
+      "page": 1,
+      "page_size": 12,
+      "total_pages": 0,
+      "next": null,
+      "previous": null,
+      "results": []
+    },
+    "evidence": {
+      "count": 0,
+      "page": 1,
+      "page_size": 12,
+      "total_pages": 0,
+      "next": null,
+      "previous": null,
+      "results": []
+    },
+    "featured_quote": null,
+    "filters": {
+      "section": "evidence",
+      "question_type": "all",
+      "availability": "all",
+      "reading": "all",
+      "sort": "relevance"
+    },
+    "work_facets": {
+      "all": 0,
+      "readable": 0,
+      "no_fulltext": 0,
+      "planned": 0
+    },
+    "feedback_href": "/feedback?category=content&path=%2Ftopics%2Fcleared-evidence",
+    "graph_href": "/theories/graph?center_kind=topic&center=topic-cleared",
+    "research_href": "/explore?mode=ask&context=topics&id=topic-cleared",
+    "discussion_notice": "讨论数为该规范问题明确关联、已发布且有当前公开原文支持的编辑立场与批评；回应数仅统计编辑回应，不含私人研究或读者活动。",
+    "children": [],
+    "breadcrumbs": [],
+    "counts": {
+      "questions": 0,
+      "works": 0,
+      "scholars": 0,
+      "concepts": 0,
+      "articles": 0,
+      "paths": 0,
+      "evidence": 0
+    },
+    "unavailable_links": [],
+    "unavailable_notice": "",
+    "legacy": {
+      "timeline": [],
+      "research_dimensions": [],
+      "methods": [],
+      "subdisciplines": [],
+      "linked_theories": [],
+      "related_scholars": [],
+      "curated_works": {
+        "foundational": [],
+        "recent": []
+      },
+      "reading_paths": [],
+      "theory_nodes": []
+    },
+    "knowledge_nodes": [],
+    "curated_claims": {
+      "core_viewpoint": [],
+      "major_criticism": [],
+      "major_response": []
+    }
+  }
+}

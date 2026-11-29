@@ -34,6 +34,8 @@ class AdminTopicMergePreviewView(AdminPrivateResponseMixin, APIView):
 
 
 class AdminTopicMergeView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("POST",)
+
     permission_classes = [CanMergeAuthority]
 
     def post(self, request, pk):

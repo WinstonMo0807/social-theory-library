@@ -14,7 +14,7 @@ import httpx
 from django.conf import settings
 from django.db import DatabaseError
 
-from catalog.models import SemanticChunk
+from catalog.models import QueryLexiconState, SemanticChunk
 from catalog.services.query_lexicon.search import resolve_search_query
 from catalog.services.query_lexicon.sync import QueryLexiconInvariantError
 from catalog.services.semantic_indexing import active_semantic_index_uid
@@ -180,6 +180,7 @@ def analyze_query(
         )
     except (
         DatabaseError,
+        QueryLexiconState.DoesNotExist,
         QueryLexiconInvariantError,
         RuntimeError,
         TypeError,

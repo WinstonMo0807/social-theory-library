@@ -34,7 +34,7 @@ export function WorkDetailEvidence({ work, preview }: { work: Work; preview: boo
                             <p>{evidence.text}</p>
                             <footer>
                               <span>{author ? `${author} · ` : ""}《{evidence.source.work_title}》 · {pageLabel}</span>
-                              {preview ? <span>预览中不打开公开 Reader</span> : (
+                              {preview ? <span>发布后可打开原文</span> : (
                                 <Link href={evidence.reader_url}>
                                   查看原文 <ArrowRight size={14} />
                                 </Link>
@@ -78,7 +78,7 @@ export function WorkDetailEvidence({ work, preview }: { work: Work; preview: boo
                         </div>
                       ))}
                     </div>
-                  ) : <p className="empty-state">该关系已确认，页码证据仍待补充。</p>}
+                  ) : <p className="empty-state">这条关联已经确认，原文页码待补。</p>}
                 </article>
               ))}
             </div>

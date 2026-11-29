@@ -2,6 +2,7 @@
 from io import BytesIO
 from types import SimpleNamespace
 
+from tests.v304_helpers import replace_fixture_revision
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
@@ -27,7 +28,7 @@ def fixture(reader, admin, *, cover=True):
         media, _ = ingest_image(SimpleUploadedFile("synthetic-cover.png", data.getvalue(), content_type="image/png"), actor=admin)
         rendition = build_rendition(media.pk, width=320, kind="cover")
         revision.snapshot["work"]["cover_media"] = media_rendition_snapshot(rendition, lambda row: f"/synthetic/{row.pk}/")
-    revision.save(update_fields=["snapshot"])
+    revision = replace_fixture_revision(revision)
     row = ReadingList.objects.create(user=reader, title="合成书单", description="仅供未来隔离验收")
     ReadingListItem.objects.create(reading_list=row, work=edition.work, order=1)
     return row, edition, revision

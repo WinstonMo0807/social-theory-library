@@ -23,7 +23,8 @@ from catalog.services.outline_labels import LABEL_ONLY, LABEL_RANGE, PRINTED_LAB
 from ingestion.models import AuditEvent, ProcessingJob
 
 
-PARSER_VERSION = "outline-v9-docling-geometry"
+PARSER_VERSION = "outline-v11-printed-page-roles"
+AUTOMATIC_NAVIGATION_PARSERS = {"outline-v9-docling-geometry", "outline-v10-native-hierarchy", PARSER_VERSION}
 HEADING = re.compile(r"^(?:第[一二三四五六七八九十百零\d]+[编部篇章节]|(?:chapter|part|section|appendix)\s+[\w一二三四五六七八九十]+|\d+(?:\.\d+){1,5}\s+)", re.I)
 CONTENTS = re.compile(r"^(?:目\s*[录錄]|contents|table\s+of\s+contents)$", re.I)
 ENTRY = re.compile(rf"^(?P<title>.+?)\s*(?:[.．·…_]{{2,}}|\s{{2,}}|\t)\s*(?P<label>{PRINTED_LABEL})\s*$")
@@ -201,6 +202,12 @@ def extract_outline(asset, path, *, progress=None):
     # body observations instead of treating the file index as evidence.
     label_pages = [{**page, "printed_label": ""} if file_sequence_labels and page["label_source"] == "pdf_page_labels" and not page["is_label_manual"] else page for page in pages]
     labels = OutlineLabels(label_pages, (asset.validation_details or {}).get("page_mapping"))
+    from .outline_page_roles import count_table, flat_contents, historical_table
+    page_texts = {page["index"]: page["text"] or "" for page in pages}
+    from .outline_slash_contents import SLASH_ENTRY, printed_slash_pages
+    slash_pages = printed_slash_pages(page_texts)
+    sequence, unresolved_sequence = flat_contents(page_texts)
+    sequence_pages = {proof["contents"]["page"] for proof in sequence}
     titles = defaultdict(list)
     headings, contents_rows = [], []
     contents_pages = set()
@@ -210,12 +217,19 @@ def extract_outline(asset, path, *, progress=None):
         lines = [line.strip() for line in page["text"].splitlines() if line.strip()]
         for line in lines:
             bookmark_observations.observe(page["index"], line)
+        dated = historical_table(page_texts[page["index"]], page["index"])
+        if dated:
+            outside = page["text"][:dated["start"]] + "\n" + page["text"][dated["end"]:]
+            lines = [line.strip() for line in outside.splitlines() if line.strip()]
         matches = [ENTRY.match(line) for line in lines]
         is_contents = (any(CONTENTS.match(_title(line)) for line in lines[:8])
             or any(CONTENTS.fullmatch(_title("".join(lines[i:i+2]))) for i in range(min(7, len(lines)-1)))
             or sum(bool(match) for match in matches) >= 3
             or page["index"]-1 in contents_pages and (any(matches) or any(line in {"目", "录", "錄"} for line in lines[:4])))
-        if is_contents:
+        if page["index"] in sequence_pages:
+            contents_pages.add(page["index"])
+            continue
+        if (is_contents or page["index"] in slash_pages) and not count_table(page_texts, page["index"]):
             contents_pages.add(page["index"])
             pending = ""
             for line_index, line in enumerate(lines):
@@ -225,7 +239,8 @@ def extract_outline(asset, path, *, progress=None):
                     or 0 < line_index < 8 and CONTENTS.fullmatch(_title("".join(lines[line_index-1:line_index+1])))):
                     pending = ""
                     continue
-                match = ENTRY.match(line) or TRAILING_PAGE.match(line)
+                slash_match = SLASH_ENTRY.fullmatch(line) if page["index"] in slash_pages else None
+                match = slash_match or ENTRY.match(line) or TRAILING_PAGE.match(line)
                 if match:
                     entry_title = _title(match.group("title"))
                     # A chapter synopsis belongs to the preceding entry, not
@@ -408,6 +423,16 @@ def extract_outline(asset, path, *, progress=None):
             last_page = page
         if status == "needs_review":
             diagnostics.append({"code": "contents_target_uncertain", "node_id": node["id"], "message": "目录页与正文落点需要人工核对。"})
+    for i, proof in enumerate(sequence, start=len(contents_rows)):
+        opening = proof["opening"]
+        if any(n["pdf_page"] == opening["page"] and _match_key(n["title"]) == _match_key(opening["exact"]) for n in nodes):
+            continue
+        node = _node(asset, i, opening["exact"], opening["page"], source="printed_contents",
+                     contents_page=proof["contents"]["page"])
+        node.update(calibration_status="matched", printed_sequence_proof=proof)
+        nodes.append(node)
+    if unresolved_sequence:
+        diagnostics.append({"code": "unresolved_printed_sequence", "entries": unresolved_sequence})
     existing_targets = {(_match_key(node["title"]), node["pdf_page"]) for node in nodes}
     existing_by_target = defaultdict(list)
     for node in nodes:
@@ -687,7 +712,7 @@ def adopt_outline(asset_id, *, revision_id, expected_revision, actor, restore=Fa
         raise ValueError("目录为空，请先添加并确认有效目录项。")
     if any(type(node.get("pdf_page")) is not int or not 1 <= node["pdf_page"] <= asset.page_count for node in revision.nodes):
         raise ValueError("仍有目录项缺少有效物理页落点，请先逐项校准。")
-    allowed = {"confirmed", "native", "matched", "generated"} if restore and revision.parser_version == PARSER_VERSION else {"confirmed", "native"}
+    allowed = {"confirmed", "native", "matched", "generated"} if restore and revision.parser_version in AUTOMATIC_NAVIGATION_PARSERS else {"confirmed", "native"}
     if any(node.get("calibration_status") not in allowed for node in revision.nodes):
         raise ValueError("仍有目录项未经明确确认，请核对候选后再采用。")
     # Adoption changes the edit precondition too. Otherwise two windows can
@@ -877,7 +902,8 @@ def run_outline_job(job_id, *, task_id):
             # Extraction is never a human review, even when matching produced
             # no warnings or the source contained structurally valid bookmarks.
             current.stats = {**current.stats, "result_revision_id": str(revision.pk), "node_count": len(nodes),
-                             "needs_review": not nodes or any(row.get("code") == "unresolved_contents" for row in automatic_diagnostics),
+                             "needs_review": not revision.reviewed,
+                             "unresolved_targets": not nodes or any(row.get("code") == "unresolved_contents" for row in automatic_diagnostics),
                              "automatic_active": revision.is_active, "stage": "complete"}
             current.save(update_fields=["status", "progress", "finished_at", "stats", "updated_at"])
             return current

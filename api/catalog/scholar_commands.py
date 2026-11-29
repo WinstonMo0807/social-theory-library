@@ -149,6 +149,8 @@ class PendingSaveStopSerializer(serializers.Serializer):
 
 
 class ScholarSaveReceiptView(PrivateAccountResponses, APIView):
+    editor_owner_methods = ("GET",)
+
     permission_classes = [CanAccessBackOffice]
 
     @extend_schema(responses=ScholarSaveReceipt)

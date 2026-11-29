@@ -5,7 +5,7 @@ from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
-from catalog.models import Asset, DocumentRevision, Edition, Page
+from catalog.models import Asset, DocumentRevision, Edition
 from ingestion.models import AuditEvent, ProcessingJob
 
 
@@ -41,30 +41,6 @@ class PausedOCRInventoryRow:
         return payload
 
 
-def _page_state(asset: Asset) -> tuple[tuple[int, ...], tuple[int, ...]]:
-    rows = list(asset.pages.order_by("index").values_list("index", "text_source"))
-    page_count = int(asset.page_count or (rows[-1][0] if rows else 0))
-    configured = (asset.validation_details or {}).get("ocr_required_page_indexes")
-    if isinstance(configured, list):
-        targets = tuple(
-            sorted(
-                {
-                    int(value)
-                    for value in configured
-                    if str(value).isdigit() and 1 <= int(value) <= page_count
-                }
-            )
-        )
-    else:
-        targets = tuple(range(1, page_count + 1))
-    completed = {
-        int(index)
-        for index, text_source in rows
-        if text_source in {Page.TextSource.OCR, Page.TextSource.HYBRID}
-    }
-    return targets, tuple(index for index in targets if index not in completed)
-
-
 def classify_paused_ocr_job(job: ProcessingJob) -> PausedOCRInventoryRow:
     """Classify one paused OCR job using database facts without mutating it."""
 
@@ -73,15 +49,16 @@ def classify_paused_ocr_job(job: ProcessingJob) -> PausedOCRInventoryRow:
     if job.status != ProcessingJob.Status.PAUSED:
         raise ValueError("Only paused OCR jobs can be classified by this inventory.")
 
+    from .processing import ocr_page_selection
+
     asset = job.asset
     if (job.stats or {}).get("requested_mode") in {"all_pages", "selected_pages"}:
         from .catalog_ocr import ensure_source_current
-        from .processing import _remaining_ocr_page_indexes
 
         if asset is None:
             return PausedOCRInventoryRow(str(job.pk), "", "obsolete", ("asset_missing",), (), ())
-        _count, target_count, remaining = _remaining_ocr_page_indexes(asset, job)
-        targets = tuple(range(1, target_count + 1))
+        _count, selected, remaining = ocr_page_selection(asset, job)
+        targets = tuple(selected)
         try:
             ensure_source_current(job)
         except ValueError:
@@ -114,7 +91,8 @@ def classify_paused_ocr_job(job: ProcessingJob) -> PausedOCRInventoryRow:
             remaining_page_indexes=(),
         )
 
-    targets, remaining = _page_state(asset)
+    _count, selected, pending = ocr_page_selection(asset, job)
+    targets, remaining = tuple(selected), tuple(pending)
     newer_job = (
         ProcessingJob.objects.filter(
             job_type=ProcessingJob.JobType.OCR,

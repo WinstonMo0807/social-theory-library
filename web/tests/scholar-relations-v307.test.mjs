@@ -2,7 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ScholarRelationNetwork } from "../components/scholar-relation-network.tsx";
+import { registerHooks } from "node:module";
+
+// The assertions cover relation direction and provenance. Browser tests load the stylesheet.
+const cssModules = registerHooks({
+  load(url, context, nextLoad) {
+    if (!url.endsWith(".module.css")) return nextLoad(url, context);
+    return { format: "module", source: "export default {};", shortCircuit: true };
+  },
+});
+const { ScholarRelationNetwork } = await import("../components/scholar-relation-network.tsx");
+cssModules.deregister();
 
 globalThis.React = React;
 const relation = {id:"shared-relation",source_scholar:"scholar-a",target_scholar:"scholar-b",source_name:"学者甲",target_name:"学者乙",source_slug:"scholar-a",target_slug:"scholar-b",relation_type:"influence",direction:"directed",summary:"可核对的关系说明",source:"合成测试文献第 12 页",status:"published",edit_version:"fixture"};
@@ -35,7 +45,7 @@ test("bidirectional and undirected relations render distinct arrow semantics",()
 test("an incomplete private relation preview remains visibly a draft",()=>{
   const html=render("scholar-a",{...relation,status:"draft",summary:"",source:"",has_unpublished_changes:true});
   assert.match(html,/草稿/);
-  assert.match(html,/尚未补充依据，保持草稿/);
+  assert.match(html,/这条关系还没有可公开的出处/);
   assert.doesNotMatch(html,/已发布/);
 });
 

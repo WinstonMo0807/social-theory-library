@@ -34,7 +34,7 @@ class StorageCommandInput(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise serializers.ValidationError("存储操作包含不支持的字段。")
+            raise serializers.ValidationError({"non_field_errors": ["存储操作包含不支持的字段。"]})
         return super().to_internal_value(data)
 
     def validate(self, attrs):
@@ -277,7 +277,7 @@ class StorageHistoryQuery(serializers.Serializer):
 
     def to_internal_value(self, data):
         if set(data) - set(self.fields) or any(len(data.getlist(key)) != 1 for key in data):
-            raise serializers.ValidationError("记录查询参数无效或重复。")
+            raise serializers.ValidationError({"non_field_errors": ["记录查询参数无效或重复。"]})
         return super().to_internal_value(data)
 
     def validate_as_of(self, value):
@@ -332,6 +332,8 @@ class VerificationHistoryView(AdminPrivateResponseMixin, APIView):
 
 
 class StorageCommandView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("POST",)
+
     permission_classes = [CanRunBackup]
     throttle_scope = "storage_maintenance"
 
@@ -351,6 +353,8 @@ class StorageBackupDetailView(AdminPrivateResponseMixin, APIView):
 
 
 class StorageReceiptView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [CanRunBackup]
 
     @extend_schema(operation_id="storage_command_receipt", responses=StorageCommandReceipt)

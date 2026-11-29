@@ -7,6 +7,12 @@ import re
 from urllib.parse import urlsplit
 
 
+def public_topic_curation(slug, name):
+    from catalog.models import KnowledgeNode
+    concept = KnowledgeNode.objects.create(node_type="concept", slug=slug, canonical_name_zh=name, status="published")
+    return {"concept_node_ids": [str(concept.pk)]}
+
+
 def editorial_request(client, method, path, *args, **kwargs):
     guarded = re.fullmatch(
         r"/api/catalog/admin/(?:scholars|topics|disciplines|subdisciplines|theory-system/(?:nodes|reading-paths))/[^/]+/",

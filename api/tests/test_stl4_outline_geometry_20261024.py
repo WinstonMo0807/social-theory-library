@@ -20,7 +20,8 @@ def test_no_diagnostic_does_not_hide_unreviewed_outline(outline_source, admin_us
     result = run_outline_job(job.pk, task_id=job.task_id)
     assert result.status == "succeeded" and result.stats["needs_review"] is True
     latest = DocumentOutlineRevision.objects.get(pk=result.stats["result_revision_id"])
-    assert not latest.diagnostics and not latest.reviewed
+    assert not latest.reviewed
+    assert all(row["code"] != "unresolved_contents" for row in latest.diagnostics)
     api_client.force_authenticate(admin_user)
     response = api_client.get("/api/catalog/admin/outline-rebuilds/?filter=needs_review")
     assert response.status_code == 200

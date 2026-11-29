@@ -62,8 +62,18 @@ def _integer(params, field, default, maximum):
 
 
 class DiscoveryIndexView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("POST",)
+
     permission_classes = [IsLibraryStaff]
     maintenance = False
+
+    editor_owner = OpenApiParameter(
+        "X-Editor-Owner",
+        str,
+        location=OpenApiParameter.HEADER,
+        required=True,
+        description="必须与当前登录编辑账户一致，用于阻止会话切换后的写请求。",
+    )
 
     @extend_schema(responses=IndexStatusSerializer, parameters=[
         OpenApiParameter("page", int), OpenApiParameter("page_size", int)])
@@ -192,8 +202,14 @@ class DiscoveryIndexView(AdminPrivateResponseMixin, APIView):
             "model": model, "summary": summary, "capabilities": {"rebuild": has_capability(request.user, Capability.MANAGE_SEMANTIC_INDEX), "retry": can_retry},
             "count": total, "page": page, "page_size": page_size, "results": results, "jobs": jobs, "warnings": warnings})
 
-    @extend_schema(request=IndexActionSerializer, responses={202: IndexActionResultSerializer})
+    @extend_schema(
+        request=IndexActionSerializer,
+        parameters=[editor_owner],
+        responses={202: IndexActionResultSerializer},
+    )
     def post(self, request):
+        if request.headers.get("X-Editor-Owner") != str(request.user.pk):
+            raise PermissionDenied("登录账户已变化，请重新读取索引维护页面。")
         data = IndexActionSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         action = data.validated_data["action"]

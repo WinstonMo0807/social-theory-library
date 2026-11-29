@@ -84,7 +84,11 @@ test("health cards expose the four product dimensions and actionable diagnostics
 });
 
 test("functional health layout remains usable on narrow screens", async () => {
-  const styles = readStyleSource();
+  const layout = await readFile(new URL("../app/admin/layout.tsx", import.meta.url), "utf8");
+  assert.match(layout, /<RouteStyles \/>/);
+  const boundary = await readFile(new URL("../app/admin/route-styles.tsx", import.meta.url), "utf8");
+  assert.match(boundary, /import "\.\/route-styles\.css"/);
+  const styles = readStyleSource() + readStyleSource(new URL("../app/admin/route-styles.css", import.meta.url));
 
   assert.match(styles, /\.functional-health-capability-grid/);
   assert.match(styles, /@media \(max-width: 520px\)[\s\S]*\.functional-health-dimensions \{ grid-template-columns: repeat\(2/);

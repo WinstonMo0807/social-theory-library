@@ -36,6 +36,7 @@ def object_editor(kind, published):
 def test_two_editors_cannot_overwrite_a_saved_draft_or_unpublished_record(api_client, admin_user, kind, published):
     row, url, field, target = object_editor(kind, published)
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
     first = api_client.get(url)
     assert first.status_code == 200
     version = first.data["edit_version"]
@@ -63,6 +64,7 @@ def test_two_editors_cannot_overwrite_a_saved_draft_or_unpublished_record(api_cl
 def test_scholar_person_change_also_invalidates_editor_version(api_client, admin_user):
     row, url, field, _ = object_editor("scholars", True)
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
     version = api_client.get(url).data["edit_version"]
     row.person.preferred_name = "另一个入口保存的名字"
     row.person.save()

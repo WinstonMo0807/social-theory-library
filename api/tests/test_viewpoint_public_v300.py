@@ -131,8 +131,12 @@ def _search_payload():
 
 
 @pytest.mark.django_db
-def test_public_viewpoint_api_reuses_visibility_throttle_and_hides_shadow(api_client):
-    work_id = str(uuid4())
+def test_public_viewpoint_api_reuses_visibility_throttle_and_hides_shadow(api_client, reader_user):
+    assert api_client.get("/api/catalog/viewpoint-search/", {"q":"制度信任"}).status_code == 401
+    api_client.force_authenticate(reader_user)
+    work = Work.objects.create(title="制度信任", document_type="book")
+    _activate_search_edition(Edition.objects.create(work=work, state="published", public_slug="trust-search"))
+    work_id = str(work.pk)
     with (
         patch("catalog.services.discovery_sessions._enqueue"),
         patch("catalog.viewpoint_views.search_viewpoints_v3") as retired_search,
@@ -155,9 +159,10 @@ def test_public_viewpoint_api_reuses_visibility_throttle_and_hides_shadow(api_cl
     assert response.data["engine"] == "discovery_v308"
     assert response.data["search_version"] == "3.0.8"
     assert response.data["access_token"]
-    assert response.data["compatibility_notice"]
+    assert response.data["sort"] == "relevance"
+    assert "入馆时间" in response.data["compatibility_notice"]
     assert response["Location"] == response.data["status_url"]
-    assert response["Cache-Control"] == "private, no-store"
+    assert {part.strip() for part in response["Cache-Control"].split(",")} == {"private", "no-store", "no-transform"}
     assert "shadow" not in response.data
     assert "baseline" not in response.data
     assert response.data["stance_counts"] == {}
@@ -166,11 +171,9 @@ def test_public_viewpoint_api_reuses_visibility_throttle_and_hides_shadow(api_cl
     session = DiscoverySearchSession.objects.get(pk=response.data["id"])
     assert session.filters["work_ids"] == [work_id]
     assert session.filters["document_types"] == ["book"]
-    assert session.access_statuses == ["inherit", "public"]
+    assert set(session.access_statuses) == {"inherit","public","registered"}
     retired_search.assert_not_called()
-    denied = api_client.get(response.data["status_url"])
-    assert denied.status_code == 404
-    status = api_client.get(response.data["status_url"], HTTP_X_DISCOVERY_TOKEN=response.data["access_token"])
+    status = api_client.get(response.data["status_url"])
     assert status.status_code == 200 and status.data["status"] == "queued"
 
 
@@ -205,8 +208,8 @@ def test_staff_debug_does_not_restore_retired_claim_shadow_in_public_endpoint(ap
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("query", ["", "单"])
-def test_public_viewpoint_api_rejects_queries_shorter_than_a_search(api_client, query):
-    response = api_client.get("/api/catalog/viewpoint-search/", {"q": query})
+def test_public_viewpoint_api_rejects_queries_shorter_than_a_search(reader_client, query):
+    response = reader_client.get("/api/catalog/viewpoint-search/", {"q": query})
 
     assert response.status_code == 400
     assert response.data["error"]["status"] == 400
@@ -214,7 +217,7 @@ def test_public_viewpoint_api_rejects_queries_shorter_than_a_search(api_client, 
 
 
 @pytest.mark.django_db
-def test_public_viewpoint_filters_resolve_canonical_ids_and_real_ranges(api_client):
+def test_public_viewpoint_filters_resolve_canonical_ids_and_real_ranges(reader_client):
     work = Work.objects.create(document_type="book", title="规范化关系作品")
     theory = KnowledgeNode.objects.create(
         node_type=KnowledgeNode.NodeType.THEORY_TRADITION,
@@ -243,7 +246,7 @@ def test_public_viewpoint_filters_resolve_canonical_ids_and_real_ranges(api_clie
     with (
         patch("catalog.services.discovery_sessions._enqueue"),
     ):
-        response = api_client.get(
+        response = reader_client.get(
             "/api/catalog/viewpoint-search/",
             {
                 "q": "制度安排促进合作",
@@ -262,7 +265,7 @@ def test_public_viewpoint_filters_resolve_canonical_ids_and_real_ranges(api_clie
     assert response.status_code == 202
     filters = DiscoverySearchSession.objects.get(pk=response.data["id"]).filters
     assert "relations" not in filters
-    assert filters["document_types"] == ["thesis", "report"]
+    assert filters["document_types"] == ["thesis", "report", "chapter", "other"]
     assert filters["authors"] == [scholar_id]
     assert filters["theory_node_ids"] == [str(theory.id)]
     assert filters["topic_ids"] == [str(topic.id)]
@@ -275,8 +278,8 @@ def test_public_viewpoint_filters_resolve_canonical_ids_and_real_ranges(api_clie
 @pytest.mark.django_db
 @pytest.mark.parametrize("invalid", [{"work_id": "not-a-uuid"}, {"year_min": "2025", "year_max": "1980"},
                                     {"_allowed_access_statuses": "private"}, {"document_type": "invented"}])
-def test_legacy_viewpoint_rejects_invalid_or_client_supplied_security_filters(api_client, invalid):
-    response = api_client.get("/api/catalog/viewpoint-search/", {"q": "制度与合作", **invalid})
+def test_legacy_viewpoint_rejects_invalid_or_client_supplied_security_filters(reader_client, invalid):
+    response = reader_client.get("/api/catalog/viewpoint-search/", {"q": "制度与合作", **invalid})
     assert response.status_code == 400
     assert DiscoverySearchSession.objects.count() == 0
 
@@ -332,7 +335,7 @@ def test_viewpoint_facets_use_canonical_ids_slugs_labels_and_result_counts():
     rows = [
         {
             "work": {"id": str(work.id), "title": work.title, "slug": edition.public_slug},
-            "evidence": {"source": {"edition_id": str(edition.pk)}},
+            "evidence": {"source": {"edition_id": str(edition.pk), "work_id": str(work.pk), "author_ids": [str(person.pk)]}},
             "stance": "support",
             "source_type": "journal",
             "language": "zh-CN",
@@ -340,7 +343,7 @@ def test_viewpoint_facets_use_canonical_ids_slugs_labels_and_result_counts():
         },
         {
             "work": {"id": str(work.id), "title": work.title, "slug": edition.public_slug},
-            "evidence": {"source": {"edition_id": str(edition.pk)}},
+            "evidence": {"source": {"edition_id": str(edition.pk), "work_id": str(work.pk), "author_ids": [str(person.pk)]}},
             "stance": "qualify",
             "source_type": "journal",
             "language": "zh-CN",

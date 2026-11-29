@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 import json
+from urllib.parse import urlsplit
 
 import httpx
 from django.conf import settings
@@ -57,8 +58,10 @@ def external_passage_ids(
         }
         if asset_id:
             payload["filter"] = f'{active_filter} AND asset_id = "{asset_id}"'
+        endpoint = f"{settings.MEILISEARCH_URL.rstrip('/')}/indexes/passages/search"
+        use_proxy = urlsplit(endpoint).hostname not in {"127.0.0.1", "localhost", "::1"}
         response = httpx.post(
-            f"{settings.MEILISEARCH_URL.rstrip('/')}/indexes/passages/search",
+            endpoint, trust_env=use_proxy,
             headers=_headers(),
             json=payload,
             timeout=2,
@@ -76,7 +79,7 @@ def external_passage_ids(
                     + json.dumps(sorted(set(legacy_assets)))
                 )
                 response = httpx.post(
-                    f"{settings.MEILISEARCH_URL.rstrip('/')}/indexes/passages/search",
+                    endpoint, trust_env=use_proxy,
                     headers=_headers(), json=payload, timeout=2,
                 )
         if response.status_code == 404:
@@ -88,7 +91,7 @@ def external_passage_ids(
             ids=ids,
             estimated_total=int(data.get("estimatedTotalHits", len(ids))),
         )
-    except (httpx.HTTPError, KeyError, ValueError):
+    except (httpx.HTTPError, httpx.InvalidURL, KeyError, ValueError):
         if settings.REQUIRE_EXTERNAL_SEARCH:
             raise
         return None

@@ -265,3 +265,26 @@ def test_preparing_index_revision_only_updates_its_own_namespace():
     assert posted.call_args.kwargs["json"][0]["id"] == "catalog-2_pending-passage"
     cleanup.assert_called_once_with("asset-1", {"catalog-2_pending-passage"}, catalog_revision_id="catalog-2")
     assert asset.edition.active_catalog_revision is active
+
+
+@override_settings(MEILISEARCH_URL="http://meilisearch:7700")
+def test_recovery_verifies_whole_revision_before_skipping_an_accepted_write():
+    from ingestion.services.indexing import _passage_payload_is_current
+
+    expected = [{"id": "r_a", "text": "旧文", "is_public": False},
+                {"id": "r_b", "text": "正文", "is_public": True}]
+    bad_pages = [
+        [{"total": 1, "results": [expected[0]]}],
+        [{"total": 2, "results": [expected[0], expected[0]]}],
+        [{"total": 2, "results": [expected[0], {**expected[1], "text": "另一个修订"}]}],
+        [{"total": 2, "results": [expected[0], {**expected[1], "is_public": False}]}],
+        [{"total": 2, "results": [expected[0]]}, {"total": 2, "results": []}],
+    ]
+    for pages in bad_pages:
+        with patch("ingestion.services.indexing.httpx.post", side_effect=list(map(_response, pages))):
+            assert not _passage_payload_is_current("asset", "revision", expected)
+    pages = [{"total": 2, "results": [expected[1]]}, {"total": 2, "results": [expected[0]]}]
+    with patch("ingestion.services.indexing.httpx.post", side_effect=list(map(_response, pages))) as read:
+        assert _passage_payload_is_current("asset", "revision", expected)
+        assert read.call_args.kwargs["json"]["offset"] == 1
+        assert all(c.args[0].endswith("/documents/fetch") for c in read.call_args_list)

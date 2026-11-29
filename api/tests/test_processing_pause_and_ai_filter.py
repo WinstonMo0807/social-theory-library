@@ -190,8 +190,8 @@ def test_ocr_pauses_after_persisted_batch_and_resumes_same_job_from_remaining_pa
         job.refresh_from_db()
         assert job.status == ProcessingJob.Status.PAUSED
         assert job.task_id == ""
-        assert job.stats["processed_pages"] == 2
-        assert normalized.pages.filter(text_source=Page.TextSource.OCR).count() == 2
+        assert job.stats["processed_pages"] == 1
+        assert normalized.pages.filter(text_source=Page.TextSource.OCR).count() == 1
         dispatch.assert_not_called()
 
         set_processing_workload_paused(
@@ -204,10 +204,16 @@ def test_ocr_pauses_after_persisted_batch_and_resumes_same_job_from_remaining_pa
         resumed_task_id = job.task_id
         dispatch.assert_called_once_with(str(job.id), resumed_task_id)
         run_ocr_job(str(job.id), task_id=resumed_task_id)
+        job.refresh_from_db()
+        assert job.status == ProcessingJob.Status.PENDING
+        assert job.stats["processed_pages"] == 2
+        assert job.task_id != resumed_task_id
+        dispatch.assert_called_with(str(job.id), job.task_id)
+        run_ocr_job(str(job.id), task_id=job.task_id)
 
     job.refresh_from_db()
     edition.refresh_from_db()
-    assert requested_batches == [[1, 2], [3]]
+    assert requested_batches == [[1], [2], [3]]
     assert job.status == ProcessingJob.Status.SUCCEEDED
     assert job.stats["processed_pages"] == 3
     assert normalized.pages.filter(text_source=Page.TextSource.OCR).count() == 3
@@ -247,6 +253,15 @@ def test_processing_center_semantic_retry_preserves_index_version(
     replacement = SimpleNamespace(id="replacement-job", status=SemanticIndexJob.Status.QUEUED)
 
     with patch("ingestion.views.queue_semantic_job", return_value=replacement) as queue:
+        paused = api_client.post(
+            "/api/ingestion/processing-center/",
+            {"action": "retry", "source": "semantic_index_job", "job_id": str(job.id)},
+            format="json",
+        )
+        assert paused.status_code == 409
+        queue.assert_not_called()
+        job.status = SemanticIndexJob.Status.FAILED
+        job.save(update_fields=["status", "updated_at"])
         response = api_client.post(
             "/api/ingestion/processing-center/",
             {

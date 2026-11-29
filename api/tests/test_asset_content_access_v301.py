@@ -90,7 +90,7 @@ def test_asset_content_endpoints_follow_distribution_access_permissions(
 
     distribution = api_client.get(f"/api/distribution/assets/{asset.id}/access/")
     expected_distribution_status = 200
-    if viewer == "anonymous" and access_status == Asset.AccessStatus.REGISTERED:
+    if viewer == "anonymous":
         expected_distribution_status = 401
     elif viewer != "staff" and access_status in {
         Asset.AccessStatus.RESTRICTED,
@@ -125,6 +125,11 @@ def test_asset_content_endpoints_follow_distribution_access_permissions(
                 {"q": "embargoed full text"},
             ),
         }
+
+    if viewer == "anonymous":
+        assert all(response.status_code == 401 for response in responses.values())
+        assert all(protected_text.encode("utf-8") not in response.content for response in responses.values())
+        return
 
     if expected_allowed:
         assert {name: response.status_code for name, response in responses.items()} == {

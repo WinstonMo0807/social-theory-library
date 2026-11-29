@@ -181,8 +181,8 @@ def test_public_metadata_disappears_with_withdrawn_source(reader_user):
     _, _, edition, span = completed_turn(reader_user)
     current = research.resolve_reference({"evidence_span_id": str(span.id)}, reader_user)
     assert "publication_year" in current and "cover_url" in current
-    edition.active_catalog_revision.fulltext_ready = False
-    edition.active_catalog_revision.save(update_fields=["fulltext_ready"])
+    edition.state = "withdrawn"
+    edition.save(update_fields=["state"])
     stale = research.resolve_reference(research.compact_reference(current), reader_user)
     assert stale["source_status"] == "unavailable"
     assert not any(key in stale for key in ["quote", "cover_url", "publication_year"])

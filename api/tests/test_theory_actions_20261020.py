@@ -91,7 +91,7 @@ def test_privacy_export_delete_and_receipt_prevent_old_save_revival(reader_user,
         operation(reader_user, "erase", targets=[{"category": "saved_knowledge",
             "id": other["record_id"], "revision": own.updated_at.isoformat()}])
     erased = operation(reader_user, "erase", targets=[privacy.target_of(own, "saved_knowledge")])
-    privacy_command(reader_user, erased, "confirm")
+    erased = privacy_command(reader_user, erased, "confirm")
     assert run(erased)["completed"] == 1
     assert knowledge_saves.command(reader_user, target.pk, data)["saved"] is False
     assert KnowledgeSaveReceipt.objects.filter(user=reader_user).count() == 1

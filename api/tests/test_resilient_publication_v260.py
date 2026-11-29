@@ -413,7 +413,7 @@ def test_remote_metadata_candidates_never_overwrite_locked_manual_fields(
 def test_reader_and_download_use_only_validated_ocr_pdf_with_original_fallback(
     settings,
     tmp_path,
-    api_client,
+    reader_client,
 ):
     _work, edition, original, normalized = create_item_with_files(
         settings,
@@ -435,7 +435,7 @@ def test_reader_and_download_use_only_validated_ocr_pdf_with_original_fallback(
     activate_catalog_revision(edition, reader_asset=normalized, fulltext_ready=False)
 
     access_url = f"/api/distribution/assets/{normalized.id}/access/"
-    response = api_client.get(access_url)
+    response = reader_client.get(access_url)
     assert response.status_code == 200
     assert response.data["requested_asset_id"] == str(normalized.id)
     assert response.data["served_asset_id"] == str(normalized.id)
@@ -456,7 +456,7 @@ def test_reader_and_download_use_only_validated_ocr_pdf_with_original_fallback(
     )
     edition.ocr_status = OcrStatus.SUCCEEDED
     edition.save(update_fields=["ocr_status", "updated_at"])
-    response = api_client.get(access_url)
+    response = reader_client.get(access_url)
     assert response.status_code == 200
     assert response.data["served_asset_id"] == str(valid_ocr.id)
     assert response.data["rendition"] == Asset.Kind.OCR_PDF
@@ -466,11 +466,11 @@ def test_reader_and_download_use_only_validated_ocr_pdf_with_original_fallback(
     )
     assert response.data["download_rendition"] == Asset.Kind.OCR_PDF
 
-    download = api_client.get(access_url, {"download": "1"})
+    download = reader_client.get(access_url, {"download": "1"})
     assert download.status_code == 200
     assert download.data["served_asset_id"] == str(valid_ocr.id)
     assert download.data["source_artifact_id"] == str(original.id)
-    original_download = api_client.get(access_url, {"download": "original"})
+    original_download = reader_client.get(access_url, {"download": "original"})
     assert original_download.status_code == 200
     assert original_download.data["served_asset_id"] == str(normalized.id)
     assert invalid_ocr.validation_status == Asset.ValidationStatus.INVALID
@@ -567,6 +567,7 @@ def test_page_segment_maps_pdf_page_73_to_printed_page_50(
     tmp_path,
     api_client,
     admin_user,
+    reader_user,
 ):
     _work, edition, _original, normalized = create_item_with_files(
         settings,
@@ -632,6 +633,8 @@ def test_page_segment_maps_pdf_page_73_to_printed_page_50(
     edition.save(update_fields=["state", "updated_at"])
     activate_catalog_revision(edition, reader_asset=normalized, fulltext_ready=False)
     api_client.force_authenticate(user=None)
+    assert api_client.get(f"/api/catalog/assets/{normalized.id}/pages/73/").status_code == 401
+    api_client.force_authenticate(reader_user)
     page = api_client.get(f"/api/catalog/assets/{normalized.id}/pages/73/")
     assert page.status_code == 200
     assert page.data["file_page_index"] == 73

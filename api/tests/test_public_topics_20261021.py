@@ -15,7 +15,7 @@ from catalog.services.editorial_revision import create_editorial_revision
 from catalog.services.public_reading_paths import capture_reading_path_publication
 from catalog.services.public_topics import (capture_topic_publication, preview_topic, public_topic_detail, public_topic_directory,
     topic_follow_summary, validate_topic_parent)
-from .test_reading_paths_20261021 import source
+from .test_reading_paths_20261021 import path_with_items, source
 from .v304_helpers import activate_catalog_revision
 
 pytestmark = pytest.mark.django_db
@@ -36,7 +36,9 @@ def quotes(row, actor, count=1):
         offset = page.text.index(text)
         spans.append(EvidenceSpan.objects.create(document_revision=publication.document_revision, page=page, page_number=1,
             start_offset=offset, end_offset=offset + len(text), original_text=text, normalized_text=text, content_hash=sha256(text.encode()).hexdigest()))
-    saved = shared_curation.save_curation("topic", row.pk, {"items": [{"source_type": "span", "source_id": str(span.pk)} for span in spans]}, actor)
+    draft = shared_curation.curation_payload("topic", row.pk)
+    saved = shared_curation.save_curation("topic", row.pk, {"edit_version":draft["edit_version"],
+        "items": [{"source_type": "span", "source_id": str(span.pk)} for span in spans]}, actor)
     shared_curation.publish_curation("topic", row.pk, saved["edit_version"], actor)
     return saved["items"], asset, spans
 
@@ -44,11 +46,15 @@ def quotes(row, actor, count=1):
 def test_hierarchy_formal_identity_and_follow_do_not_read_unpublished_changes(admin_user):
     parent, other = topic("Parent"), topic("Other")
     row = topic(parent=parent)
+    node = KnowledgeNode.objects.create(node_type="concept", canonical_name_zh="正式主题内容",
+        slug=f"formal-topic-content-{uuid4()}", status="published")
+    KnowledgeNodeTopic.objects.create(topic=row,node=node,status="published")
     formal = capture_topic_publication(row, actor=admin_user)
     original_name, original_slug = row.name, row.slug
     with pytest.raises(ValidationError):
         validate_topic_parent(parent, row.pk)
-    Topic.objects.filter(pk=row.pk).update(name="Unpublished name", slug="unpublished-slug", parent=other)
+    row.name, row.slug, row.parent = "Unpublished name", "unpublished-slug", other
+    row.save(update_fields=["name", "slug", "parent"])
     result = public_topic_detail(original_slug)
     assert result["name"] == original_name and result["parent"]["id"] == str(parent.pk)
     assert result["breadcrumbs"][-1]["id"] == str(parent.pk)
@@ -84,7 +90,7 @@ def test_normalized_questions_and_discussion_counts_require_current_public_evide
     KnowledgeNodeTopic.objects.create(topic=row, node=question, status="published")
     references, asset, spans = quotes(row, admin_user)
     claim = CuratedClaim.objects.create(node=question, kind="major_response", proposition="Synthetic editorial response", status="published")
-    ClaimEvidence.objects.create(claim=claim, evidence_span=spans[0], role="supports")
+    ClaimEvidence.objects.create(curated_claim=claim, evidence_span=spans[0], role="supports")
     CuratedClaim.objects.create(node=question, kind="debate_position", proposition="Private draft position", status="draft")
     result = public_topic_detail(row.slug)
     assert result["questions"]["count"] == 1
@@ -129,7 +135,7 @@ def test_unsaved_preview_parent_clear_and_quote_beyond_first_page_do_not_publish
     parent, alternate = topic("Parent"), topic("Alternate")
     row = topic(parent=parent)
     references, _asset, _spans = quotes(row, admin_user, 13)
-    row.curation = {"featured_source_id": references[0]["id"]}
+    row.curation = {"featured_source_id": references[0]["id"], "edition_ids": [str(_asset.edition_id)]}
     row.save(update_fields=["curation"])
     capture_topic_publication(row, actor=admin_user)
     draft = create_editorial_revision(target_type="topic", target_id=row.pk, patch={"description": "Saved draft introduction"}, actor=admin_user, idempotency_key=f"topic-preview-{uuid4()}")
@@ -187,7 +193,7 @@ def test_legacy_work_paths_and_person_ids_keep_identity_without_guessing_edition
 
 def test_path_membership_uses_formal_topic_snapshot_and_current_permission(admin_user):
     row = topic()
-    path = ReadingPath.objects.create(title="Formal topic path", slug=f"topic-path-{uuid4()}", status="published")
+    path, _, _, _ = path_with_items()
     path.topics.add(row)
     capture_reading_path_publication(path, actor=admin_user)
     path.topics.clear()

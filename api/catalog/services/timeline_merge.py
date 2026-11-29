@@ -35,6 +35,7 @@ def scope_queries(source_id, target_id):
     return {
         "events": models.TheoryTimelineEvent.objects.filter(Q(pk__in=ids) | Q(merged_into_id__in=ids)),
         "relations": models.TimelineEventRelation.objects.filter(event_id__in=ids),
+        "entities": models.Entity.objects.filter(timeline_event_id__in=ids),
         "images": models.TimelineEvidenceImage.objects.filter(event_id__in=ids),
         "revisions": revisions.filter(Q(target_type="timeline_event", target_id__in=ids)
             | Q(target_type=placements.KIND, target_id__in=[placements.target_id("timeline_event", key) for key in ids])
@@ -53,7 +54,9 @@ def scope_state(source, target, *, lock=False):
         rows = list(query.order_by("pk").values()[:5001])
         if len(rows) > 5000:
             raise ValidationError("事件引用或历史超过本次归并上限，请先核对范围。")
-        state[name] = rows
+        # Keep old rollback fingerprints valid for events without linked identities.
+        if name != "entities" or rows:
+            state[name] = rows
     return state
 
 
@@ -170,7 +173,7 @@ def merge_preview(source, target):
     state = scope_state(source, target)
     blockers = []
     expected = {("catalog.TheoryTimelineEvent", "merged_into"), ("catalog.TimelineEventRelation", "event"),
-                ("catalog.TimelineEvidenceImage", "event"), ("catalog.TimelineMergeRecord", "source"), ("catalog.TimelineMergeRecord", "target")}
+                ("catalog.Entity", "timeline_event"), ("catalog.TimelineEvidenceImage", "event"), ("catalog.TimelineMergeRecord", "source"), ("catalog.TimelineMergeRecord", "target")}
     if any((row.related_model._meta.label, row.field.name) not in expected for row in models.TheoryTimelineEvent._meta.related_objects):
         blockers.append("出现尚未纳入预览的事件引用，需先完善归并范围。")
     from catalog.timeline_editor import ensure_timeline_publication

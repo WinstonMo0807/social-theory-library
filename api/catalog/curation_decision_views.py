@@ -72,6 +72,8 @@ def existing(actor, request_id):
 
 
 class CurationDecisionBase(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [CanReviewCandidate]
 
     def actor(self, request, target_type, *, lock=False):

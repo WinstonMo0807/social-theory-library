@@ -30,8 +30,10 @@ def test_work_history_is_scoped_and_preparation_does_not_publish(api_client, adm
     row = next(row for row in response.data["results"] if row["source"] == "publication")
     image = api_client.get(row["url"])
     assert image.status_code == 200 and b"".join(image.streaming_content) == original
-    image.close()
-    state = api_client.get(path, {"slot": "recommendation"}).data
+    assert image.closed
+    workspace = api_client.get(path, {"slot": "recommendation"})
+    assert workspace.status_code == 200, workspace.data
+    state = workspace.data
     body = {"request_id": str(uuid4()), "action": "legacy_history", "slot": "recommendation",
         "expected_version": state["version"], **choice(row)}
     prepared = api_client.post(path, body, format="json")

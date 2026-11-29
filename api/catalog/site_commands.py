@@ -83,6 +83,8 @@ def execute(request, *, publishing=False, restoring=False):
 
 
 class SiteReceiptView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("POST",)
+
     permission_classes = [IsLibraryAdmin]
 
     @extend_schema(responses=SiteReceiptSerializer)

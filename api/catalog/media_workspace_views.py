@@ -294,6 +294,8 @@ class MediaWorkspaceView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView
                         raise ValidationError("历史图片文件暂时不可用，请选择其他版本。")
                 _select_prepared_work_image(edition.pk, primary, slot=slot, actor=actor, automatic=False, expected_work_id=edition.work_id)
                 after["rendition_id"] = str(primary.pk) if primary else None
+        except EditConflict:
+            raise
         except (ValueError, CoverCandidateUnavailable, OSError) as error:
             raise ValidationError(str(error)) from error
         row = AuditEvent.objects.create(actor=actor, action=ACTION, object_type="edition", object_id=str(edition.pk), request_id=str(data["request_id"]), after=after)

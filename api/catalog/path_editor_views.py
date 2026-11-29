@@ -42,6 +42,8 @@ class PathSaveReceipt(serializers.Serializer):
 
 
 class PathSaveReceiptView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET",)
+
     permission_classes = [CanAccessBackOffice]
 
     @extend_schema(responses=PathSaveReceipt)
@@ -65,7 +67,7 @@ class PathValidationInput(serializers.Serializer):
         groups = data.get("stage_groups") if isinstance(data, dict) else None
         if isinstance(groups, list) and sum(len(group.get("items", [])) for group in groups
                 if isinstance(group, dict) and isinstance(group.get("items", []), list)) > 600:
-            raise ValidationError("一条阅读路径最多600项材料。")
+            raise ValidationError({"non_field_errors": ["一条阅读路径最多600项材料。"]})
         return super().to_internal_value(data)
 
     def validate_stage_groups(self, groups):
@@ -84,6 +86,8 @@ class PathValidationResult(serializers.Serializer):
 
 
 class PathValidationView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("POST",)
+
     permission_classes = [IsKnowledgeEditor]
 
     @extend_schema(request=PathValidationInput, responses=PathValidationResult)
@@ -115,11 +119,13 @@ class PathPreviewInput(PathValidationInput, PathMetadataInput):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise ValidationError("预览只接受本次路线与材料选择，不保存资料。")
+            raise ValidationError({"non_field_errors": ["预览只接受本次路线与材料选择，不保存资料。"]})
         return super().to_internal_value(data)
 
 
 class PathPreviewView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("POST",)
+
     permission_classes = [IsKnowledgeEditor]
 
     @extend_schema(request=PathPreviewInput, responses=PublicReadingPathSerializer)

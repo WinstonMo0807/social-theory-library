@@ -12,7 +12,7 @@ from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.functions import Cast, Replace
 
 from catalog.models import Asset, DocumentType, EvidenceSpan, KnowledgeNode, Topic, Work
-from catalog.catalog_search_serializers import CatalogSearchQuery, CatalogWorkSerializer
+from catalog.catalog_search_serializers import CatalogSearchQuery, CatalogWorkSerializer, catalog_reader_access_statuses
 from .publication_eligibility import public_editions
 from .text import normalize_search_text
 
@@ -93,12 +93,12 @@ def _count(edition_rows):
     return edition_rows.order_by().values("work_id").distinct().count()
 
 
-def _base():
+def _base(request):
     primary = public_editions().filter(is_primary=True).order_by().values("work_id")
     readable = Asset.objects.filter(pk=OuterRef("active_catalog_revision__reader_asset_id"),
         edition_id=OuterRef("pk"), kind=Asset.Kind.NORMALIZED, status=Asset.Status.READY,
         validation_status=Asset.ValidationStatus.VALID,
-        access_status__in=[Asset.AccessStatus.PUBLIC, Asset.AccessStatus.INHERIT]).exclude(file="").annotate(
+        access_status__in=catalog_reader_access_statuses(request)).exclude(file="").annotate(
             compact_id=Replace(Cast("pk", CharField()), Value("-"), Value("")),
         ).filter(compact_id=OuterRef("catalog_asset_identity"))
     return public_editions().filter(work_id__in=primary).annotate(
@@ -192,7 +192,7 @@ def search_catalog(request):
     schema = CatalogSearchQuery(data=supplied)
     schema.is_valid(raise_exception=True)
     data = schema.validated_data
-    base = _query(_base(), data["q"], data["match"])
+    base = _query(_base(request), data["q"], data["match"])
     matched = _filter(base, data)
     total = _count(matched)
     # Stable order on one Work row; related Edition joins never multiply pagination.

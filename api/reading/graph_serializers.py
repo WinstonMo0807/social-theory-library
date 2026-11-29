@@ -13,7 +13,7 @@ EDGE_MODELS = ("KnowledgeRelation", "PersonNodeRelation", "KnowledgeNodeTopic", 
 class StrictGraphInput(serializers.Serializer):
     def to_internal_value(self, data):
         if not isinstance(data, Mapping) or set(data) - set(self.fields):
-            raise serializers.ValidationError("只能保存列出的图谱控件，不能附带候选、原文或其他资料。")
+            raise serializers.ValidationError({"non_field_errors": ["只能保存列出的图谱控件，不能附带候选、原文或其他资料。"]})
         return super().to_internal_value(data)
 
 

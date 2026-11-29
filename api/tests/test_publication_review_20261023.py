@@ -1,4 +1,5 @@
 """PDF 136 acceptance definitions. Do not run until unified acceptance."""
+from tests.v304_helpers import replace_fixture_revision
 import pytest
 from catalog.models import CatalogPublicationRevision, Edition, KnowledgePublicationEvent, Person
 from catalog.services.publication_desk import desk, review_details, version
@@ -84,7 +85,7 @@ def test_preview_uses_saved_edition_values_while_public_detail_keeps_its_snapsho
     from catalog.serializers import EditionCompactSerializer
     edition, active = published_edition("隔离出版信息")
     active.snapshot["edition"] = {"publisher": "旧出版社", "version_label": "旧出版版", "publication_year": 2001}
-    active.save()
+    active = replace_fixture_revision(active)
     edition.publisher, edition.version_label, edition.publication_year = "新出版社", "已保存新版", 2026
     edition.publication_mode = Edition.PublicationMode.BIBLIOGRAPHIC
     edition.save()

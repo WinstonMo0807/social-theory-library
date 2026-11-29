@@ -273,13 +273,16 @@ def get_source(kind, key, access_statuses=None):
     return row, source_header(kind, row)
 
 
-def source_units(kind, row, header):
+def source_units(kind, row, header, *, structure_id=None, projection_version=2):
     from catalog.services.discovery_scope import unit_exclusions
     if kind != "edition":
         if header.get("text", "").strip():
             yield {"unit_id": str(row.pk), "text": header["text"], "metadata": {}}
         return
     revision = row.active_catalog_revision
+    if structure_id:
+        yield from logical_source_units(revision.document_revision, structure_id, header, projection_version=projection_version)
+        return
     spans = EvidenceSpan.objects.filter(document_revision_id=revision.document_revision_id,
         page__asset_id=revision.reader_asset_id, page_number=F("page__index"),
         is_stale=False).select_related("page").prefetch_related("page__blocks").order_by("page_number", "start_offset", "id")
@@ -307,6 +310,142 @@ def source_units(kind, row, header):
                 "page_id": str(page.pk), "pdf_page": page.index, "page_index": page.index,
                 "printed_page": page.printed_label, "unit_hash": fingerprint(page.text), "source_kind": "page_text", "locator_precision": "page", "bbox": [],
                 "reader_url": f"/reader/{revision.reader_asset_id}?page={page.index}", "quality_flags": ["page_locator_only"]}}
+
+
+def _embedded_line_continuation(page, previous, current):
+    """Conservative geometry check for an opt-in v3 retrieval projection.
+
+    Immutable paragraphs/pages stay untouched. Ambiguous or missing boxes do
+    not license merging; full sentences, columns and font changes stay apart.
+    """
+    import math
+    boxes = getattr(page, "_retrieval_line_boxes", None)
+    if boxes is None:
+        boxes = page._retrieval_line_boxes = {}
+        for block in page.blocks:
+            text, box = block.get("text", ""), block.get("bbox")
+            if (not text or page.text.count(text) != 1 or not isinstance(box,list) or len(box)!=4
+                    or any(type(v) not in {int,float} or not math.isfinite(v) for v in box)):
+                continue
+            start = page.text.find(text)
+            boxes[(start,start+len(text))] = box
+    a,b = boxes.get((previous.start,previous.end)),boxes.get((current.start,current.end))
+    left = page.text[previous.start:previous.end].rstrip()
+    if not a or not b or not left or left[-1] in "。！？.!?：:；;":
+        return False
+    h1,h2 = a[3]-a[1],b[3]-b[1]
+    if min(h1,h2)<=0 or min(a[2]-a[0],b[2]-b[0])<=0:
+        return False
+    height=max(h1,h2)
+    return (min(h1,h2)/height >= .85 and abs(a[0]-b[0]) <= height*.6
+        and 0 <= b[1]-a[3] <= height*.9 and a[2] >= b[2]-height*2)
+
+
+def logical_source_units(revision, structure_id, header, *, projection_version=2):
+    """New writes use immutable raw node segments; the old adapter is read-only recovery."""
+    from types import SimpleNamespace
+    from catalog.models import DocumentNodeSegment, DocumentStructure
+    from catalog.services.discovery_scope import unit_exclusions
+    from catalog.services.knowledge_sources import digest
+    structure = DocumentStructure.objects.get(pk=structure_id, document_revision=revision)
+    nodes = {n.pk:n for n in structure.nodes.all()}
+    segments = DocumentNodeSegment.objects.filter(node__structure=structure,
+        node__kind__in=["paragraph","footnote","table","references","unresolved"], node__children__isnull=True
+        ).prefetch_related("page").order_by("node__order","order")
+    def emit(group):
+        segment, last = group[0], group[-1]
+        page, node = segment.page, nodes[segment.node_id]
+        text = page.text[segment.start:last.end]
+        path, parent = [], nodes.get(node.parent_id)
+        while parent:
+            if parent.kind != "document" and parent.title:
+                path.insert(0,parent.title)
+            parent = nodes.get(parent.parent_id)
+        blocks = [SimpleNamespace(text=b.get("text",""),block_type=b.get("kind","")) for b in page.blocks]
+        snapshot = SimpleNamespace(text=page.text,blocks=SimpleNamespace(all=lambda:blocks))
+        exclusions = [(0,len(text),True)] if node.kind == "footnote" else unit_exclusions(snapshot,text,segment.start,last.end)
+        ids = [str(part.pk) for part in group]
+        return {"unit_id":str(segment.pk) if projection_version == 1 else f"window-v{projection_version}:" + fingerprint(ids),
+            "text":text,"scope_exclusions":exclusions,"metadata":{
+            "projection_layout":f"logical-node-v{projection_version}","structure_id":str(structure.pk),
+            "node_id":str(node.parent_id if len(group) > 1 else node.pk),"node_kind":node.kind,
+            "node_segment_id":str(segment.pk),"snapshot_id":str(page.pk),
+            **({"node_segment_ids":ids, "source_end_offset":last.end} if projection_version >= 2 else {}),
+            "source_start_offset":segment.start,"unit_hash":fingerprint(text),"pdf_page":page.page_number,"page_index":page.page_number,
+            "printed_page":page.printed_label,"chapter_path":path,"section_title":path[-1] if path else "",
+            "source_kind":page.text_source,"language":header.get("language","unknown"),"bbox":[],"locator_precision":"text_range",
+            "reader_url":f"/reader/{revision.asset_id}?revision={revision.pk}&page={page.page_number}",
+            "quality_flags":["structure_pending"] if node.kind == "unresolved" else []}}
+    pending = []
+    # Share each immutable page within a bounded batch. Joining its full text
+    # and geometry repeated the same page payload for every OCR line.
+    for segment in segments.iterator(chunk_size=100):
+        page, node = segment.page, nodes[segment.node_id]
+        text = page.text[segment.start:segment.end]
+        if digest(page.text) != page.content_hash or digest(text) != segment.content_hash:
+            raise ValueError("修订原文或节点摘要不一致，停止索引并保留上一版本。")
+        if not text.strip():
+            continue
+        join = False
+        if pending and projection_version >= 2 and node.kind == "paragraph" and node.parent_id:
+            previous = pending[-1]
+            gap = page.text[previous.end:segment.start] if previous.page_id == segment.page_id else "!"
+            # Existing OCR extraction separates each visual line with two LFs.
+            # This is a retrieval window, not a canonical paragraph merge.
+            newline_limit = 2 if "ocr" in page.text_source.lower() or page.text_source == "hybrid" else 1
+            geometry_join = (projection_version >= 3 and page.text_source == "embedded"
+                and previous.page_id == segment.page_id and _embedded_line_continuation(page,previous,segment))
+            join = (previous.page_id == segment.page_id and nodes[previous.node_id].parent_id == node.parent_id
+                and nodes[previous.node_id].kind == node.kind and previous.end <= segment.start
+                and segment.end - segment.start <= 120 and previous.end - previous.start <= 120
+                and len(pending) < 32 and segment.end - pending[0].start <= 1200
+                and (not gap or gap.isspace()) and len(gap) <= 8
+                and (geometry_join if projection_version >= 3 and page.text_source == "embedded" else gap.count("\n") <= newline_limit))
+        if pending and not join:
+            yield emit(pending)
+            pending = []
+        pending.append(segment)
+    if pending:
+        yield emit(pending)
+
+
+def logical_unit_text(payload, segments, revision_id):
+    """Reconstruct a packed unit from immutable leaves, never normalized text."""
+    ids = payload.get("node_segment_ids") or [payload.get("node_segment_id")]
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 32 or len(set(ids)) != len(ids):
+        return None
+    parts = [segments.get(key) for key in ids]
+    if any(part is None for part in parts):
+        return None
+    first, last = parts[0], parts[-1]
+    from catalog.services.knowledge_sources import digest
+    page = first.page
+    if (page.document_revision_id != revision_id or str(page.pk) != payload.get("snapshot_id")
+            or digest(page.text) != page.content_hash or first.start != payload.get("source_start_offset")):
+        return None
+    expected_node = first.node.parent_id if len(parts) > 1 else first.node_id
+    if str(expected_node) != payload.get("node_id"):
+        return None
+    previous = None
+    for part in parts:
+        if (part.page_id != page.pk or part.node.document_revision_id != revision_id
+                or str(part.node.structure_id) != payload.get("structure_id")
+                or digest(page.text[part.start:part.end]) != part.content_hash):
+            return None
+        if previous:
+            gap = page.text[previous.end:part.start]
+            newline_limit = 2 if "ocr" in page.text_source.lower() or page.text_source == "hybrid" else 1
+            permitted = (_embedded_line_continuation(page,previous,part)
+                if payload.get("projection_layout") == "logical-node-v3" and page.text_source == "embedded"
+                else gap.count("\n") <= newline_limit)
+            if (previous.end > part.start or part.node.parent_id != first.node.parent_id
+                    or part.node.kind != "paragraph" or first.node.kind != "paragraph"
+                    or (gap and not gap.isspace()) or len(gap) > 8 or not permitted):
+                return None
+        previous = part
+    if payload.get("node_segment_ids") and payload.get("source_end_offset") != last.end:
+        return None
+    return page.text[first.start:last.end]
 
 
 def visible_scope_tokens(channel, access_statuses):

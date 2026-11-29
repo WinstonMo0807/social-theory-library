@@ -99,13 +99,13 @@ test("library assistant follows the authenticated status and SSE API contract", 
   assert.match(client, /问答模型尚未配置/);
   assert.match(client, /已有会话与来源仍可查看/);
   assert.match(client, /apiStreamRequest/);
-  assert.match(client, /disabled=\{!canGenerate\}/);
+  assert.match(client, /disabled=\{!canGenerate \|\| isSending\}/);
   assert.match(client, /\/login\?next=\/explore\/ask/);
   assert.match(client, /useSessionBootstrap/);
   assert.doesNotMatch(client, /apiRequest[^\n]*\/auth\/me\//);
   assert.match(client, /\/reading\/library-assistant\/connection\//);
   assert.match(client, /type="password"/);
-  assert.match(client, /密钥只会在本次请求中提交给书库服务器/);
+  assert.match(client, /setConnectionDraft\(\(current\) => \(\{ \.\.\.current, api_key: "" \}\)\)/);
   assert.doesNotMatch(client, /localStorage/);
   assert.doesNotMatch(client, /experimental_v2/);
 });

@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from io import BytesIO
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -461,7 +462,10 @@ def test_public_subdiscipline_list_serializes_related_scholars(api_client):
 
     assert response.status_code == 200
     row = next(item for item in response.data["results"] if item["slug"] == subdiscipline.slug)
-    assert row["scholars"][0]["slug"] == scholar.slug
+    assert "scholars" not in row
+    detail = api_client.get(f"/api/catalog/subdisciplines/{subdiscipline.slug}/")
+    assert detail.status_code == 200, detail.data
+    assert detail.data["scholars"][0]["slug"] == scholar.slug
 
 
 @pytest.mark.django_db
@@ -511,6 +515,7 @@ def test_admin_can_upload_scholar_portrait(api_client, admin_user, tmp_path, set
     settings.MEDIA_ROOT = tmp_path / "media"
     settings.PUBLIC_API_URL = "http://testserver"
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
     created = api_client.post(
         "/api/catalog/admin/scholars/",
         {
@@ -519,8 +524,9 @@ def test_admin_can_upload_scholar_portrait(api_client, admin_user, tmp_path, set
             "editorial_status": "draft",
         },
         format="json",
+        HTTP_IDEMPOTENCY_KEY=str(uuid4()),
     )
-    assert created.status_code == 201
+    assert created.status_code == 201, created.data
 
     output = BytesIO()
     Image.new("RGB", (240, 320), color=(80, 80, 80)).save(output, format="PNG")

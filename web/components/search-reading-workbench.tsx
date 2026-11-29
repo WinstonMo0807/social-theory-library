@@ -114,7 +114,7 @@ export function SearchableFacet({ title, name, options, selected, onSelectionCha
   }, [selectionKey]);
   const rows = [...options, ...selected.filter(value => !options.some(row => row.value === value)).map(value => ({ value, label: value, count: 0 }))];
   const matches = rows.filter(row => row.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-  return <fieldset ref={fieldset} className={styles.facet}><legend>{title}</legend><details><summary><span>{compact?`${title}${chosen.length?` · ${chosen.length}`:''}`:chosen.length ? `已选 ${chosen.length} 项` : `全部${title}`}</span><ChevronDown size={15}/></summary><div className={styles.facetMenu}>
+  return <fieldset ref={fieldset} className={styles.facet}><legend>{title}</legend><details data-disclosure="collection"><summary><span>{compact?`${title}${chosen.length?` · ${chosen.length}`:''}`:chosen.length ? `已选 ${chosen.length} 项` : `全部${title}`}</span><ChevronDown size={15}/></summary><div className={styles.facetMenu}>
     <label className={styles.facetSearch}><Search size={15}/><input type="search" aria-label={`搜索${title}选项`} value={query} onChange={event => setQuery(event.target.value)} placeholder={`搜索${title}`}/></label>
     <div className={styles.facetOptions}>{rows.map(option => <label key={option.value} hidden={!matches.includes(option)}><input type="checkbox" name={name} value={option.value} checked={chosen.includes(option.value)} onChange={event => { const next = event.target.checked ? [...chosen, option.value] : chosen.filter(v => v !== option.value); setChosen(next); onSelectionChange?.(next); }}/><span>{option.label}</span><small>{option.count}</small></label>)}{!matches.length ? <p>{rows.length ? "没有匹配的选项" : "当前结果没有可用选项"}</p> : null}</div>
   </div></details></fieldset>;

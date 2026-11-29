@@ -53,11 +53,14 @@ def test_waiting_index_job_keeps_identity_checkpoint_and_attempt(monkeypatch):
 
 
 def test_index_yields_before_next_unit_and_keeps_completed_chunks(monkeypatch):
+    from catalog.discovery_index_models import DiscoverySourceState
     _, _, _, docs = fixture_source(1)
     doc = docs[0]
     job = ProcessingJob.objects.create(job_type="discovery_index", status="running", task_id=str(uuid4()),
         stats={"source_type": "edition", "source_id": str(doc.source_id), "source_revision": doc.source_revision,
                "completed_units": 0})
+    DiscoverySourceState.objects.create(generation=doc.generation, source_type="edition", source_id=doc.source_id,
+        source_revision=doc.source_revision, job=job)
     make_session(status="running")
     monkeypatch.setattr(indexing, "chunk_text", lambda *args, **kwargs: pytest.fail("Started another model call"))
     assert indexing.process_source(job, doc.generation) is False

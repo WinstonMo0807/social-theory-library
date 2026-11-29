@@ -162,7 +162,7 @@ def test_privacy_export_and_erasure_include_only_owned_graph_views_and_leave_tom
     assert len(records) == 1 and records[0]["category"] == "graph_views"
     assert raw["data"]["title"] in str(records[0]) and other["record"]["id"] not in str(records)
     erased = operation(reader_user, "erase", targets=[privacy.target_of(own, "graph_views")])
-    privacy_command(reader_user, erased, "confirm")
+    erased = privacy_command(reader_user, erased, "confirm")
     assert run(erased)["completed"] == 1
     assert graph_saves.create_view(reader_user, raw)["receipt"]["deleted"] is True
     assert SavedGraphView.objects.filter(user=admin_user).count() == 1

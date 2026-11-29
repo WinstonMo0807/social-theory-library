@@ -118,7 +118,7 @@ def test_scheduled_and_draft_curations_do_not_expose_unpublished_membership():
     for status in ("published", "draft"):
         issue = RecommendationIssue.objects.create(title=f"Mutable {status}", slug=f"synthetic-curation-{status}")
         revision = EditorialRevision.objects.create(
-            target_type="recommendation_issue", target_id=issue.pk, revision=1, status=status,
+            target_type="recommendation_issue", target_id=issue.pk, revision=1, status=status, idempotency_key=str(uuid4()),
             materialized_preview={"title": f"Frozen {status}", "introduction": "Synthetic published introduction",
                 "items": [{"id": str(uuid4()), "kind": "catalog", "edition_id": str(edition.pk), "work_id": str(work.pk)}]},
         )

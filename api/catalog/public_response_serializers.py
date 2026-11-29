@@ -14,6 +14,18 @@ class PublicEntityLinkSerializer(serializers.Serializer):
     slug = serializers.CharField(allow_blank=True)
 
 
+class PublishedNodeRelationSerializer(PublicEntityLinkSerializer):
+    node_type = serializers.CharField()
+    foreign_name = serializers.CharField(allow_blank=True)
+    summary = serializers.CharField(allow_blank=True)
+    relation_label = serializers.CharField(allow_blank=True)
+
+
+class PublishedScholarNodeRelationSerializer(PublishedNodeRelationSerializer):
+    is_representative = serializers.BooleanField()
+    relation_source = serializers.ChoiceField(choices=("person_relation", "published_work_relation"))
+
+
 class PublicClassificationLinkSerializer(PublicEntityLinkSerializer):
     is_primary = serializers.BooleanField()
 
@@ -224,3 +236,35 @@ class ReaderDocumentSearchSerializer(serializers.Serializer):
     document_revision_id = serializers.UUIDField()
     query = serializers.CharField(allow_blank=True)
     matches = ReaderSearchMatchSerializer(many=True)
+
+class PublicClaimEvidenceEnvelopeSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    kind = serializers.CharField()
+    claim_role = serializers.CharField()
+    claim_role_label = serializers.CharField()
+    claim_confidence = serializers.FloatField()
+    source = serializers.DictField()
+    text = serializers.CharField()
+    locator = serializers.DictField()
+    quality = serializers.DictField()
+    provenance = serializers.DictField()
+    reader_url = serializers.CharField()
+    pdf_url = serializers.CharField()
+
+
+class PublicCuratedClaimSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    kind = serializers.CharField()
+    kind_label = serializers.CharField()
+    title = serializers.CharField(allow_blank=True)
+    proposition = serializers.CharField()
+    editorial_note = serializers.CharField(allow_blank=True)
+    qualifiers = serializers.JSONField()
+    position = serializers.CharField()
+    evidence = PublicClaimEvidenceEnvelopeSerializer(many=True)
+
+
+class PublicCuratedClaimGroupsSerializer(serializers.Serializer):
+    core_viewpoint = PublicCuratedClaimSerializer(many=True)
+    major_criticism = PublicCuratedClaimSerializer(many=True)
+    major_response = PublicCuratedClaimSerializer(many=True)

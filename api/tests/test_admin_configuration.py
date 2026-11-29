@@ -22,7 +22,7 @@ from ingestion.models import AuditEvent, UploadBatch, UploadItem
 from distribution.services import cloud_budget_allows_new_publication, signed_read_url
 from reading.models import ReadingHistory
 
-from .editorial_fixtures import editorial_request
+from .editorial_fixtures import editorial_request, public_topic_curation
 
 
 def test_signed_download_url_uses_attachment_filename(monkeypatch):
@@ -52,7 +52,7 @@ def test_signed_download_url_uses_attachment_filename(monkeypatch):
     assert "%E6%B5%8B%E8%AF%95%E8%91%97%E4%BD%9C.pdf" in captured["Params"]["ResponseContentDisposition"]
 
 
-def test_public_cdn_read_url_is_direct_but_download_remains_signed(monkeypatch):
+def test_reader_and_download_urls_remain_signed_when_cdn_is_enabled(monkeypatch):
     calls = []
 
     class FakeClient:
@@ -73,11 +73,13 @@ def test_public_cdn_read_url_is_direct_but_download_remains_signed(monkeypatch):
     monkeypatch.setattr("distribution.services.s3_client", lambda provider: FakeClient())
 
     read_url = signed_read_url(FakeCloudObject(), download_filename="中文著作.pdf")
-    assert read_url == (
-        "https://assets.example.org/library/published/"
-        "%E4%B8%AD%E6%96%87%E8%91%97%E4%BD%9C/current.pdf"
-    )
-    assert calls == []
+    assert read_url == "https://objects.example.org/signed-download"
+    operation, read_request = calls.pop()
+    assert operation == "get_object"
+    assert read_request["Params"]["Key"] == FakeCloudObject.object_key
+    assert read_request["Params"]["ResponseCacheControl"] == "private, no-store"
+    assert read_request["Params"]["ResponseContentDisposition"].startswith("inline;")
+    assert read_request["ExpiresIn"] == 900
 
     download_url = signed_read_url(
         FakeCloudObject(),
@@ -417,8 +419,23 @@ def test_site_config_is_public_but_only_admin_can_update(api_client, admin_user,
     assert api_client.put("/api/catalog/site-config/", payload, format="json").status_code == 403
 
     api_client.force_authenticate(admin_user)
-    updated = api_client.put("/api/catalog/site-config/", payload, format="json")
-    assert updated.status_code == 200
+    retired = api_client.put("/api/catalog/site-config/", payload, format="json")
+    assert retired.status_code == 409
+    assert retired.data["code"] == "site_editorial_required"
+    editor = retired.data["replacement"]
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
+    draft = api_client.get(editor).data
+    draft["config"]["site_name"] = payload["site_name"]
+    saved = api_client.put(editor, draft, format="json", HTTP_IDEMPOTENCY_KEY=str(uuid4()))
+    assert saved.status_code == 200, saved.data
+    assert api_client.get("/api/catalog/site-config/").data["site_name"] == "社会理论书库"
+    version = saved.data["edit_version"]
+    review = api_client.get(editor + "review/", {"edit_version": version})
+    assert review.status_code == 200 and review.data["can_publish"]
+    published = api_client.post(editor + "publish/", {
+        "edit_version": version, "confirm": True, "expected_fingerprint": review.data["fingerprint"],
+    }, format="json", HTTP_IDEMPOTENCY_KEY=str(uuid4()))
+    assert published.status_code == 200, published.data
     api_client.force_authenticate(user=None)
     assert api_client.get("/api/catalog/site-config/").data["site_name"] == "可编辑测试书库"
 
@@ -454,6 +471,7 @@ def test_admin_configures_reader_submission_mailto_without_smtp(
 @pytest.mark.django_db
 def test_admin_can_manage_taxonomy_and_scholar_profiles(api_client, admin_user):
     api_client.force_authenticate(admin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
     retired_write = api_client.post(
         "/api/catalog/admin/theory-schools/",
         {
@@ -495,12 +513,13 @@ def test_admin_can_manage_taxonomy_and_scholar_profiles(api_client, admin_user):
             "slug": "",
             "description": "测试主题",
             "key_concepts": ["平台", "劳动"],
+            "curation": public_topic_curation("digital-labour-fixture", "数字劳动测试概念"),
             "timeline": [],
             "editorial_status": "published",
         },
-        format="json",
+        format="json", HTTP_IDEMPOTENCY_KEY=str(uuid4()),
     )
-    assert topic.status_code == 201
+    assert topic.status_code == 201, topic.data
 
     scholar = api_client.post(
         "/api/catalog/admin/scholars/",
@@ -520,9 +539,9 @@ def test_admin_can_manage_taxonomy_and_scholar_profiles(api_client, admin_user):
             "quote_source": "",
             "editorial_status": "published",
         },
-        format="json",
+        format="json", HTTP_IDEMPOTENCY_KEY=str(uuid4()),
     )
-    assert scholar.status_code == 201
+    assert scholar.status_code == 201, scholar.data
     assert scholar.data["preferred_name"] == "测试人物"
     related_scholar = api_client.post(
         "/api/catalog/admin/scholars/",
@@ -542,7 +561,7 @@ def test_admin_can_manage_taxonomy_and_scholar_profiles(api_client, admin_user):
             "quote_source": "",
             "editorial_status": "published",
         },
-        format="json",
+        format="json", HTTP_IDEMPOTENCY_KEY=str(uuid4()),
     )
     assert related_scholar.status_code == 201
 
@@ -672,10 +691,17 @@ def test_admin_can_manage_taxonomy_and_scholar_profiles(api_client, admin_user):
         for row in public_scholars.data["results"]
         if row["person"]["preferred_name"] == "测试人物"
     )
-    assert public_scholar["curated"]["key_concepts"][0]["name"] == "平台劳动"
-    assert public_scholar["curated"]["network"][0]["relation"] == "合作研究"
+    assert public_scholar["id"] == scholar.data["id"]
+    admin_scholar = api_client.get(f"/api/catalog/admin/scholars/{scholar.data['id']}/")
+    assert admin_scholar.status_code == 200, admin_scholar.data
+    assert admin_scholar.data["curation"]["key_concepts"][0]["name"] == "平台劳动"
+    assert admin_scholar.data["curation"]["network"][0]["relation"] == "合作研究"
+    detail = api_client.get(f"/api/catalog/scholars/{public_scholar['slug']}/")
+    assert detail.status_code == 200, detail.data
+    assert all(row.get("name") != "平台劳动" for row in detail.data["concepts"]["results"])
+    assert "合作研究" not in str(detail.data["relations"]["results"])
     public_topic = api_client.get(f"/api/catalog/topics/{topic.data['slug']}/")
-    assert public_topic.data["curated"]["reading_paths"][0]["title"] == "主题入门"
+    assert public_topic.data["legacy"]["reading_paths"][0]["title"] == "主题入门"
     public_theory = api_client.get(f"/api/catalog/theory-schools/{theory.slug}/")
     assert public_theory.status_code == 200
     assert public_theory.data["name"] == "关系社会学"
@@ -728,27 +754,33 @@ def test_cloud_budget_snapshot_blocks_only_new_publications(api_client, superadm
     assert provider.budget_policy.preserve_existing_reads is True
 
 
+def account_operation(client, target, operation, changes):
+    from accounts.user_management import version
+    target.refresh_from_db()
+    data = {**changes,"user_id":target.pk,"expected_version":version(target),"operation":operation}
+    preview = client.post("/api/auth/users/preview/", data, format="json")
+    if preview.status_code != 200:
+        return preview
+    data.update(request_id=str(uuid4()),confirmed=True,preview_hash=preview.data["preview_hash"])
+    if operation == "password":
+        return client.post(f"/api/auth/users/{target.pk}/set-password/",data,format="json")
+    return client.patch(f"/api/auth/users/{target.pk}/",data,format="json")
+
+
 @pytest.mark.django_db
 def test_superadmin_updates_user_without_exposing_old_password(api_client, superadmin_user, reader_user):
     api_client.force_authenticate(superadmin_user)
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(superadmin_user.pk))
     listing = api_client.get("/api/auth/users/")
     row = next(item for item in listing.data["results"] if item["id"] == reader_user.id)
     assert "password" not in row
 
-    update = api_client.patch(
-        f"/api/auth/users/{reader_user.id}/",
-        {"display_name": "更新读者", "role": "editor", "is_active": True},
-        format="json",
-    )
+    update = account_operation(api_client, reader_user, "update", {"display_name": "更新读者", "role": "editor", "is_active": True})
     assert update.status_code == 200
     reader_user.refresh_from_db()
     assert reader_user.role == User.Role.EDITOR
 
-    reset = api_client.post(
-        f"/api/auth/users/{reader_user.id}/set-password/",
-        {"new_password": "New-Reader-Secure-Password-2026"},
-        format="json",
-    )
+    reset = account_operation(api_client, reader_user, "password", {"password":"New-Reader-Secure-Password-2026"})
     assert reset.status_code == 200
     reader_user.refresh_from_db()
     assert reader_user.check_password("New-Reader-Secure-Password-2026")
@@ -772,31 +804,22 @@ def test_only_configured_owner_can_promote_or_demote_administrators(
     )
 
     api_client.force_authenticate(admin_user)
-    denied = api_client.patch(
-        f"/api/auth/users/{reader_user.id}/",
-        {"role": "admin"},
-        format="json",
-    )
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
+    denied = account_operation(api_client, reader_user, "update", {"role": "admin"})
     assert denied.status_code == 403
     reader_user.refresh_from_db()
     assert reader_user.role == User.Role.READER
 
     api_client.force_authenticate(owner)
-    promoted = api_client.patch(
-        f"/api/auth/users/{reader_user.id}/",
-        {"role": "admin"},
-        format="json",
-    )
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(owner.pk))
+    promoted = account_operation(api_client, reader_user, "update", {"role": "admin"})
     assert promoted.status_code == 200
     reader_user.refresh_from_db()
     assert reader_user.role == User.Role.ADMIN
 
     api_client.force_authenticate(admin_user)
-    owner_protected = api_client.patch(
-        f"/api/auth/users/{owner.id}/",
-        {"is_active": False},
-        format="json",
-    )
+    api_client.credentials(HTTP_X_EDITOR_OWNER=str(admin_user.pk))
+    owner_protected = account_operation(api_client, owner, "update", {"is_active": False})
     assert owner_protected.status_code == 403
     owner.refresh_from_db()
     assert owner.is_active is True
@@ -818,6 +841,7 @@ def test_reading_history_coalesces_recent_page_updates(api_client, reader_user):
         file="public/history.pdf",
         sha256="b" * 64,
         status=Asset.Status.READY,
+        validation_status=Asset.ValidationStatus.VALID,
         page_count=10,
     )
     activate_catalog_revision(edition, reader_asset=asset, fulltext_ready=False)

@@ -187,7 +187,7 @@ class TopicSaveCommand(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not hasattr(data, "items") or set(data) - set(self.fields):
-            raise serializers.ValidationError("收藏操作包含不支持的字段。")
+            raise serializers.ValidationError({"non_field_errors": ["收藏操作包含不支持的字段。"]})
         if type(data.get("saved")) is not bool:
             raise serializers.ValidationError({"saved": "请传入明确的收藏开关。"})
         return super().to_internal_value(data)
@@ -200,7 +200,7 @@ class TopicSaveCreate(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not hasattr(data, "items") or set(data) - set(self.fields):
-            raise serializers.ValidationError("收藏操作包含不支持的字段。")
+            raise serializers.ValidationError({"non_field_errors": ["收藏操作包含不支持的字段。"]})
         return super().to_internal_value(data)
 
 

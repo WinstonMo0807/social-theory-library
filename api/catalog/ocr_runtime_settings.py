@@ -88,7 +88,7 @@ class OcrRuntimeInput(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise serializers.ValidationError('仅接受当前 OCR 配置字段。')
+            raise serializers.ValidationError({"non_field_errors": ['仅接受当前 OCR 配置字段。']})
         return super().to_internal_value(data)
 
     def validate_remote_url(self, value):
@@ -108,7 +108,7 @@ class OcrProbeInput(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) != {'action', 'expected_version'}:
-            raise serializers.ValidationError('仅接受检查动作与当前配置版本。')
+            raise serializers.ValidationError({"non_field_errors": ['仅接受检查动作与当前配置版本。']})
         return super().to_internal_value(data)
 
 
@@ -117,7 +117,7 @@ class OcrFenceInput(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) != {'expected_version'}:
-            raise serializers.ValidationError('仅接受尚未确认保存的原配置版本。')
+            raise serializers.ValidationError({"non_field_errors": ['仅接受尚未确认保存的原配置版本。']})
         return super().to_internal_value(data)
 
 
@@ -145,6 +145,8 @@ def locked_configuration(request, expected_version, *, allow_changed=False):
 
 
 class OcrRuntimeSettingsView(AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("PATCH", "POST", "PUT")
+
     permission_classes = [IsLibraryAdmin]
 
     @extend_schema(responses=OcrRuntimeSnapshot)

@@ -55,8 +55,8 @@ def test_guest_transfer_rechecks_withdrawn_source_and_never_stores_cached_quote(
     edition, _, spans, _ = fixture_source(count=1)
     body = imported_body(spans[0])
     body["selections"][0]["quote"] = "不可信的浏览器缓存正文"
-    edition.active_catalog_revision.fulltext_ready = False
-    edition.active_catalog_revision.save(update_fields=["fulltext_ready"])
+    edition.state = "withdrawn"
+    edition.save(update_fields=["state"])
     project = research.import_project(reader_user, body)
     saved = research.unpack(project)
     assert saved["selections"] == [{"schema_version": 1, "source_kind": "catalog", "evidence_span_id": str(spans[0].id)}]
@@ -173,17 +173,17 @@ def test_plan_enhancement_recovery_preserves_reading_progress(reader_user, monke
     assert payload["items"][0] == {"id": "one", "status": "completed", "note": "本人已读笔记"}
 
 
-def test_reader_identity_follows_exact_active_revision(api_client):
+def test_reader_identity_follows_exact_active_revision(reader_client):
     edition, asset, spans, _ = fixture_source(count=1)
-    manifest = api_client.get(f"/api/catalog/assets/{asset.id}/manifest/")
-    page = api_client.get(f"/api/catalog/assets/{asset.id}/pages/1/")
+    manifest = reader_client.get(f"/api/catalog/assets/{asset.id}/manifest/")
+    page = reader_client.get(f"/api/catalog/assets/{asset.id}/pages/1/")
     assert manifest.status_code == page.status_code == 200
     assert manifest.data["document_revision_id"] == page.data["document_revision_id"] == str(spans[0].document_revision_id)
     assert page.data["asset_id"] == str(asset.id)
     edition.active_catalog_revision.fulltext_ready = False
     edition.active_catalog_revision.save(update_fields=["fulltext_ready"])
-    assert api_client.get(f"/api/catalog/assets/{asset.id}/manifest/").data["document_revision_id"] is None
-    hidden = api_client.get(f"/api/catalog/assets/{asset.id}/pages/1/").data
+    assert reader_client.get(f"/api/catalog/assets/{asset.id}/manifest/").data["document_revision_id"] is None
+    hidden = reader_client.get(f"/api/catalog/assets/{asset.id}/pages/1/").data
     assert hidden["document_revision_id"] is None and hidden["text"] == "" and hidden["blocks"] == []
 
 
@@ -225,7 +225,7 @@ def test_semantic_memory_ignores_record_forgotten_during_inference(reader_user, 
 
 
 def citation_candidate(author, year, version="第二版", doi=""):
-    return SimpleNamespace(id=uuid4(), work_id=uuid4(), active_catalog_revision=SimpleNamespace(snapshot={
+    return SimpleNamespace(id=uuid4(), work_id=uuid4(), active_catalog_revision_id=uuid4(), active_catalog_revision=SimpleNamespace(snapshot={
         "work": {"title": "社会组织研究", "document_type": "book"},
         "edition": {"publication_year": year, "version_label": version, "doi": doi},
         "contributions": [{"role": "author", "person": {"preferred_name": author, "aliases": []}}]}))
@@ -381,8 +381,8 @@ def test_composite_reference_id_survives_source_withdrawal(reader_user):
     key = research.reference_identity(reference)
     assert reference["reference_id"] == key and key.startswith("anchors:")
     assert all(anchor["reference_id"] == str(span.id) for anchor, span in zip(reference["anchors"], spans))
-    edition.active_catalog_revision.fulltext_ready = False
-    edition.active_catalog_revision.save(update_fields=["fulltext_ready"])
+    edition.state = "withdrawn"
+    edition.save(update_fields=["state"])
     withdrawn = research.resolve_reference(research.compact_reference(reference), reader_user)
     assert withdrawn["reference_id"] == key and withdrawn["source_status"] == "unavailable"
     assert not withdrawn["quote"] and not withdrawn["reader_url"]

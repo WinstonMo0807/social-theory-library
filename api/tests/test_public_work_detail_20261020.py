@@ -70,9 +70,16 @@ def test_public_detail_never_upgrades_reading_permissions_for_admin(api_client, 
     _, edition, asset = publish(readable=True)
     asset.access_status, asset.validation_status = access, validation
     asset.save(update_fields=["access_status", "validation_status"])
+    guest = detail(api_client, edition)
+    assert guest.data["edition"]["readable_asset"] is None
+    assert guest.data["outline"] == []
     api_client.force_authenticate(admin_user)
     response = detail(api_client, edition)
     assert response.status_code == 200
+    if access == "registered" and validation == "valid":
+        assert response.data["edition"]["readable_asset"]["id"] == str(asset.pk)
+        assert response.data["outline"][0]["chapter_title"] == "Chapter Synthetic published title"
+        return
     assert response.data["edition"]["readable_asset"] is None
     assert response.data["outline"] == []
     expected = "metadata" if access == "private" else access if validation == "valid" else "unavailable"
@@ -115,7 +122,6 @@ def test_explicit_public_secondary_survives_primary_withdrawal_without_expanding
         assert response.status_code == 200
         assert response["Cache-Control"] == "private, no-store"
         assert b"".join(response.streaming_content) == b"synthetic/secondary.jpg"
-        response.close()
     Edition.objects.filter(pk=selected.pk).update(state="withdrawn")
     assert detail(api_client, selected).status_code == 404
     assert api_client.get(f"/api/catalog/works/{work.pk}/cover/?edition_id={selected.pk}").status_code == 404
@@ -150,7 +156,6 @@ def test_selected_cover_reads_that_snapshot_and_rejects_other_work(api_client, m
         assert f"edition_id={edition.pk}" in response.data["cover"]
         image = api_client.get(response.data["cover"])
         assert image.status_code == 200 and b"".join(image.streaming_content) == expected
-        image.close()
     assert api_client.get(f"/api/catalog/works/{work.pk}/cover/?edition_id={outsider.pk}").status_code == 404
     Edition.objects.filter(pk=second.pk).update(state="withdrawn")
     assert api_client.get(f"/api/catalog/works/{work.pk}/cover/?edition_id={second.pk}").status_code == 404

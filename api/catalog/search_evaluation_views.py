@@ -4,10 +4,12 @@ from django.shortcuts import get_object_or_404
 from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 
 from common.permissions import IsLibraryAdmin
 
 from .models import (
+    ClaimBenchmarkAnnotation,
     ClaimBenchmarkJudgment,
     DocumentRevision,
     EvidenceSpan,
@@ -76,6 +78,42 @@ class ClaimBenchmarkJudgmentWriteSerializer(serializers.Serializer):
 class ClaimBenchmarkJudgmentFilterSerializer(serializers.Serializer):
     evaluation_set = serializers.UUIDField(required=False, allow_null=True)
     query = serializers.UUIDField(required=False, allow_null=True)
+
+
+class ClaimBenchmarkAnnotationWriteSerializer(serializers.Serializer):
+    query_id = serializers.UUIDField()
+    evidence_span_id = serializers.UUIDField()
+    expected_relation = serializers.ChoiceField(choices=ClaimBenchmarkJudgment.Relation.choices)
+    expected_attribution = serializers.ChoiceField(
+        choices=ClaimBenchmarkJudgment.Attribution.choices,
+        default=ClaimBenchmarkJudgment.Attribution.UNCERTAIN,
+    )
+    relevance = serializers.IntegerField(min_value=0, max_value=3, default=2)
+    locator_verified = serializers.BooleanField(default=False)
+    notes = serializers.CharField(required=False, allow_blank=True, max_length=5000)
+
+    def validate(self, attrs):
+        query = get_object_or_404(SearchEvaluationQuery, pk=attrs.pop("query_id"))
+        evidence_span = get_object_or_404(
+            EvidenceSpan.objects.select_related("document_revision"),
+            pk=attrs.pop("evidence_span_id"),
+        )
+        _validate_current_gold_evidence(evidence_span)
+        attrs.update(query=query, evidence_span=evidence_span)
+        return attrs
+
+
+class ClaimBenchmarkAnnotationResponseSerializer(serializers.Serializer):
+    created = serializers.BooleanField()
+    annotation_id = serializers.UUIDField()
+    query_id = serializers.UUIDField()
+    evidence_span_id = serializers.UUIDField()
+    reviewer_id = serializers.IntegerField()
+
+
+class ClaimBenchmarkAnnotationListResponseSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    results = ClaimBenchmarkAnnotationResponseSerializer(many=True)
 
 
 def _validate_current_gold_evidence(evidence_span: EvidenceSpan) -> None:
@@ -211,6 +249,79 @@ class ClaimBenchmarkJudgmentDetailView(APIView):
         row = get_object_or_404(ClaimBenchmarkJudgment, pk=pk)
         row.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ClaimBenchmarkAnnotationListCreateView(APIView):
+    """Persist reviewer-level labels before an administrator adjudicates gold."""
+
+    permission_classes = [IsLibraryAdmin]
+
+    @extend_schema(responses=ClaimBenchmarkAnnotationListResponseSerializer)
+    def get(self, request):
+        rows = ClaimBenchmarkAnnotation.objects.select_related(
+            "query", "query__evaluation_set", "evidence_span", "reviewer"
+        ).filter(status=ClaimBenchmarkAnnotation.Status.SUBMITTED)
+        if request.query_params.get("evaluation_set"):
+            rows = rows.filter(query__evaluation_set_id=request.query_params["evaluation_set"])
+        if request.query_params.get("query"):
+            rows = rows.filter(query_id=request.query_params["query"])
+        result = [
+            {
+                "id": str(row.pk),
+                "query_id": str(row.query_id),
+                "evaluation_set_id": str(row.query.evaluation_set_id),
+                "evidence_span_id": str(row.evidence_span_id),
+                "reviewer_id": str(row.reviewer_id),
+                "expected_relation": row.expected_relation,
+                "expected_attribution": row.expected_attribution,
+                "relevance": row.relevance,
+                "locator_verified": row.locator_verified,
+                "notes": row.notes,
+            }
+            for row in rows.order_by("query__order", "created_at")[:500]
+        ]
+        return Response({"count": len(result), "results": result})
+
+    @extend_schema(
+        operation_id="catalog_admin_claim_benchmark_annotation_create",
+        parameters=[OpenApiParameter("X-Editor-Owner", str, location=OpenApiParameter.HEADER, required=True)],
+        request=ClaimBenchmarkAnnotationWriteSerializer,
+        responses={201: ClaimBenchmarkAnnotationResponseSerializer, 200: ClaimBenchmarkAnnotationResponseSerializer},
+    )
+    def post(self, request):
+        from .intelligence_views import require_editor_owner
+        require_editor_owner(request)
+        serializer = ClaimBenchmarkAnnotationWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        row, created = ClaimBenchmarkAnnotation.objects.update_or_create(
+            query=values["query"],
+            evidence_span=values["evidence_span"],
+            reviewer=request.user,
+            defaults={
+                **{
+                    key: values[key]
+                    for key in (
+                        "expected_relation",
+                        "expected_attribution",
+                        "relevance",
+                        "locator_verified",
+                        "notes",
+                    )
+                },
+                "status": ClaimBenchmarkAnnotation.Status.SUBMITTED,
+            },
+        )
+        return Response(
+            {
+                "created": created,
+                "annotation_id": str(row.pk),
+                "query_id": str(row.query_id),
+                "evidence_span_id": str(row.evidence_span_id),
+                "reviewer_id": str(row.reviewer_id),
+            },
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
 
 
 class SearchEvaluationSetListCreateView(APIView):

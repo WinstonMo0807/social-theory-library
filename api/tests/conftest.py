@@ -28,6 +28,12 @@ def api_client():
 
 
 @pytest.fixture
+def reader_client(api_client, reader_user):
+    api_client.force_authenticate(reader_user)
+    return api_client
+
+
+@pytest.fixture
 def admin_user(db):
     return User.objects.create_user(
         username="admin@example.org",

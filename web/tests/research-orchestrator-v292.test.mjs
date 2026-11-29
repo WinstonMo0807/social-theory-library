@@ -62,7 +62,7 @@ test("research panel auto-runs, debounces draft changes, polls, and forces manua
   assert.match(panel, /requestInFlightRevision\.current !== null/);
   assert.match(panel, /未创建重复任务/);
   assert.match(panel, /nonTerminalRun \|\| !credential/);
-  assert.match(panel, /仍在研究队列中等待/);
+  assert.match(panel, /研究仍在排队，页面会自动更新进度/);
   assert.match(panel, /<ActionButton/);
   assert.match(panel, /<AsyncStatus/);
 });
@@ -91,7 +91,7 @@ test("universal picker separates groups and requires explicit external decisions
     assert.match(picker, new RegExp(action));
   }
   assert.match(picker, /if \(!workspace\?\.itemId\)/);
-  assert.match(picker, /权威数据维护页/);
+  assert.match(picker, /请先到知识管理页建立或核对实体/);
   assert.match(picker, /aria-activedescendant/);
   assert.match(picker, /event\.key === "ArrowUp"/);
   assert.match(picker, /event\.key === "ArrowDown"/);
@@ -169,7 +169,7 @@ test("workflow editor provides unsaved drafts and decision handling to research 
   assert.match(editor, /degree_institution/);
   assert.match(editor, /report_institution/);
   assert.match(editor, /publisher_authority_id/);
-  assert.match(editor, /候选决定尚未提交/);
+  assert.match(editor, /书库正在处理另一项操作。请稍后再提交这次选择/);
   assert.match(editor, /return true;[\s\S]*catch \(reason\)[\s\S]*return false;/);
 });
 
@@ -210,9 +210,13 @@ test("active knowledge maintenance routes use universal discovery for every enti
   assert.doesNotMatch(knowledgeAdmin, /<span>所属学科<\/span><select/);
   assert.doesNotMatch(knowledgeAdmin, /<span>上级子学科<\/span><select/);
 
-  for (const field of ["filter_discipline", "parent", "primary_discipline", "related_disciplines", "merge_target"]) {
+  for (const field of ["filter_discipline", "parent", "primary_discipline", "related_disciplines"]) {
     assert.match(theoryAdmin, new RegExp(`step="maintenance_theory_nodes" field="${field}"`));
   }
+  const merge = await readFile(new URL("../components/admin/knowledge/node-merge-workspace.tsx", import.meta.url), "utf8");
+  assert.match(theoryAdmin, /<NodeMergeWorkspace/);
+  assert.match(merge, /<EntityPicker[^>]+endpoint="\/catalog\/admin\/theory-system\/nodes\/"[^>]+queryParam="q"/);
+  assert.match(merge, /target_node: visible\.target\.id/);
   for (const field of ["review_candidate", "new_node_discipline", "source_node", "target_node"]) {
     assert.match(theoryAdmin, new RegExp(`step="maintenance_theory_relations" field="${field}"`));
   }
@@ -220,7 +224,7 @@ test("active knowledge maintenance routes use universal discovery for every enti
     assert.match(theoryAdmin, new RegExp(`step="maintenance_theory_timeline" field="${field}"`));
   }
 
-  assert.match(theoryAdmin, /label="关联学者"[\s\S]*?entityType="person"[\s\S]*?field="scholar"/);
+  assert.match(theoryAdmin, /label="关联人物"[\s\S]*?entityType="person"[\s\S]*?field="scholar"/);
   assert.match(theoryAdmin, /field="related_disciplines" multiple values=/);
   assert.match(theoryAdmin, /field="nodes" multiple values=/);
   assert.match(theoryAdmin, /field="disciplines" multiple values=/);
@@ -231,8 +235,8 @@ test("active knowledge maintenance routes use universal discovery for every enti
   assert.doesNotMatch(theoryAdmin, /<span>关联学者<\/span><select/);
   assert.doesNotMatch(theoryAdmin, /<span>关联馆藏<\/span><select/);
 
-  assert.match(theoryAdmin, /candidate_node: candidateNode \|\| null/);
-  assert.match(theoryAdmin, /primary_discipline: newNodeDiscipline \|\| null/);
+  assert.match(theoryAdmin, /candidate_node:\s*candidateNode\s*\|\|\s*null/);
+  assert.match(theoryAdmin, /primary_discipline:\s*newNodeDiscipline\s*\|\|\s*null/);
   assert.match(theoryAdmin, /source_node: picked\?\.id \?\? ""/);
   assert.match(theoryAdmin, /scholar: draft\.scholar \|\| null/);
   assert.match(theoryAdmin, /work: draft\.work \|\| null/);
@@ -248,7 +252,7 @@ test("maintenance editor pins the exact Edition across load, save and publicatio
   assert.match(page, /query\.edition/);
   assert.match(page, /editionId=\{editionId\}/);
   assert.match(library, /safeAdminHref\(work\.workbench_url, ""\)/);
-  assert.match(library, /withAdminReturn\(destination, returnTo, "file"\)/);
+  assert.match(library, /withAdminReturn\(destination, returnTo, "work"\)/);
   assert.match(editor, /requestedEditionId \|\| asString\(payload\?\.context\.edition_id\)/);
   assert.match(editor, /const scopedEndpoint = mode === "maintenance"/);
   assert.match(editor, /library\/works\/\$\{payload\.context\.work_id\}\/edits\//);

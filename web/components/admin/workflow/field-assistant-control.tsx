@@ -2,7 +2,7 @@
 
 import { LoadingState } from "@/components/ui/loading-state";
 
-import { Check, ChevronDown, ChevronUp, LoaderCircle, Plus, Search, X } from "lucide-react";
+import { BookOpen, Check, ChevronDown, ChevronUp, LoaderCircle, Plus, Search, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createRequestKey } from "@/lib/request-key";
 import { apiRequest } from "@/lib/api";
@@ -10,12 +10,12 @@ import { useContextState } from "@/lib/use-context-state";
 import { useActionGuard } from "@/lib/use-action-guard";
 import { assistantCacheKey, invalidateAssistantCache, lookupFieldSuggestions } from "./field-assistant-cache";
 import { CandidateDecisionBar } from "../research/candidate-decision-bar";
-import { MaterialAssistantDialog, MaterialCandidate, useMaterialField } from "./material-assistant";
+import { MaterialAssistantDialog, MaterialCandidate, materialSourceHref, useMaterialField } from "./material-assistant";
 import { useAdminSession } from "@/lib/admin-session";
 import { useAssistantCommands } from "./assistant-commands";
 import { withPrivateOwner } from "@/lib/api/private-owner";
 
-type Evidence = { category?: string; summary?: string;locator?:{url?:string;page?:number} };
+type Evidence = { category?: string; summary?: string; url?:string;locator?:{url?:string;page?:number} };
 type Suggestion = {
   id: string;
   label: string;
@@ -27,7 +27,10 @@ type Suggestion = {
   action: { source_type: string; source_id: string; selected_value?: string };
 };
 
+const attributionLabels: Record<string,string> = {author_claim:"作者主张", quoted_claim:"直接引述", reported_claim:"转述的观点", criticized_claim:"被批评的观点",historical_description:"历史描述",uncertain:"归属待核对"};
+type TheoryReading = {name:string; quote:string; page:number; url:string; role:string; speaker:string; reviewed:boolean; basis:string; revision_id:string};
 type LookupResult = {
+  theory_readings?: TheoryReading[];
   refresh?: { state: string; message: string };
   field: { lookup_label: string; adopt_label: string; create_label: string; locked?: boolean; lock_reason?: string };
   results: Suggestion[];
@@ -85,7 +88,7 @@ export function FieldAssistantControl({
   onSaved: (message: string) => Promise<void> | void;
   beforeAction?: () => Promise<boolean>;
   contextKey?: string;
-  onFill?: (selection: AssistedFieldFill) => void;
+  onFill?: (selection: AssistedFieldFill) => boolean;
   onEdit?: (value:string)=>void;
   formContext?: Record<string, unknown>;
   onInspect?: () => void;
@@ -115,7 +118,7 @@ export function FieldAssistantControl({
   const externalLookup = useRef("");
   const copy = fieldName in FIELD_COPY ? FIELD_COPY[fieldName as keyof typeof FIELD_COPY]
     : { label: FILL_FIELD_LABELS[fieldName as keyof typeof FILL_FIELD_LABELS], lookup: "查看填写建议", create: "" };
-  const reviewField=useMaterialField(copy.label,()=>setOpen(true));
+  const reviewField=useMaterialField(copy.label,()=>setOpen(true),()=>{if(busy)return false;setOpen(false);return true;});
   const lookupKeyRef = useRef(lookupKey);
   const lookupContextRef = useRef({ editionId, fieldName, query, contextKey, formContext, setData, setOpen, setLoading, setMessage });
   useLayoutEffect(() => {
@@ -200,9 +203,13 @@ export function FieldAssistantControl({
         setMessage("这项建议存在冲突。请查看依据并确认具体人物或出版社；不确定时不要填入。");
         return;
       }
-      onFill({ field_name: fieldName as AssistedFieldFill["field_name"], source_type: suggestion.action.source_type,
+      const filled = onFill({ field_name: fieldName as AssistedFieldFill["field_name"], source_type: suggestion.action.source_type,
         source_id: suggestion.action.source_id, selected_value: suggestion.action.selected_value ?? suggestion.label,
         ...(suggestion.entity?.id ? { selected_entity_id: suggestion.entity.id } : {}) });
+      if (!filled) {
+        setMessage("草稿已有这项署名。");
+        return;
+      }
       if(edited!==undefined)onEdit?.(edited);
       setEditingValue(null);
       reviewField.mark(edited===undefined?"已填入，待保存":"已修改填入，待保存");
@@ -310,21 +317,43 @@ export function FieldAssistantControl({
   const currentValue = fieldName === "author" ? formContext?.authors : fieldName === "translator" ? formContext?.translators : formContext?.[fieldName] ?? query;
   const currentLabel = Array.isArray(currentValue) ? currentValue.filter((value) => typeof value === "string").join("、") : typeof currentValue === "string" || typeof currentValue === "number" ? String(currentValue) : "";
 
+  const single = data && data.results.length === 1 && !data.has_more && !moreCount ? data.results[0] : undefined;
+  const evidence = single?.evidence.find(row => materialSourceHref(row.locator?.url || row.url)) ?? single?.evidence[0];
+  const sourceHref = materialSourceHref(evidence?.locator?.url || evidence?.url);
+  const directFill = single && evidence && !single.conflicts.length && onFill && (!["author","translator"].includes(fieldName) || single.entity?.id);
+  const compactContent = loading || !data ? <p role="status">{message || "正在查馆内材料…"}</p> : single ? <>
+    <p data-suggested-value>{single.label}</p>
+    {evidence && <details data-disclosure="collection" data-evidence-slip key={single.id}>
+      <summary><BookOpen size={15}/>{evidence.locator?.page ? `原文第 ${evidence.locator.page} 页` : "建议依据"}<ChevronDown size={14}/></summary>
+      <div>{evidence.category && <small>{evidence.category}</small>}{evidence.summary && <p>{evidence.summary}</p>}
+        {sourceHref && <a href={sourceHref} target="_blank" rel="noreferrer">打开来源 ↗</a>}</div>
+    </details>}
+    {single.conflicts.length > 0 && <p>{single.conflicts[0]}</p>}
+    {directFill && <button data-quick-fill type="button" disabled={disabled || Boolean(busy) || data.field.locked}
+      onClick={() => void adopt(single)}>填入{copy.label}</button>}
+  </> : data.results.length ? <><p>{primaryResults.length + moreCount} 项候选，请对照来源选择。</p>
+    <ul data-candidate-preview>{primaryResults.map(row=><li key={row.id}>{row.label}</li>)}</ul></> :
+    <p>{fieldName === "theory" && data.theory_readings?.length ? "打开原页，核对作者是在引用、使用还是批评这项理论。" : "馆内暂无可填入的建议，可以先手填。"}</p>;
+
   return <div className="field-assistant-control">
     <button type="button" className="field-assistant-trigger" disabled={disabled || !editionId || Boolean(busy)} aria-haspopup="dialog" aria-expanded={open} aria-controls={popoverId} onClick={() => setOpen(true)}><Search size={13} />查看填写建议</button>
-    {open ? <MaterialAssistantDialog currentValue={currentLabel} onEditCurrent={onEdit && !disabled && !data?.field.locked ? onEdit : undefined} refresh={lookup} fieldId={reviewField.id} fieldLabel={copy.label} sources={visibleResults.map(row=>({id:row.id,label:row.label,evidence:row.evidence}))} open id={popoverId} className="field-assistant-dialog field-assistant-popover" aria-label={`${copy.label}建议`} aria-busy={loading||Boolean(busy)} onRequestClose={() => { if (!busy) setOpen(false); }} onKeyDown={(event) => {
+    {open ? <MaterialAssistantDialog compactContent={compactContent} currentValue={currentLabel} onEditCurrent={onEdit && !disabled && !data?.field.locked ? onEdit : undefined} refresh={lookup} fieldId={reviewField.id} fieldLabel={copy.label} sources={visibleResults.map(row=>({id:row.id,label:row.label,evidence:row.evidence}))} open id={popoverId} className="field-assistant-dialog field-assistant-popover" aria-label={`${copy.label}建议`} aria-busy={loading||Boolean(busy)} onRequestClose={() => { if (!busy) setOpen(false); }} onKeyDown={(event) => {
       // Enter in the new-name input must not submit the surrounding work form.
       if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault();
     }}>
       <header><strong>{copy.label}建议</strong><button type="button" disabled={Boolean(busy)} aria-label={`关闭${copy.label}建议`} onClick={() => setOpen(false)}><X size={14} /></button></header>
-      <p>{onFill ? "按本页填写核对建议。只有你选择填入的字段会改变；填写后仍需保存书目。" : "按本页填写核对建议。采用关联建议前请核对对象，现有公开内容保持不变。"}</p>
-      <small>这里仅查看馆内记录与已有候选。外部书目查询请使用整条书目中的免费来源按钮。</small>
+      <p data-workspace-note>{onFill ? "选定建议后可以改写，再保存书目。" : "选择关联前，请先核对馆内对象。"}</p>
       {data?.field.locked ? <p role="status">此字段有人工锁：{data.field.lock_reason || "须由管理员核对后手工修改"}。建议可查看，不能直接填入。</p> : null}
       {loading ? <LoadingState variant="compact">正在查找馆内记录和已有依据</LoadingState> : null}
       {!loading && visibleResults.map((suggestion) => <MaterialCandidate key={suggestion.id} id={suggestion.id} label={suggestion.label}>
-        <div><strong>{suggestion.label}</strong><span>{suggestion.status_label}</span><p>{suggestion.summary}</p></div>
+        <div data-candidate-heading><strong>{suggestion.label}</strong><span>{suggestion.status_label}</span><p>{suggestion.summary}</p></div>
         {suggestion.conflicts.length ? <p className="field-assistant-conflict">{suggestion.conflicts.join("；")}</p> : null}
-        <section data-content-section><header data-section-heading>查看依据</header><ul>{suggestion.evidence.map((item, index) => <li key={`${suggestion.id}-${index}`}><b>{item.category}</b>{item.summary}</li>)}</ul>{suggestion.entity?.id ? <small>馆内记录编号：{suggestion.entity.id}。仅关联当前书目，不合并人物或修改学者主页。</small> : null}</section>
+        {suggestion.evidence.length>0 && <details data-disclosure="collection" data-evidence-slip><summary><BookOpen size={14}/>查看依据<ChevronDown size={14}/></summary>
+          <div>{suggestion.evidence.map((item,index)=>{
+            const href=materialSourceHref(item.locator?.url || item.url);
+            return <div key={index}><b>{item.category}{item.locator?.page ? ` · 第 ${item.locator.page} 页` : ""}</b><p>{item.summary}</p>
+              {href && <a href={href} target="_blank" rel="noreferrer">打开来源 ↗</a>}</div>;
+          })}{suggestion.entity?.id && <small>馆内记录编号 {suggestion.entity.id}</small>}</div></details>}
         <div className="material-candidate-actions">
         <button type="button" disabled={Boolean(busy) || disabled || data?.field.locked} onClick={() => adopt(suggestion)}>{busy === suggestion.id ? <LoaderCircle className="spin" size={13} /> : <Check size={13} />}{onFill ? identityReview === suggestion.id ? `已核对，填入${copy.label}` : (fieldName === "author" || fieldName === "translator") && !suggestion.entity?.id ? "填写新人物名称" : `填入${copy.label}` : data?.field.adopt_label || `采用${copy.label}`}</button>
         {onEdit?<><button type="button" disabled={Boolean(busy)||disabled||data?.field.locked} onClick={()=>setEditingValue(editingValue?.id===suggestion.id?null:{id:suggestion.id,value:suggestion.action.selected_value??suggestion.label})}>修改后采用</button>{editingValue?.id===suggestion.id?<label>修改后的{copy.label}<textarea value={editingValue.value} onChange={event=>setEditingValue({...editingValue,value:event.target.value})}/><button type="button" disabled={Boolean(busy)||disabled||data?.field.locked||!editingValue.value.trim()} onClick={()=>void adopt(suggestion,editingValue.value)}>核对后填入修改值</button></label>:null}</>:null}
@@ -334,10 +363,18 @@ export function FieldAssistantControl({
       </MaterialCandidate>)}
       {!loading && data && !data.results.length && !message ? <p>当前没有可显示的已有建议，可以继续手工填写。</p> : null}
       {!loading && moreCount ? <button type="button" className="field-assistant-more" aria-expanded={showMore} onClick={() => setShowMore((current) => !current)}>{showMore ? <ChevronUp size={13} /> : <ChevronDown size={13} />}{showMore ? "收起更多结果" : `查看另外 ${moreCount} 项结果`}</button> : null}
-      {copy.create ? <footer><input ref={newLabelRef} aria-label={`新${copy.create}名称`} value={newLabel} disabled={Boolean(busy) || disabled} onChange={(event) => { setNewLabel(event.target.value); setDuplicates(null); }} placeholder={`输入${copy.create}名称`} /><button type="button" disabled={!newLabel.trim() || Boolean(busy) || disabled} onClick={() => create()}>{busy === "create" ? <LoaderCircle className="spin" size={13} /> : <Plus size={13} />}{data?.field.create_label || `创建${copy.create}`}并关联</button>{onFill ? <p>新建人物后，保存书目修改才能完成关联。人物资料可稍后补充。</p> : null}{duplicates?.length ? <div><p>可能已有记录</p><ul>{duplicates.map((item) => <li key={item.id}>{item.label || item.name || "馆内已有对象"}</li>)}</ul><button type="button" disabled={Boolean(busy) || disabled} onClick={() => create(true)}>确认是不同对象，新建并关联</button></div> : null}</footer> : null}
+      {fieldName === "theory" && !loading && data && <section aria-label="流派归属核对">
+        <h4>作者怎样谈到这项理论？</h4>
+        {data.theory_readings?.length ? data.theory_readings.map((reading,i)=><article key={reading.revision_id + ":" + i}>
+          <strong>{reading.name}</strong><p>{reading.basis === "mention" ? "原文提到了这个名称。请核对作者是在使用、转述还是批评这项理论。" :
+            [reading.reviewed ? "已发布的陈述" : "待核对的陈述", attributionLabels[reading.role] || "说法类型待核对", reading.speaker ? "归属记录为" + reading.speaker : "主张者尚待核对"].join("，") + "。"}</p>
+          <blockquote>{reading.quote}</blockquote><a href={reading.url} target="_blank" rel="noreferrer">查看原文第 {reading.page} 页</a>
+        </article>) : <p>尚未找到能核对流派归属的原文。可以先留空，或在“查网上资料”里查理论名称。</p>}
+      </section>}
+      {copy.create ? <footer><input ref={newLabelRef} aria-label={`新${copy.create}名称`} value={newLabel} disabled={Boolean(busy) || disabled} onChange={(event) => { setNewLabel(event.target.value); setDuplicates(null); }} placeholder={`输入${copy.create}名称`} /><button type="button" disabled={!newLabel.trim() || Boolean(busy) || disabled} onClick={() => create()}>{busy === "create" ? <LoaderCircle className="spin" size={13} /> : <Plus size={13} />}{data?.field.create_label || `创建${copy.create}`}并关联</button>{onFill ? <p>新建人物后，保存书目修改才能完成关联。人物资料可稍后补充。</p> : null}{duplicates?.length ? <div><p>可能已有记录</p><ul>{duplicates.map((item) => <li key={item.id}>{item.label || item.name || "馆内同名记录"}</li>)}</ul><button type="button" disabled={Boolean(busy) || disabled} onClick={() => create(true)}>确认是不同对象，新建并关联</button></div> : null}</footer> : null}
       {message ? <p role="alert" aria-live="polite" className="field-assistant-message">{message}</p> : null}
       {createdEditUrl && /^\/admin\//.test(createdEditUrl) ? <a className="button secondary" href={createdEditUrl} target="_blank" rel="noreferrer">在新标签页完善此草稿 ↗</a> : null}
-      {onFill ? <p>填入后可继续编辑。保存书目修改后生效，仍需另行发布。</p> : null}
+      {onFill ? <p data-workspace-note>填入后仍可编辑，保存草稿后生效。</p> : null}
       {onInspect ? <button type="button" disabled={Boolean(busy)} onClick={() => { setOpen(false); onInspect(); }}>查看全部候选、原文与处理记录</button> : null}
     </MaterialAssistantDialog> : null}
   </div>;

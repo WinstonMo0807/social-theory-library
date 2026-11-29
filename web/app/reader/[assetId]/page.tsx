@@ -16,7 +16,7 @@ export default async function ReaderPage({
   searchParams,
 }: {
   params: Promise<{ assetId: string }>;
-  searchParams: Promise<{ mode?: string; alignment?: string; right_asset?: string; right_revision?: string; page?: string; q?: string; focus?: string; passage?: string; evidence?: string; research_project?: string; research_turn?: string; reference?: string; revision?: string; return_to?: string }>;
+  searchParams: Promise<{ mode?: string; alignment?: string; right_asset?: string; right_revision?: string; page?: string; q?: string; focus?: string; passage?: string; evidence?: string; citation?: string; research_project?: string; research_turn?: string; reference?: string; revision?: string; return_to?: string }>;
 }) {
   const [{ assetId }, query] = await Promise.all([params, searchParams]);
   await requireReaderSession(`/reader/${encodeURIComponent(assetId)}`, query);
@@ -30,6 +30,10 @@ export default async function ReaderPage({
     return <ReaderRouteFailure failure={result.failure} siteConfig={config} returnPath={readerReturnPath(assetId, query)} />;
   }
   const manifest = result.manifest;
+  if (query.citation && query.revision && query.revision !== manifest.documentRevisionId) {
+    return <ReaderRouteFailure siteConfig={config} returnPath={readerReturnPath(assetId, query)}
+      failure={{kind: "unavailable", title: "这条引文所用的版本已更换", detail: "请回到问答，重新查找这段原文。", retryable: false, canSignIn: false}} />;
+  }
   return (
     <ReaderShell
       key={`${manifest.work.id}:${manifest.documentRevisionId || ""}`}
@@ -46,6 +50,7 @@ export default async function ReaderPage({
       initialFocus={query.focus ?? ""}
       initialPassage={query.passage ?? ""}
       initialEvidence={query.evidence ?? ""}
+      initialCitation={query.citation ?? ""}
       outline={manifest.outline}
       relatedScholars={manifest.scholars}
       relatedTheories={manifest.theories}

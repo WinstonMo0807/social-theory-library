@@ -77,7 +77,7 @@ class ScholarLinkInput(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise ValidationError("关联只能修改标注、出处、展示位置及确认状态。")
+            raise ValidationError({"non_field_errors": ["关联只能修改标注、出处、展示位置及确认状态。"]})
         return super().to_internal_value(data)
 
     def validate(self, data):
@@ -265,6 +265,8 @@ def serializable(data):
 
 
 class ScholarLinkReceiptView(LinkConfiguration, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET",)
+
     permission_classes = [IsKnowledgeEditor]
 
     @extend_schema(responses=ScholarRelationReceipt)

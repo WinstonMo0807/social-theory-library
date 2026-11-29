@@ -166,7 +166,7 @@ def public_curated_claim_groups(
     *,
     target_field: str,
     target_id,
-    allowed_kinds: tuple[str, ...],
+    allowed_kinds: tuple[str, ...] = (CuratedClaim.Kind.CORE_VIEWPOINT, CuratedClaim.Kind.MAJOR_CRITICISM, CuratedClaim.Kind.MAJOR_RESPONSE),
 ) -> dict[str, list[dict[str, Any]]]:
     """Serialize only published curation backed by current public PDF evidence."""
 

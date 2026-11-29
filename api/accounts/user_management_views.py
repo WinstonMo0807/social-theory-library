@@ -15,7 +15,7 @@ from . import user_management as service
 class StrictInput(serializers.Serializer):
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) - set(self.fields):
-            raise serializers.ValidationError("包含不支持的字段，请重新读取账户后操作。")
+            raise serializers.ValidationError({"non_field_errors": ["包含不支持的字段，请重新读取账户后操作。"]})
         return super().to_internal_value(data)
 
 
@@ -168,6 +168,8 @@ class ManagementHistory(serializers.Serializer):
 
 
 class ManagementBase(PrivateAccountResponses, APIView):
+    editor_owner_methods = ("DELETE", "GET", "PATCH", "POST", "PUT")
+
     permission_classes = [CanManageUsers]
 
     def initial(self, request, *args, **kwargs):

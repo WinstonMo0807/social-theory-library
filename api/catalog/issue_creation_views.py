@@ -28,7 +28,7 @@ class IssueProposalInputSerializer(serializers.Serializer):
 
     def to_internal_value(self, data):
         if not isinstance(data, dict) or set(data) != set(self.fields):
-            raise serializers.ValidationError("提案接手只接受提案身份、版本和本次范围。")
+            raise serializers.ValidationError({"non_field_errors": ["提案接手只接受提案身份、版本和本次范围。"]})
         return super().to_internal_value(data)
 
 

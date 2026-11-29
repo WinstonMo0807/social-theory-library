@@ -444,6 +444,41 @@ def _related_path_page(profile, editions, nodes, params, path, request):
     return output
 
 
+def published_node_relation(node, label):
+    return {"id": str(node.pk), "node_type": node.node_type, "name": node.canonical_name_zh,
+            "foreign_name": node.canonical_name_en, "slug": node.slug, "summary": node.summary,
+            "relation_label": label}
+
+
+def scholar_knowledge_relations(profile):
+    from catalog.models import WorkNodeRelation
+    direct = PersonNodeRelation.objects.filter(person_id=profile.person_id, status="published",
+        node__status="published").select_related("node").order_by("node__sort_order", "node_id", "pk")
+    rows = {}
+    for relation in direct:
+        rows.setdefault(str(relation.node_id), {**published_node_relation(relation.node, relation.relation_label),
+            "is_representative": relation.is_representative, "relation_source": "person_relation"})
+    # Only a released edition credited to this scholar can supply a work-backed role.
+    published = scholar_editions(profile.person_id, ("author",), whole_only=True)
+    labels = dict(WorkNodeRelation.Role.choices)
+    material_roles = {}
+    for entries in published.values_list("active_catalog_revision__snapshot__knowledge__nodes", flat=True).iterator():
+        for entry in entries if isinstance(entries, list) else ():
+            if not isinstance(entry, dict):
+                continue
+            identifier = _uuid(entry.get("id"))
+            if identifier and identifier not in rows:
+                roles = material_roles.setdefault(identifier, set())
+                if entry.get("role") in labels:
+                    roles.add(entry["role"])
+    for node in KnowledgeNode.objects.filter(pk__in=material_roles, status="published").order_by("sort_order", "pk"):
+        roles = material_roles[str(node.pk)]
+        label = "、".join(text for role, text in labels.items() if role in roles) or "相关著作中的知识条目"
+        rows[str(node.pk)] = {**published_node_relation(node, label), "is_representative": False,
+                              "relation_source": "published_work_relation"}
+    return list(rows.values())
+
+
 def _knowledge_rows(nodes, profile):
     from catalog.theory_serializers import _public_evidence_queryset
     nodes = list(nodes)
@@ -627,6 +662,9 @@ def public_scholar_detail(slug, params=None, *, request=None, preview_profile=No
         "relation_types": [{"value": row["active_revision__materialized_preview__relation_type"],
             "label": RELATION_LABELS.get(row["active_revision__materialized_preview__relation_type"], "其他关系"), "count": row["count"]}
             for row in all_relations.values("active_revision__materialized_preview__relation_type").annotate(count=Count("pk")).order_by("active_revision__materialized_preview__relation_type")]}
+    from catalog.services.evidence_envelope import public_curated_claim_groups
+    result["knowledge_nodes"] = scholar_knowledge_relations(profile)
+    result["curated_claims"] = public_curated_claim_groups(target_field="scholar", target_id=profile.pk)
     return result
 
 

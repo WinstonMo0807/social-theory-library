@@ -51,6 +51,11 @@ class LifecycleConfig:
     published_value: str = "published"
     archived_value: str = "archived"
     draft_value: str = "draft"
+    archive_history_field: str = ""
+
+    @property
+    def archive_lookup_field(self):
+        return self.status_field or self.archive_history_field
 
 
 LIFECYCLE_MODELS = {
@@ -64,7 +69,7 @@ LIFECYCLE_MODELS = {
     "work": LifecycleConfig(Work, "title", ""),
     "edition": LifecycleConfig(Edition, "work__title", ""),
     "upload": LifecycleConfig(UploadItem, "source_filename", ""),
-    "person": LifecycleConfig(Person, "preferred_name", ""),
+    "person": LifecycleConfig(Person, "preferred_name", "", archive_history_field="authority_status"),
     "publisher": LifecycleConfig(PublisherAuthority, "canonical_name", ""),
     "timeline-event": LifecycleConfig(TheoryTimelineEvent, "title", "review_status", published_value="approved", archived_value="rejected", draft_value="suggested"),
     "knowledge-relation": LifecycleConfig(KnowledgeRelation, "id", "status"),
@@ -173,6 +178,7 @@ def lifecycle_snapshot(kind: str, obj, config: LifecycleConfig) -> dict:
     status_value = getattr(obj, config.status_field, "")
     dependencies = _dependency_rows(obj)
     merged_topic = isinstance(obj, Topic) and bool((obj.curation or {}).get("topic_merge"))
+    can_restore_or_delete = not merged_topic and kind != "theory-school"
     return {
         "kind": kind,
         "id": str(obj.pk),
@@ -183,11 +189,11 @@ def lifecycle_snapshot(kind: str, obj, config: LifecycleConfig) -> dict:
         "dependency_count": sum(row["count"] for row in dependencies),
         "actions": {
             "archive": bool(config.status_field) and status_value != config.archived_value,
-            "restore": bool(config.status_field) and status_value == config.archived_value and not merged_topic,
-            "delete": not merged_topic,
+            "restore": bool(config.status_field) and status_value == config.archived_value and can_restore_or_delete,
+            "delete": can_restore_or_delete,
         },
         "guidance": (
-            "删除后移入回收站，保留原文件、历史和关联记录；恢复后需重新检查并发布。下架仅撤下公开展示，条目仍留在管理列表。"
+            "删除会将条目移入回收站，原文件、历史和关联记录会保留。恢复后请重新检查并发布。如果只想从读者页面撤下，请选下架。"
         ),
     }
 
@@ -275,7 +281,7 @@ class AdminEntityLifecycleView(AdminPrivateResponseMixin, APIView):
         if isinstance(obj, Topic) and (obj.curation or {}).get("topic_merge"):
             return Response({"detail": "该主题已合并，保留原记录供审计。请编辑合并后的主题。", "code": "merged_topic_read_only", "impact": snapshot}, status=409)
 
-        if kind == "theory-school" and action == "restore":
+        if kind == "theory-school" and action in {"restore", "delete"}:
             return Response(
                 {
                     "detail": (
@@ -292,7 +298,7 @@ class AdminEntityLifecycleView(AdminPrivateResponseMixin, APIView):
             if kind == "timeline-event" and obj.merged_into_id:
                 return Response({"detail": "此事件已归并，请从原归并记录核对回退。"}, status=409)
             if not config.status_field:
-                return Response({"detail": "请通过此内容的发布控制进行下架。"}, status=400)
+                return Response({"detail": "请到这条内容的发布页，选择下架。"}, status=400)
             if not has_capability(request.user, Capability.PUBLISH_AUTHORITY):
                 return Response({"detail": "只有管理员可以下线或恢复公开实体。"}, status=403)
             if action == "restore":

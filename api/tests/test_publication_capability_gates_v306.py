@@ -25,7 +25,7 @@ def projection_results(event, *, fulltext="current", public="current"):
 
 
 @pytest.mark.parametrize("fulltext", ["current", "failed", "waiting_for_capability"])
-def test_A17_valid_pdf_is_public_independently_of_semantic_and_fulltext(settings, tmp_path, admin_user, api_client, fulltext):
+def test_A17_valid_pdf_is_public_independently_of_semantic_and_fulltext(settings, tmp_path, admin_user, reader_client, fulltext):
     _, edition, _, reader, event = publication(settings, tmp_path, admin_user, text_ready=True)
     projection_results(event, fulltext=fulltext)
     process_knowledge_event(event.pk)
@@ -34,11 +34,11 @@ def test_A17_valid_pdf_is_public_independently_of_semantic_and_fulltext(settings
     assert edition.active_catalog_revision_id == event.catalog_revision_id
     assert edition.active_catalog_revision.fulltext_ready is (fulltext == "current")
     assert catalog_publication_state(edition)["publicly_visible"] is True
-    assert api_client.get(f"/api/catalog/works/{edition.public_slug}/").status_code == 200
-    response = api_client.get(f"/api/distribution/assets/{reader.pk}/file/", HTTP_RANGE="bytes=0-4")
+    assert reader_client.get(f"/api/catalog/works/{edition.public_slug}/").status_code == 200
+    response = reader_client.get(f"/api/distribution/assets/{reader.pk}/file/", HTTP_RANGE="bytes=0-4")
     assert response.status_code == 206
     assert b"".join(response.streaming_content) == b"%PDF-"
-    response.close()
+    assert response.closed
     assert event.status == "failed"
     assert event.deliveries.get(consumer="semantic").status == "failed"
     process_knowledge_event(event.pk)

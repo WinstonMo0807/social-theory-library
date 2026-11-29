@@ -128,6 +128,8 @@ def receipt_payload(event):
 
 
 class UploadWorkspaceView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [CanUpload]
 
     @extend_schema(parameters=[UploadWorkspaceQuerySerializer], responses=UploadWorkspaceSerializer)
@@ -196,6 +198,8 @@ class UploadReceiptCancelSerializer(serializers.Serializer):
 
 
 class UploadBatchReceiptView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    editor_owner_methods = ("GET", "POST")
+
     permission_classes = [CanUpload]
 
     @extend_schema(responses=UploadBatchReceiptSerializer)

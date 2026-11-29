@@ -24,6 +24,8 @@ from catalog.services.document_intelligence import synchronize_native_extraction
 from ingestion.models import MetadataCandidate, ProcessingJob, UploadBatch, UploadItem
 from ingestion.models import AuditEvent
 from ingestion.services.ocr_inventory import decide_paused_ocr_job, paused_ocr_inventory
+from ingestion.services.ocr_provider import ocr_runtime_config
+from ingestion.services.ocr_transfer import target_version
 from ingestion.services.processing import run_ocr_job
 
 
@@ -216,10 +218,12 @@ def test_selective_ocr_flows_to_revision_evidence_and_bibliographic_candidate(
         is_stale=False,
     )
     assert "社会学的想象力" in evidence.original_text
+    executed_configuration = target_version(ocr_runtime_config(), "nas")
+    assert completed.stats["last_ocr_configuration"] == executed_configuration
     assert evidence.ocr_provenance == {
         "provider": "paddleocr_nas",
         "model": "",
-        "version": "controlled-ocr-v1",
+        "version": executed_configuration,
     }
     quality = DocumentQualityAssessment.objects.get(
         document_revision=active_revision,
@@ -316,6 +320,13 @@ def _paused_job(
             text_checksum=sha256(page.text.encode("utf-8")).hexdigest(),
             is_active=True,
         )
+        ProcessingJob.objects.create(
+            job_type=ProcessingJob.JobType.OCR,
+            status=ProcessingJob.Status.SUCCEEDED,
+            edition=edition,
+            asset=asset,
+            created_by=created_by,
+        )
     elif category_setup == "genuinely_failed":
         job.attempt = 3
         job.max_attempts = 3
@@ -390,6 +401,27 @@ def test_paused_ocr_inventory_classifies_without_resuming_or_writing():
         for job in jobs
     }
     assert after == before
+
+
+def test_selected_page_inventory_preserves_physical_indexes_and_manual_edits():
+    editor = User.objects.create_user(username="ocr-sparse", role="editor")
+    job = _paused_job(label="sparse", category_setup="recoverable", created_by=editor)
+    asset = job.asset
+    asset.page_count = 12
+    asset.save(update_fields=["page_count"])
+    Page.objects.create(asset=asset, index=8, text="手工校正", is_text_manual=True)
+    job.stats = {
+        "requested_mode": "selected_pages",
+        "requested_asset_id": str(asset.pk),
+        "source_sha256": asset.sha256,
+        "requested_page_indexes": [3, 8, 12],
+        "completed_page_indexes": [3],
+    }
+    job.save(update_fields=["stats"])
+    result = paused_ocr_inventory(ProcessingJob.objects.filter(pk=job.pk))["items"][0]
+    assert result["category"] == "recoverable"
+    assert result["target_page_indexes"] == [3, 12]
+    assert result["remaining_page_indexes"] == [12]
 
 
 def test_paused_ocr_decisions_are_single_job_category_guarded_and_audited(monkeypatch):

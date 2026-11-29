@@ -34,16 +34,16 @@ def publish(work=None, *, title="合成公开作品", language="en", year=2001, 
 
 
 @pytest.mark.django_db
-def test_empty_catalog_has_no_invented_totals_or_versions(api_client):
-    response = search(api_client)
+def test_empty_catalog_has_no_invented_totals_or_versions(reader_client):
+    response = search(reader_client)
     assert response.status_code == 200 and response.data["scope"] == "catalog"
     assert response.data["works"] == [] and response.data["pagination"]["total"] == 0
     assert response.data["facets"]["year_histogram"] == []
-    assert response["Cache-Control"] == "private, no-store"
+    assert set(response["Cache-Control"].split(", ")) == {"private", "no-store", "no-transform"}
 
 
 @pytest.mark.django_db
-def test_search_and_representation_use_published_values_not_editorial_drafts(api_client):
+def test_search_and_representation_use_published_values_not_editorial_drafts(reader_client):
     author = Person.objects.create(preferred_name="Synthetic Frozen Author", aliases=["Frozen alias"])
     work, edition, _ = publish(title="Frozen Title", author=author)
     work.title, work.abstract, work.language = "Secret Draft Title", "Secret Draft Abstract", "fr"
@@ -52,22 +52,22 @@ def test_search_and_representation_use_published_values_not_editorial_drafts(api
     edition.save(update_fields=["publisher", "publication_year"])
     author.preferred_name = "Secret Draft Person"
     author.save(update_fields=["preferred_name"])
-    response = search(api_client, q="Frozen alias", match=["author"])
+    response = search(reader_client, q="Frozen alias", match=["author"])
     assert response.status_code == 200 and response.data["counts"]["works"] == 1
     row = response.data["works"][0]
     assert row["title"] == "Frozen Title" and row["language"] == "en"
     assert row["editions"][0]["publication_year"] == 2001
     assert row["editions"][0]["publisher"] == "合成已发表出版社"
     assert "Secret Draft" not in str(response.data)
-    assert search(api_client, q="Secret Draft").data["counts"]["works"] == 0
+    assert search(reader_client, q="Secret Draft").data["counts"]["works"] == 0
 
 
 @pytest.mark.django_db
-def test_filters_must_match_one_edition_and_result_expands_all_public_versions(api_client):
+def test_filters_must_match_one_edition_and_result_expands_all_public_versions(reader_client):
     work, first, _ = publish(language="en", year=1990)
     _, second, _ = publish(work, language="fr", year=2020, primary=False)
-    assert search(api_client, language=["en"], year_min=2010).data["counts"]["works"] == 0
-    response = search(api_client, language=["fr"], year_min=2010)
+    assert search(reader_client, language=["en"], year_min=2010).data["counts"]["works"] == 0
+    response = search(reader_client, language=["fr"], year_min=2010)
     assert response.data["pagination"]["total"] == 1
     row = response.data["works"][0]
     assert row["matched_edition_ids"] == [str(second.pk)]
@@ -76,12 +76,12 @@ def test_filters_must_match_one_edition_and_result_expands_all_public_versions(a
 
 
 @pytest.mark.django_db
-def test_version_sort_cannot_multiply_work_pages_or_facet_counts(api_client):
+def test_version_sort_cannot_multiply_work_pages_or_facet_counts(reader_client):
     work, _, _ = publish(title="A", year=2000)
     publish(work, primary=False, year=2000)
     other, _, _ = publish(title="B", year=2024)
-    first = search(api_client, sort="year", page_size=1).data
-    second = search(api_client, sort="year", page_size=1, page=2).data
+    first = search(reader_client, sort="year", page_size=1).data
+    second = search(reader_client, sort="year", page_size=1, page=2).data
     assert first["pagination"] == {"page": 1, "page_size": 1, "total": 2, "total_pages": 2}
     assert str(first["works"][0]["id"]) == str(other.pk)
     assert str(second["works"][0]["id"]) == str(work.pk)
@@ -89,33 +89,33 @@ def test_version_sort_cannot_multiply_work_pages_or_facet_counts(api_client):
 
 
 @pytest.mark.django_db
-def test_secondary_only_and_withdrawn_primary_do_not_expose_draft_work(api_client):
+def test_secondary_only_and_withdrawn_primary_do_not_expose_draft_work(reader_client):
     publish(primary=False, title="Secondary only")
     work, first, _ = publish(title="Withdraw primary")
     publish(work, primary=False)
     first.state = "withdrawn"
     first.save(update_fields=["state"])
-    assert search(api_client).data["counts"]["works"] == 0
+    assert search(reader_client).data["counts"]["works"] == 0
 
 
 @pytest.mark.django_db
-def test_fulltext_only_uses_current_valid_non_stale_public_evidence(api_client):
+def test_fulltext_only_uses_current_valid_non_stale_public_evidence(reader_client):
     work, edition, asset = publish(readable=True, fulltext="Synthetic immutable evidence")
-    response = search(api_client, q="immutable", match=["fulltext"])
+    response = search(reader_client, q="immutable", match=["fulltext"])
     assert response.data["counts"]["works"] == 1
     EvidenceSpan.objects.filter(document_revision=edition.active_catalog_revision.document_revision).update(is_stale=True)
-    assert search(api_client, q="immutable", match=["fulltext"]).data["counts"]["works"] == 0
+    assert search(reader_client, q="immutable", match=["fulltext"]).data["counts"]["works"] == 0
     EvidenceSpan.objects.filter(document_revision=edition.active_catalog_revision.document_revision).update(is_stale=False)
     asset.validation_status = "invalid"
     asset.save(update_fields=["validation_status"])
-    assert search(api_client, q="immutable", match=["fulltext"]).data["counts"]["works"] == 0
-    row = search(api_client, access=["metadata"]).data["works"][0]
+    assert search(reader_client, q="immutable", match=["fulltext"]).data["counts"]["works"] == 0
+    row = search(reader_client, access=["metadata"]).data["works"][0]
     assert row["edition"]["readable_asset"] is None
     assert row["edition"]["availability"] == "metadata"
 
 
 @pytest.mark.django_db
-def test_unpublished_or_old_document_cannot_match_fulltext(api_client):
+def test_unpublished_or_old_document_cannot_match_fulltext(reader_client):
     work, edition, asset = publish(readable=True, fulltext="Current public passage")
     other = Asset.objects.create(edition=edition, kind="normalized", status="ready", validation_status="valid", access_status="public",
         is_current=False, file="synthetic/unpublished.pdf", sha256=uuid4().hex * 2)
@@ -124,11 +124,11 @@ def test_unpublished_or_old_document_cannot_match_fulltext(api_client):
     page = Page.objects.create(asset=other, index=1, text="Secret unactivated evidence")
     EvidenceSpan.objects.create(document_revision=revision, page=page, page_number=1, start_offset=0, end_offset=27,
         original_text=page.text, normalized_text=page.text.lower(), content_hash=sha256(page.text.encode()).hexdigest())
-    assert search(api_client, q="unactivated", match=["fulltext"]).data["counts"]["works"] == 0
+    assert search(reader_client, q="unactivated", match=["fulltext"]).data["counts"]["works"] == 0
 
 
 @pytest.mark.django_db
-def test_snapshot_relations_are_required_and_withdrawn_nodes_disappear(api_client):
+def test_snapshot_relations_are_required_and_withdrawn_nodes_disappear(reader_client):
     work = Work.objects.create(title="Synthetic relation holding", document_type="book")
     topic = Topic.objects.create(name="Frozen Topic", slug="frozen-topic", editorial_status="published")
     theory = KnowledgeNode.objects.create(canonical_name_zh="Frozen Theory", slug="frozen-theory", node_type="theory_tradition", status="published")
@@ -137,39 +137,42 @@ def test_snapshot_relations_are_required_and_withdrawn_nodes_disappear(api_clien
     publish(work)
     new_topic = Topic.objects.create(name="Secret Draft Relation", slug="secret-relation", editorial_status="published")
     WorkTopicRelation.objects.create(work=work, topic=new_topic, review_status="approved")
-    response = search(api_client, topic=["frozen-topic"], theory=["frozen-theory"])
+    response = search(reader_client, topic=["frozen-topic"], theory=["frozen-theory"])
     assert response.data["counts"]["works"] == 1
-    assert search(api_client, topic=["secret-relation"]).data["counts"]["works"] == 0
+    assert search(reader_client, topic=["secret-relation"]).data["counts"]["works"] == 0
     assert "Secret Draft" not in str(response.data)
     theory.status = "draft"
     theory.save(update_fields=["status"])
-    assert search(api_client, theory=["frozen-theory"]).data["counts"]["works"] == 0
-    assert search(api_client).data["facets"]["theories"] == []
+    assert search(reader_client, theory=["frozen-theory"]).data["counts"]["works"] == 0
+    assert search(reader_client).data["facets"]["theories"] == []
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("access,validation,readable", [("public", "valid", True), ("inherit", "valid", True),
-    ("registered", "valid", False), ("private", "valid", False), ("restricted", "valid", False), ("public", "pending", False)])
-def test_catalog_reading_links_always_use_anonymous_public_access(api_client, admin_user, access, validation, readable):
+    ("registered", "valid", True), ("private", "valid", False), ("restricted", "valid", False), ("public", "pending", False)])
+def test_catalog_reading_filters_match_the_file_available_to_the_reader(api_client, admin_user, reader_user, access, validation, readable):
     _, _, asset = publish(readable=True)
     asset.access_status, asset.validation_status = access, validation
     asset.save(update_fields=["access_status", "validation_status"])
-    api_client.force_authenticate(admin_user)
-    response = search(api_client, access=["readable" if readable else "metadata"])
-    assert response.data["counts"]["works"] == 1
-    assert bool(response.data["works"][0]["edition"]["readable_asset"]) == readable
+    assert search(api_client).status_code == 401
+    for actor in (reader_user, admin_user):
+        api_client.force_authenticate(actor)
+        response = search(api_client, access=["readable" if readable else "metadata"])
+        assert response.data["counts"]["works"] == 1
+        assert bool(response.data["works"][0]["edition"]["readable_asset"]) == readable
+        assert not search(api_client, access=["metadata" if readable else "readable"]).data["works"]
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("params", [{"year_min": 2026, "year_max": 2000}, {"match": ["unknown"]}, {"page": 0},
     {"page_size": 100}, {"q": "x" * 501}, {"language": ["en"] * 31}, {"access": ["private"]}])
-def test_invalid_filters_return_actionable_400(api_client, params):
-    assert search(api_client, **params).status_code == 400
+def test_invalid_filters_return_actionable_400(reader_client, params):
+    assert search(reader_client, **params).status_code == 400
 
 
 @pytest.mark.django_db
-def test_literal_like_characters_and_quotes_are_not_sql_wildcards(api_client):
+def test_literal_like_characters_and_quotes_are_not_sql_wildcards(reader_client):
     person = Person.objects.create(preferred_name="Synthetic 100%_Author")
     publish(author=person)
-    assert search(api_client, q="100%_", match=["author"]).data["counts"]["works"] == 1
-    assert search(api_client, q="x%' OR 1=1 --", match=["author"]).data["counts"]["works"] == 0
+    assert search(reader_client, q="100%_", match=["author"]).data["counts"]["works"] == 1
+    assert search(reader_client, q="x%' OR 1=1 --", match=["author"]).data["counts"]["works"] == 0

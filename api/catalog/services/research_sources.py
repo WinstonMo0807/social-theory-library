@@ -27,6 +27,7 @@ from ingestion.models import AuditEvent, SourceRecord
 
 
 REGISTRY_SETTING_KEY = "research_source_registry"
+FORBIDDEN_ADAPTER_SECRET_FIELDS = frozenset({"secret", "api_key", "token", "password"})
 REGISTRY_VERSION = "research-source-registry-v1"
 ALIAS_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 
@@ -928,7 +929,7 @@ def update_research_source_registry(
     for value in updates:
         if not isinstance(value, dict):
             raise ResearchSourceError("invalid_document", "每个 adapter 配置必须是对象。")
-        forbidden = {"secret", "api_key", "token", "password"}.intersection(value)
+        forbidden = FORBIDDEN_ADAPTER_SECRET_FIELDS.intersection(value)
         if forbidden:
             raise ResearchSourceError("secret_rejected", "Research Source Registry 不接收明文凭据。")
         key = str(value.get("key") or "").strip().casefold()

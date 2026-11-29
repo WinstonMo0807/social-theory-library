@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import timedelta
 from itertools import islice
+import os
 import uuid
 
 from django.db import connection, transaction
@@ -33,6 +34,15 @@ CAPABILITIES = frozenset(
         "projection",
     }
 )
+
+
+def configured_executor_kind() -> str:
+    """Return the physical host kind without changing legacy deployments."""
+
+    value = os.getenv("STL_EXECUTOR_KIND", CapabilityExecutor.Kind.NAS).strip().lower()
+    if value not in CapabilityExecutor.Kind.values:
+        raise ValueError("unsupported STL_EXECUTOR_KIND")
+    return value
 
 
 @dataclass(frozen=True)
@@ -110,7 +120,7 @@ def _executor_task_kinds(executor: CapabilityExecutor) -> set[str]:
     inferred = set()
     if "llm_small" in capabilities:
         inferred.add("claim_extraction")
-    if executor.kind == CapabilityExecutor.Kind.NAS and "projection" in capabilities:
+    if executor.kind in {CapabilityExecutor.Kind.NAS, CapabilityExecutor.Kind.MAC_NATIVE} and "projection" in capabilities:
         inferred.add("projection_refresh")
     return inferred
 
@@ -210,6 +220,13 @@ def _stale_demand_reason(
         ).count()
         if not span_ids or current_count != len(span_ids):
             return "library synthesis evidence was superseded"
+    elif task_kind == "curation_stage":
+        from catalog.models import CurationArtifact
+        artifact = CurationArtifact.objects.select_related("run").filter(pk=demand.owner_key).first()
+        if (not artifact or artifact.run.status == "canceled"
+                or artifact.run.version != payload.get("run_version")
+                or artifact.cache_key != payload.get("cache_key")):
+            return "curation stage was canceled or superseded"
     elif task_kind == "projection_refresh":
         from ingestion.models import ProcessingJob
 
@@ -831,6 +848,9 @@ def release_demand(
     demand.lease_expires_at = None
     demand.last_error_code = str(error_code or "task_failed")[:120]
     demand.last_error_message = str(error_message or "")[:4000]
+    capacity_wait = error_code in {"resource_busy", "ai_provider_rate_limited", "server_http_429"}
+    if _demand_task_kind(demand) in {"curation_stage", "document_structure"}:
+        retry = retry and (capacity_wait or demand.attempts < 3)
     if retry:
         demand.not_before = timezone.now() + timedelta(seconds=max(0, int(retry_after_seconds)))
         demand.state = (
@@ -852,6 +872,14 @@ def release_demand(
             "updated_at",
         ]
     )
+    if _demand_task_kind(demand) == "curation_stage":
+        from catalog.models import CurationRun
+        CurationRun.objects.filter(pk=demand.payload.get("run_id"), version=demand.payload.get("run_version")).exclude(status="canceled").update(
+            status=("waiting_resource" if capacity_wait else "waiting_remote") if retry else "failed",
+            error={"code": demand.last_error_code, "message": demand.last_error_message})
+    elif _demand_task_kind(demand) == "document_structure":
+        from catalog.services.document_structure import record_structure_release
+        record_structure_release(demand)
     return demand
 
 

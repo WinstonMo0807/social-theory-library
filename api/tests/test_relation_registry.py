@@ -47,14 +47,12 @@ def test_symmetric_relation_rejects_directed_direction():
     assert "direction" in serializer.errors
 
 
-def test_published_relation_requires_evidence():
+def test_published_relation_requires_evidence(admin_user):
     source = node("source")
     target = node("target")
     serializer = AdminKnowledgeRelationSerializer(
         context={
-            "request": SimpleNamespace(
-                user=SimpleNamespace(role="admin", is_authenticated=True, is_superuser=False)
-            )
+            "request": SimpleNamespace(user=admin_user)
         },
         data={
             "source_node": source.id,

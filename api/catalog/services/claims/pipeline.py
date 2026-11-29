@@ -682,7 +682,7 @@ def dispatch_claim_extraction_demand(demand) -> bool:
     executors = [
         executor
         for executor in live_executors("llm_small", require_capacity=True)
-        if executor.kind == CapabilityExecutor.Kind.NAS
+        if executor.kind in {CapabilityExecutor.Kind.NAS, CapabilityExecutor.Kind.MAC_NATIVE}
     ]
     for executor in executors:
         lease = claim_specific_demand(
@@ -744,8 +744,8 @@ def schedule_document_claim_extraction(
         }
     prompt = resolve_claim_extraction_prompt()
     runtime = _scheduled_runtime_identity()
-    nas_available = any(
-        executor.kind == CapabilityExecutor.Kind.NAS
+    local_worker_available = any(
+        executor.kind in {CapabilityExecutor.Kind.NAS, CapabilityExecutor.Kind.MAC_NATIVE}
         for executor in live_executors("llm_small", require_capacity=True)
     )
     span_offset = max(0, int(span_offset))
@@ -795,7 +795,7 @@ def schedule_document_claim_extraction(
             priority=priority,
             publication_blocking=False,
             preferred_queue="celery",
-            dispatch=dispatch_claim_extraction_demand if nas_available else None,
+            dispatch=dispatch_claim_extraction_demand if local_worker_available else None,
         )
         state = str(result.demand.state)
         states[state] = states.get(state, 0) + 1

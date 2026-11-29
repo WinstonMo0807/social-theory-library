@@ -1,4 +1,5 @@
 import logging
+import re
 from uuid import uuid4
 
 from rest_framework.response import Response
@@ -50,4 +51,10 @@ def api_exception_handler(exc, context):
             "request_id": request_id or None,
         }
     }
+    # Preserve explicit domain errors through the JSON renderer. Field
+    # validation dictionaries (including a field named "code") stay intact.
+    if (isinstance(detail, dict) and set(detail) == {"code", "detail"}
+            and isinstance(detail["detail"], str) and isinstance(detail["code"], str)
+            and re.fullmatch(r"[a-z][a-z0-9_.-]{0,79}", detail["code"])):
+        response.data["error"]["code"] = str(detail["code"])
     return response

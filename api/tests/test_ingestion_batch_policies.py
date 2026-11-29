@@ -19,7 +19,6 @@ from ingestion.models import UploadBatch, UploadItem
 from ingestion.services.ai_metadata import metadata_candidates_from_ai
 from ingestion.services.candidate_store import persist_metadata_candidates
 from ingestion.services.extract import ExtractedPage
-from ingestion.services.metadata import Candidate
 from ingestion.services.pipeline import run_pipeline
 
 
@@ -55,7 +54,7 @@ def test_batch_create_validates_and_persists_processing_policy(api_client, admin
             "ocr_strategy": "skip",
             "duplicate_policy": "block_exact",
             "external_enrichment_enabled": False,
-            "ai_suggestions_enabled": True,
+            "ai_suggestions_enabled": False,
         },
         format="json",
     )
@@ -67,7 +66,12 @@ def test_batch_create_validates_and_persists_processing_policy(api_client, admin
     assert batch.ocr_strategy == UploadBatch.OcrStrategy.SKIP
     assert batch.duplicate_policy == UploadBatch.DuplicatePolicy.BLOCK_EXACT
     assert batch.external_enrichment_enabled is False
-    assert batch.ai_suggestions_enabled is True
+    assert batch.ai_suggestions_enabled is False
+
+    for flag in ("external_enrichment_enabled", "ai_suggestions_enabled"):
+        rejected = api_client.post("/api/ingestion/batches/create/",
+                                   {"expected_count": 1, flag: True}, format="json")
+        assert rejected.status_code == 400
 
     invalid = api_client.post(
         "/api/ingestion/batches/create/",
@@ -107,19 +111,11 @@ def test_pipeline_consumes_batch_ocr_provider_ai_and_access_policy(
             content_type="application/pdf",
         ),
     )
-    ai_candidate = Candidate(
-        "publisher",
-        "AI 仅供复核出版社",
-        "ai_metadata_candidate",
-        0.5,
-        {"page": 1, "text_quote": "AI 仅供复核出版社"},
-    )
 
     with patch(
         "ingestion.services.pipeline.queue_external_enrichment_job"
     ) as external_enrichment, patch(
         "ingestion.services.pipeline.metadata_candidates_from_ai",
-        return_value=([ai_candidate], {"status": "succeeded"}),
     ) as ai_service, patch(
         "ingestion.services.pipeline.queue_ocr_job"
     ) as queue_ocr:
@@ -127,9 +123,9 @@ def test_pipeline_consumes_batch_ocr_provider_ai_and_access_policy(
 
     assert result.status == UploadItem.Status.READY
     external_enrichment.assert_not_called()
-    ai_service.assert_called()
+    ai_service.assert_not_called()
     queue_ocr.assert_called_once()
-    normalized = result.edition.assets.get(kind=Asset.Kind.NORMALIZED)
+    normalized = result.edition.assets.get(kind=Asset.Kind.NORMALIZED, is_current=True)
     assert normalized.access_status == Asset.AccessStatus.REGISTERED
     assert normalized.validation_details["ocr_strategy"] == UploadBatch.OcrStrategy.FORCE
     assert normalized.validation_details["ocr_required_page_indexes"] == [1, 2]
@@ -137,14 +133,7 @@ def test_pipeline_consumes_batch_ocr_provider_ai_and_access_policy(
     assert item.preflight_summary["page_count"] == 2
     assert item.preflight_summary["text_profile"] == "born_digital"
     assert item.preflight_summary["scheduled_ocr_pages"] == 2
-    candidate = item.metadata_candidates.get(
-        field_name="publisher",
-        source="ai_metadata_candidate",
-    )
-    assert candidate.lifecycle == "proposed"
-    assert candidate.selected is False
-    result.edition.refresh_from_db()
-    assert result.edition.publisher != "AI 仅供复核出版社"
+    assert not item.metadata_candidates.filter(source="ai_metadata_candidate").exists()
 
 
 @pytest.mark.django_db(transaction=True)

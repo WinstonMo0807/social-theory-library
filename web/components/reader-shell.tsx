@@ -110,6 +110,7 @@ function ReaderWorkspace({
   initialFocus,
   initialPassage,
   initialEvidence,
+  initialCitation = "",
   documentRevisionId = "",
   requestedRevisionId = "",
   researchProjectId = "",
@@ -129,6 +130,7 @@ function ReaderWorkspace({
   initialFocus: string;
   initialPassage: string;
   initialEvidence: string;
+  initialCitation?: string;
   documentRevisionId?: string;
   requestedRevisionId?: string;
   researchProjectId?: string;
@@ -239,7 +241,7 @@ function ReaderWorkspace({
     sourceError, searchError, searchLoading, retrySearch,
     jumpToSearchMatch,
   } = useReaderSearch({
-    assetId: work.id, documentRevisionId, initialQuery, initialPassage, initialEvidence, requestPagePayload, jumpToPage,
+    assetId: work.id, documentRevisionId, initialQuery, initialPassage, initialEvidence, initialCitation, requestPagePayload, jumpToPage,
   });
 
   const selectedText = access ? selectionTools || retainedSelection || (annotationDraft ? { ...annotationDraft, x: 0, y: 0 } : null) : null;
@@ -279,7 +281,7 @@ function ReaderWorkspace({
   const canLeave = async () => !pendingAction && !materials.busy && !ocrRecoveryLocked && ((!hasDraft && !annotationSaveUnknown) || (await confirmAction(annotationSaveUnknown ? "保存结果尚未确认，建议先核对保存结果。仍要离开吗？" : "笔记尚未保存，离开会丢失本次输入。仍要离开吗？")));
   const detailHref = `/works/${encodeURIComponent(work.slug)}`;
   const researchReturn = safeResearchReturn(returnTo);
-  const loginReturn = readerReturnPath(work.id, { page: String(page), q: query, focus: initialFocus, passage: initialPassage, evidence: initialEvidence, research_project: researchProjectId, research_turn: researchTurnId, reference: researchReferenceId, revision: requestedRevisionId || documentRevisionId, return_to: researchReturn });
+  const loginReturn = readerReturnPath(work.id, { page: String(page), q: query, focus: initialFocus, passage: initialPassage, evidence: initialEvidence, citation: initialCitation, research_project: researchProjectId, research_turn: researchTurnId, reference: researchReferenceId, revision: requestedRevisionId || documentRevisionId, return_to: researchReturn });
   function openLeft(tab: SidebarTab) {
     showSidebarTab(tab, ["notes", "highlights", "bookmarks"].includes(tab) ? "个人阅读记录" : undefined);
     if (isCompact) setRightPanel(false);
@@ -509,6 +511,7 @@ function ReaderWorkspace({
         {access?.reader_fallback_reason ? <div className="reader-processing-status status-failed" role="status"><strong>已切换可用阅读副本</strong><span>{access.reader_fallback_reason}</span></div> : null}
         {access && pageErrors[page] ? <div className="reader-processing-status status-failed" role="alert"><strong>当前页文字暂未读出</strong><span>{pageErrors[page]}</span><button type="button" onClick={() => retryPagePayload(page)}>重试页内容</button></div> : null}
         {sourceError || researchError ? <div className="reader-processing-status status-failed" role="alert"><span>{sourceError || researchError}</span><button type="button" onClick={sourceError ? retrySearch : retryResearch}>重新核对原文定位</button></div> : null}
+        {access && initialCitation && passageFocus?.id === initialCitation && <details data-disclosure="collection"><summary>查看这处引文 · PDF 第 {passageFocus.page_index} 页</summary><blockquote>{passageFocus.text}</blockquote></details>}
         {(passageFocus && !passageFocus.bbox.length) || researchAnchors.some(anchor => !anchor.bbox.length) ? <p className="reader-processing-status">来源按页定位，请在扫描原页核对具体文字。</p> : null}
         {statusPollPaused ? <div className="reader-processing-status" role="status">阅读状态已停止自动刷新，这不会暂停文字处理任务。<button type="button" onClick={retryAccess}>重新读取</button></div> : null}
         {access ? <PdfContinuousViewer key={`${access.served_asset_id}:${access.sha256}`} url={access.url} pageCount={totalPages} currentPage={page} zoom={zoom} rotation={rotation} overlays={pageOverlays} preferOcrTextLayer={access.ocr_text_available} scrollRequest={scrollRequest} onDocumentLoad={onDocumentLoad} onPageChange={onVisiblePageChange} onRequestPage={requestPagePayload} onNoteSelect={annotationId => { setFocusedAnnotationId(annotationId); setAnnotationKind("all"); setOnlyCurrentPage(false); openRight("notes"); }} onNoteDelete={annotationId => void deleteAnnotation(annotationId)} onRetry={retryAccess} /> : <div className="reader-unavailable" role="status"><span>{accessError ? <BookOpen size={30} /> : <BrandLoadingMark size="hero" />}</span><strong>{accessError ? "暂时未能加载阅读文件" : "正在连接阅读文件"}</strong><p>{accessError || "正在取得当前版本的阅读文件…"}</p>{accessError ? <><button type="button" className="button" onClick={retryAccess}>重试</button><Link className="button secondary" href={detailHref}>查看其他可用版本</Link><button className="button secondary" type="button" onClick={() => openRight("notes")}>查看我的笔记</button><p>已有个人笔记会保留。</p></> : null}</div>}
@@ -543,7 +546,7 @@ function ReaderWorkspace({
         {rightTab === "source" ? <>
           {selectedText ? <section className="reader-source-selection"><h2>所选原文</h2><blockquote><SourceText text={(selectedText.quote) || ""} /></blockquote><div className="reader-inline-actions"><button type="button" onClick={() => void cleanCopy(selectedText.quote)}><Copy size={14} />复制原文</button><button type="button" onClick={() => annotate()}><StickyNote size={14} />记笔记</button><button type="button" onClick={() => openRight("research")}><FolderPlus size={14} />加入研究</button></div><button className="reader-panel-link" type="button" disabled={Boolean(annotationDraft)} onClick={() => { setRetainedSelection(null); setSelectionTools(null); setCitationSelection(null); }}>清除选文</button></section> : null}
           {citationPanel}
-          <details className={readerStyles.bookDetails}><summary>书目与版本</summary>{sourceBook}</details>
+          <details data-disclosure="collection" className={readerStyles.bookDetails}><summary>书目与版本</summary>{sourceBook}</details>
         </> : null}
         {rightTab === "notes" ? <>{annotationDraft ? <><section className="reader-source-selection"><h2>笔记原文</h2><blockquote><SourceText text={(annotationDraft.quote) || ""} /></blockquote></section>{noteEditor}</> : null}<section>
           <div className={readerStyles.panelTitle}><h2>我的批注{recordsReady ? `（${annotations.length}）` : ""}</h2>{selectedText && !annotationDraft ? <button className="button secondary" type="button" onClick={() => annotate()}><Plus size={14} />记笔记</button> : null}</div>

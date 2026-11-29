@@ -10,8 +10,8 @@ from ingestion.models import AuditEvent, FieldLock
 
 
 def setup_pair(admin_user):
-    source=Work.objects.create(title="同名但独立的作品")
-    peer=Work.objects.create(title=source.title)
+    source=Work.objects.create(title="同名但独立的作品", document_type="book")
+    peer=Work.objects.create(title=source.title, document_type="book")
     edition=Edition.objects.create(work=source,version_label="原保留版本")
     entry=recycle_object(source,actor=admin_user,kind="work",name=source.title)
     return source,peer,edition,entry
@@ -35,7 +35,8 @@ def test_explicit_rename_preserves_both_identities_and_receipt(admin_user,target
     source,peer,edition,entry=setup_pair(admin_user)
     values=command(source,admin_user,target)
     response=send(admin_user,values)
-    assert response.status_code==200 and response.data["public_restored"] is False
+    assert response.status_code==200, response.data
+    assert response.data["public_restored"] is False
     source.refresh_from_db();peer.refresh_from_db();edition.refresh_from_db();entry.refresh_from_db()
     assert source.title==("明确区分的新标题" if target=="restored" else "同名但独立的作品")
     assert peer.title==("明确区分的新标题" if target=="existing" else "同名但独立的作品")

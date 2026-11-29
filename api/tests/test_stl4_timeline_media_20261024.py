@@ -61,7 +61,8 @@ def test_staged_replacement_private_supplement_and_retained_history(evidence, ad
     url = f"/api/catalog/theory-system/timeline/{event.pk}/image/"
     response = api_client.get(url)
     assert response.status_code == 200 and response["Cache-Control"] == "private, no-store"
-    response.close()
+    assert b"".join(response.streaming_content)
+    assert response.closed
     assert api_client.get(url, {"rendition": second.pk}).status_code == 404
     draft = save_object_editorial_patch("timeline_event", event.pk, {"editorial_details": details(second)}, actor=admin_user)
     event.refresh_from_db()

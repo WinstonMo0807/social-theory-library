@@ -18,7 +18,7 @@ def test_legacy_unicode_url_can_be_withdrawn_without_changing_identity(admin_use
 
 
 def test_withdrawal_with_content_edits_still_validates_the_url(admin_user):
-    profile = ScholarProfile.objects.create(person=Person.objects.create(preferred_name="另一示例"), slug="原网址", editorial_status="published")
+    profile = ScholarProfile.objects.create(person=Person.objects.create(preferred_name="另一示例"), slug="旧 网址", editorial_status="published")
     revision = create_editorial_revision(target_type="scholar_profile", target_id=profile.pk,
         patch={"editorial_status":"archived", "short_description":"改动内容"}, actor=admin_user, idempotency_key=str(uuid4()))
     with pytest.raises(EditorialRevisionError, match="slug"):

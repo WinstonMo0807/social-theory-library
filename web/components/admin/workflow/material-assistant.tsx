@@ -1,30 +1,34 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Dialog, type DialogProps } from "@/components/ui/dialog";
 import styles from "./material-assistant.module.css";
 import { AssistantCommandNotice } from "./assistant-commands";
 import { MaterialSourceRecord } from "./material-source-record";
 
-type Field = {id:string;label:string;open:()=>void;status?:string};
+type Field = {id:string;label:string;open:()=>void;close:()=>boolean;status?:string};
+type Dock = {id:string;host:HTMLElement;compact?:boolean};
+export function useMaterialWorkspace() { return useContext(AssistantContext); }
 const CandidateContext=createContext<{id:string;selected:string;disabled:boolean;select:(id:string)=>void}|null>(null);
 export function MaterialCandidate({id,label,children}:{id:string;label:string;children:ReactNode}){
   const context=useContext(CandidateContext);
   return <article data-selected={context?.selected===id}><label className={styles.candidateSelector}><input type="radio" name={context?.id} checked={context?.selected===id} disabled={context?.disabled} onChange={()=>context?.select(id)} aria-label={`查看${label}的依据`}/></label>{children}</article>;
 }
-type Context = {fields:Field[];register:(field:Field)=>()=>void;mark:(id:string,status:string)=>void;preview?:ReactNode;dirty:boolean;disabled:boolean;save?:()=>void|Promise<boolean|void>};
+type Context = {dock:Dock|null;setDock:(dock:Dock|null)=>void;fields:Field[];register:(field:Field)=>()=>void;mark:(id:string,status:string)=>void;preview?:ReactNode;dirty:boolean;disabled:boolean;save?:()=>void|Promise<boolean|void>};
 const AssistantContext=createContext<Context|null>(null);
 export function MaterialAssistantProvider({children,preview,dirty,disabled=false,save}:{children:ReactNode;preview?:ReactNode;dirty:boolean;disabled?:boolean;save?:Context["save"]}){
   const [fields,setFields]=useState<Field[]>([]);
+  const [dock,setDock]=useState<Dock|null>(null);
   const register=useCallback((field:Field)=>{setFields(current=>[...current.filter(row=>row.id!==field.id),field]);return()=>setFields(current=>current.filter(row=>row.id!==field.id));},[]);
   const mark=useCallback((id:string,status:string)=>setFields(current=>current.map(row=>row.id===id?{...row,status}:row)),[]);
-  const value=useMemo(()=>({fields,register,mark,preview,dirty,disabled,save}),[fields,register,mark,preview,dirty,disabled,save]);
+  const value=useMemo(()=>({dock,setDock,fields,register,mark,preview,dirty,disabled,save}),[dock,fields,register,mark,preview,dirty,disabled,save]);
   return <AssistantContext value={value}>{children}</AssistantContext>;
 }
-export function useMaterialField(label:string,open:()=>void){
-  const id=useId(),context=useContext(AssistantContext),openRef=useRef(open),register=context?.register;
-  useLayoutEffect(()=>{openRef.current=open;},[open]);
-  useEffect(()=>register?.({id,label,open:()=>openRef.current()}),[id,label,register]);
+export function useMaterialField(label:string,open:()=>void,close:()=>boolean){
+  const id=useId(),context=useContext(AssistantContext),openRef=useRef(open),closeRef=useRef(close),register=context?.register;
+  useLayoutEffect(()=>{openRef.current=open;closeRef.current=close;},[open,close]);
+  useEffect(()=>register?.({id,label,open:()=>openRef.current(),close:()=>closeRef.current()}),[id,label,register]);
   return {id,dirty:Boolean(context?.dirty),mark:(status:string)=>context?.mark(id,status)};
 }
 export function MaterialAssistantEntry({autoOpen=false}:{autoOpen?:boolean}){
@@ -35,19 +39,37 @@ export function MaterialAssistantEntry({autoOpen=false}:{autoOpen?:boolean}){
 export type MaterialEvidence={category?:string;summary?:string;url?:string;locator?:{url?:string;page?:number;work_id?:string;edition_id?:string;asset_id?:string;title?:string}};
 export type MaterialSource={id:string;label:string;evidence:MaterialEvidence[]};
 export function ManualMaterialField({label,fields,onChange,sources=[]}:{label:string;fields:{key:string;label:string;value:string;type?:"number"|"text";multiline?:boolean}[];onChange:(key:string,value:string)=>void;sources?:MaterialSource[]}){
-  const [open,setOpen]=useState(false),context=useContext(AssistantContext),field=useMaterialField(label,()=>setOpen(true));
+  const [open,setOpen]=useState(false),context=useContext(AssistantContext),field=useMaterialField(label,()=>setOpen(true),()=>{setOpen(false);return true;});
   return <><button type="button" disabled={context?.disabled} onClick={()=>setOpen(true)}>核对{label}</button>{open?<MaterialAssistantDialog open fieldId={field.id} fieldLabel={label} sources={sources} onRequestClose={()=>setOpen(false)}><p>此字段尚无可直接采用的候选。请对照右侧已有来源填写，修改保留在当前草稿中。</p>{fields.map(row=><label key={row.key}><strong>{row.label}</strong>{row.multiline?<textarea rows={5} value={row.value} disabled={context?.disabled} onChange={event=>{onChange(row.key,event.target.value);field.mark("人工填写，待保存");}}/>:<input type={row.type||"text"} value={row.value} disabled={context?.disabled} onChange={event=>{onChange(row.key,event.target.value);field.mark("人工填写，待保存");}}/>}</label>)}</MaterialAssistantDialog>:null}</>;
 }
 export function materialSourceHref(value:string|undefined){if(!value)return "";if(/^\/(scholars|works|read|reader|topics|theories)\//.test(value)&&!value.includes("\\"))return value;try{const url=new URL(value);return ["https:","http:"].includes(url.protocol)&&!url.username&&!url.password?url.href:"";}catch{return "";}}
-export function MaterialAssistantDialog({fieldId,fieldLabel,sources=[],children,className,onRequestClose,currentValue,onEditCurrent,refresh,...props}:DialogProps&{fieldId:string;fieldLabel:string;sources?:MaterialSource[];currentValue?:string;onEditCurrent?:(value:string)=>void;refresh?:()=>void}){
+export function MaterialAssistantDialog({fieldId,fieldLabel,sources=[],compactContent,children,className,onRequestClose,currentValue,onEditCurrent,refresh,...props}:DialogProps&{fieldId:string;fieldLabel:string;sources?:MaterialSource[];compactContent?:ReactNode;currentValue?:string;onEditCurrent?:(value:string)=>void;refresh?:()=>void}){
   const context=useContext(AssistantContext),[selected,setSelected]=useState(""),[evidenceIndex,setEvidenceIndex]=useState(0),[tab,setTab]=useState("sources"),[message,setMessage]=useState(""),[saving,setSaving]=useState(false),[editingCurrent,setEditingCurrent]=useState(false);
-  const fields=context?.fields.length?context.fields:[{id:fieldId,label:fieldLabel,open:()=>{}}];
+  const fields:Field[]=context?.fields.length?context.fields:[{id:fieldId,label:fieldLabel,open:()=>{},close:()=>true}];
   const position=Math.max(0,fields.findIndex(row=>row.id===fieldId)),source=sources.find(row=>row.id===selected)||sources[0];
   const materials=sources.flatMap(row=>row.evidence.map((evidence,index)=>({source:row,evidence,index})));
   const disabled=Boolean(context?.disabled||saving||props["aria-busy"]);
   const processed=fields.filter(field=>Boolean(field.status)).length;
   function navigate(index:number){if(disabled||!fields[index]||fields[index].id===fieldId)return;onRequestClose?.();fields[index].open();}
   async function save(close=false){if(!context?.save||disabled)return;setSaving(true);setMessage("");try{const result=await context.save();if(result===false)setMessage("尚未确认保存，请返回编辑页处理提示。当前输入保留。");else if(close)onRequestClose?.();}catch(reason){setMessage(reason instanceof Error?reason.message:"保存尚未完成，输入仍保留。");}finally{setSaving(false);}}
+  if (context?.dock?.id === fieldId) {
+    if (context.dock.compact) return createPortal(
+      <section aria-label={fieldLabel + "建议"} data-curator-candidates data-compact aria-busy={props["aria-busy"]}>
+        <h3>{fieldLabel}</h3>{compactContent ?? <p>查看当前表单和馆内材料后，可在这一栏填写。</p>}
+      </section>, context.dock.host);
+    return createPortal(<section aria-label={`${fieldLabel}建议`} aria-busy={props["aria-busy"]} data-curator-candidates>
+      <h3>{fieldLabel}</h3>
+      {currentValue !== undefined && <p>当前填写　<output>{currentValue || "尚未填写"}</output></p>}
+      <CandidateContext value={{id:fieldId,selected:source?.id || "",disabled,select:setSelected}}>
+        {children}
+      </CandidateContext>
+      {source?.evidence.length ? <details data-disclosure="collection" data-evidence-slip key={source.id}><summary>核对所选候选的依据（{source.evidence.length}）</summary>
+        {source.evidence.map((row,index) => <div key={index}><p>{row.summary || row.category || "来源记录"}{row.locator?.page ? ` · 第 ${row.locator.page} 页` : ""}</p>
+          {materialSourceHref(row.url || row.locator?.url) && <a href={materialSourceHref(row.url || row.locator?.url)} target="_blank" rel="noreferrer">打开来源 ↗</a>}
+          <MaterialSourceRecord evidence={row}/></div>)}
+      </details> : null}
+    </section>,context.dock.host);
+  }
   return <Dialog {...props} onRequestClose={disabled?undefined:onRequestClose} data-material-assistant data-origin-class={className} className={styles.workspace} aria-label="字段候选与材料助手">
     <header className={styles.header}><div><p>内容　›　页面编排　›　字段候选与材料助手</p><h1>字段候选与材料助手</h1><p>基于馆藏文献与已有资料，提供字段建议。请逐项核对、采用或修改后采用。</p></div><div className={styles.actions}>{refresh?<button type="button" disabled={disabled} onClick={refresh}>重新核对本字段</button>:null}<button type="button" disabled={disabled||position===0} onClick={()=>navigate(position-1)}>〈 上一个字段</button><small>{position+1} / {fields.length}</small><button type="button" disabled={disabled||position===fields.length-1} onClick={()=>navigate(position+1)}>下一个字段 〉</button><span>{context?.dirty?"● 未保存":"候选不会自动发布"}</span></div></header>
     <div className={styles.mobileNav}><span>{position+1} / {fields.length}</span><progress aria-label="本次已处理字段" max={fields.length} value={processed}/><button type="button" aria-label="上一个字段" disabled={disabled||position===0} onClick={()=>navigate(position-1)}>〈</button><button type="button" aria-label="下一个字段" disabled={disabled||position===fields.length-1} onClick={()=>navigate(position+1)}>〉</button></div>

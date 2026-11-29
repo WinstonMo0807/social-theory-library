@@ -15,6 +15,13 @@
     } catch (_) { /* The URL still works when tab storage is unavailable. */ }
     document.documentElement.dataset.typeset = mode;
     document.documentElement.dataset.typeface = /^(song|sans|wenkai)$/.test(font || "") ? font : "balanced";
+    if (font === "wenkai" && !document.getElementById("stl-kai-faces")) {
+      var sheet = document.createElement("link");
+      sheet.id = "stl-kai-faces";
+      sheet.rel = "stylesheet";
+      sheet.href = "/fonts/stl-type/kai-faces-v41.css";
+      document.head.appendChild(sheet);
+    }
   }
   applyTypeset();
   window.addEventListener("hashchange", applyTypeset);

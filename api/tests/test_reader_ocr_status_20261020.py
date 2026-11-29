@@ -55,23 +55,23 @@ def post(api_client, user, asset, data):
     return api_client.post(url(asset), data, format="json", **owner(user))
 
 
-def test_scan_without_job_is_readable_without_fabricated_progress(api_client, reader_source):
+def test_scan_without_job_is_readable_without_fabricated_progress(reader_client, reader_source, reader_user):
     with patch("distribution.reader_ocr.task_command", side_effect=AssertionError("read must not mutate")):
-        response = api_client.get(url(reader_source))
+        response = reader_client.get(url(reader_source))
     assert response.status_code == 200
     assert response.data["job"] is None and response.data["document_revision_id"] is None
-    assert response.data["owner_id"] is None and response.data["file_page_count"] == 3
+    assert response.data["owner_id"] == reader_user.pk and response.data["file_page_count"] == 3
     assert not response.data["can_pause"] and not response.data["can_resume"]
     assert response.data["processed_content"]["state"] == "unavailable"
     assert response.data["processed_content"]["url"] is None
-    assert response["Cache-Control"] == "private, no-store"
+    assert set(response["Cache-Control"].split(", ")) == {"private", "no-store", "no-transform"}
     assert not AuditEvent.objects.filter(action=RECEIPT_ACTION).exists()
 
 
-def test_public_status_is_allowlisted_and_uses_task_target_count(api_client, reader_source):
+def test_public_status_is_allowlisted_and_uses_task_target_count(reader_client, reader_source):
     job = job_for(reader_source, status="running", error_message="/private/path/provider-secret",
         stats={"provider": "provider-secret", "ocr_pdf_warning": "private warning", "ocr_phase": "unknown private phase"})
-    response = api_client.get(url(reader_source))
+    response = reader_client.get(url(reader_source))
     assert response.status_code == 200
     progress = response.data["job"]
     assert progress["id"] == str(job.pk) and progress["job_version"] == job.updated_at.isoformat()
@@ -90,34 +90,34 @@ def test_public_status_is_allowlisted_and_uses_task_target_count(api_client, rea
     {"target_pages": None}, {"processed_pages": None}, {"target_pages": "2"},
     {"processed_pages": True}, {"target_pages": 0},
 ])
-def test_unknown_or_invalid_counts_are_not_zero_or_complete(api_client, reader_source, counts):
+def test_unknown_or_invalid_counts_are_not_zero_or_complete(reader_client, reader_source, counts):
     job_for(reader_source, stats=counts)
-    progress = api_client.get(url(reader_source)).data["job"]
+    progress = reader_client.get(url(reader_source)).data["job"]
     assert progress["completed_pages"] is None and progress["total_pages"] is None and progress["percent"] is None
 
 
-def test_jobs_of_another_file_cannot_replace_the_current_source_status(api_client, reader_source):
+def test_jobs_of_another_file_cannot_replace_the_current_source_status(reader_client, reader_source):
     expected = job_for(reader_source)
     other = Asset.objects.create(edition=reader_source.edition, kind="normalized", status="ready",
         validation_status="valid", file="synthetic/other.pdf", sha256="b" * 64, page_count=3, is_current=False)
     job_for(other, status="running")
-    response = api_client.get(url(reader_source))
+    response = reader_client.get(url(reader_source))
     assert response.data["job"]["id"] == str(expected.pk)
 
 
-def test_changed_source_fingerprint_does_not_fall_back_to_an_older_task(api_client, reader_source):
+def test_changed_source_fingerprint_does_not_fall_back_to_an_older_task(reader_client, reader_source):
     job_for(reader_source)
     job_for(reader_source, stats={"source_sha256": "c" * 64})
-    assert api_client.get(url(reader_source)).data["job"] is None
+    assert reader_client.get(url(reader_source)).data["job"] is None
 
 
 @pytest.mark.parametrize("pages", [3, 4, "3", True])
-def test_source_page_count_uses_saved_total_not_selected_target_count(api_client, reader_source, pages):
+def test_source_page_count_uses_saved_total_not_selected_target_count(reader_client, reader_source, pages):
     job = job_for(reader_source)
     job.stats.pop("source_page_count")
     job.stats["total_pages"] = pages
     job.save(update_fields=["stats"])
-    response = api_client.get(url(reader_source))
+    response = reader_client.get(url(reader_source))
     assert response.status_code == 200
     if type(pages) is int and pages == 3:
         assert response.data["job"]["total_pages"] == 2
@@ -137,7 +137,7 @@ def test_command_requires_capabilities_and_fixed_owner(api_client, admin_user, r
     if mode == "changed_owner":
         headers["HTTP_X_READER_OWNER"] = str(reader_user.pk)
     response = api_client.post(url(reader_source), command(reader_source, job), format="json", **headers)
-    assert response.status_code == 403
+    assert response.status_code == (401 if mode == "anonymous" else 403)
     job.refresh_from_db()
     assert job.status == "pending" and job.pause_requested_at is None
     assert not AuditEvent.objects.filter(action=RECEIPT_ACTION).exists()
@@ -151,10 +151,10 @@ def test_optional_owner_on_get_is_always_checked(api_client, admin_user, reader_
 
 
 @pytest.mark.parametrize("status", ["pending", "running"])
-def test_pause_uses_real_cooperative_task_state(api_client, admin_user, reader_source, status):
+def test_pause_uses_real_cooperative_task_state(reader_client, admin_user, reader_source, status):
     job = job_for(reader_source, status=status)
     before = deepcopy(job.stats)
-    response = post(api_client, admin_user, reader_source, command(reader_source, job))
+    response = post(reader_client, admin_user, reader_source, command(reader_source, job))
     assert response.status_code == 200, response.data
     job.refresh_from_db()
     assert job.status == ("paused" if status == "pending" else "running")
@@ -167,14 +167,14 @@ def test_pause_uses_real_cooperative_task_state(api_client, admin_user, reader_s
         assert "当前页保存" in response.data["job"]["phase_label"]
 
 
-def test_resume_reuses_checkpoint_and_dispatches_only_once(api_client, admin_user, reader_source,
+def test_resume_reuses_checkpoint_and_dispatches_only_once(reader_client, admin_user, reader_source,
         django_capture_on_commit_callbacks):
     job = job_for(reader_source, status="paused", pause_requested_at=timezone.now())
     data = command(reader_source, job, "resume")
     before = deepcopy(job.stats)
     with patch("ingestion.services.processing.dispatch_ocr_job") as dispatch, django_capture_on_commit_callbacks(execute=True):
-        response = post(api_client, admin_user, reader_source, data)
-        replay = post(api_client, admin_user, reader_source, deepcopy(data))
+        response = post(reader_client, admin_user, reader_source, data)
+        replay = post(reader_client, admin_user, reader_source, deepcopy(data))
     assert response.status_code == replay.status_code == 200
     assert dispatch.call_count == 1
     job.refresh_from_db()
@@ -205,17 +205,17 @@ def test_receipt_is_actor_bound_and_replay_cannot_pause_a_newer_job(api_client, 
     assert api_client.get(url(reader_source), {"request_id": data["request_id"]}).status_code == 403
 
 
-def test_reused_nonce_with_different_command_is_rejected(api_client, admin_user, reader_source):
+def test_reused_nonce_with_different_command_is_rejected(reader_client, admin_user, reader_source):
     job = job_for(reader_source)
     data = command(reader_source, job)
-    assert post(api_client, admin_user, reader_source, data).status_code == 200
-    assert post(api_client, admin_user, reader_source, {**data, "action": "resume"}).status_code == 409
+    assert post(reader_client, admin_user, reader_source, data).status_code == 200
+    assert post(reader_client, admin_user, reader_source, {**data, "action": "resume"}).status_code == 409
     job.refresh_from_db()
     assert job.status == "paused" and AuditEvent.objects.filter(action=RECEIPT_ACTION).count() == 1
 
 
 @pytest.mark.parametrize("changed", ["version", "sha", "revision", "job"])
-def test_stale_identity_cannot_mutate_any_task(api_client, admin_user, reader_source, changed):
+def test_stale_identity_cannot_mutate_any_task(reader_client, admin_user, reader_source, changed):
     job = job_for(reader_source)
     data = command(reader_source, job)
     if changed == "version":
@@ -226,7 +226,7 @@ def test_stale_identity_cannot_mutate_any_task(api_client, admin_user, reader_so
         data["document_revision_id"] = str(uuid4())
     else:
         job_for(reader_source)
-    assert post(api_client, admin_user, reader_source, data).status_code == 409
+    assert post(reader_client, admin_user, reader_source, data).status_code == 409
     assert not ProcessingJob.objects.filter(edition=reader_source.edition, pause_requested_at__isnull=False).exists()
     assert not AuditEvent.objects.filter(action=RECEIPT_ACTION).exists()
 
@@ -252,24 +252,24 @@ def test_anonymous_status_does_not_bypass_source_access(api_client, reader_sourc
     assert api_client.get(url(reader_source)).status_code in {401, 403}
 
 
-def test_withdrawal_hides_status_and_blocks_old_commands(api_client, admin_user, reader_source):
+def test_withdrawal_hides_status_and_blocks_old_commands(reader_client, admin_user, reader_source):
     job = job_for(reader_source)
     data = command(reader_source, job)
     reader_source.edition.state = "withdrawn"
     reader_source.edition.save(update_fields=["state"])
-    assert api_client.get(url(reader_source)).status_code == 404
-    assert post(api_client, admin_user, reader_source, data).status_code == 404
+    assert reader_client.get(url(reader_source)).status_code == 404
+    assert post(reader_client, admin_user, reader_source, data).status_code == 404
     job.refresh_from_db()
     assert job.pause_requested_at is None
 
 
 @pytest.mark.parametrize("corruption", [None, "source_hash", "stage_hash", "stage_key"])
-def test_published_normalized_result_retains_exact_source_identity(api_client, reader_source, corruption):
+def test_published_normalized_result_retains_exact_source_identity(reader_client, reader_source, corruption):
     job = job_for(reader_source, status="succeeded")
     result = Asset.objects.create(edition=reader_source.edition, kind="normalized", status="ready",
         validation_status="valid", file=reader_source.file.name,
         sha256=("b" * 64 if corruption == "stage_hash" else reader_source.sha256),
-        page_count=3, is_current=True, source_asset=reader_source,
+        page_count=3, is_current=True, source_asset=reader_source, text_revision=1,
         validation_details={"text_source_asset_id": str(reader_source.pk),
             "text_stage_key": f"ocr-job:{uuid4() if corruption == 'stage_key' else job.pk}"})
     reader_source.is_current = False
@@ -283,7 +283,7 @@ def test_published_normalized_result_retains_exact_source_identity(api_client, r
     job.asset = result
     job.stats = {**job.stats, "staging_asset_id": str(result.pk), "knowledge_publication_event_id": str(event.pk)}
     job.save(update_fields=["asset", "stats"])
-    response = api_client.get(url(result))
+    response = reader_client.get(url(result))
     assert response.status_code == 200
     if corruption:
         assert response.data["job"] is None and response.data["processed_content"]["state"] == "unavailable"
@@ -293,20 +293,20 @@ def test_published_normalized_result_retains_exact_source_identity(api_client, r
         assert response.data["processed_content"]["state"] == "published"
         assert response.data["document_revision_id"] == str(revision.document_revision_id)
         assert response.data["processed_content"]["url"].startswith(f"/reader/{result.pk}?page=1&revision=")
-    assert api_client.get(url(reader_source)).status_code == 404
+    assert reader_client.get(url(reader_source)).status_code == 404
 
 
-def test_invalid_event_metadata_cannot_break_status(api_client, reader_source):
+def test_invalid_event_metadata_cannot_break_status(reader_client, reader_source):
     job_for(reader_source, stats={"knowledge_publication_event_id": "invalid legacy id"})
-    assert api_client.get(url(reader_source)).status_code == 200
+    assert reader_client.get(url(reader_source)).status_code == 200
 
 
-def test_command_pins_the_actual_published_document_revision(api_client, admin_user, reader_source):
+def test_command_pins_the_actual_published_document_revision(reader_client, admin_user, reader_source):
     revision = activate_catalog_revision(reader_source.edition, reader_asset=reader_source)
     job = job_for(reader_source)
     data = command(reader_source, job)
-    assert post(api_client, admin_user, reader_source, data).status_code == 409
+    assert post(reader_client, admin_user, reader_source, data).status_code == 409
     data["document_revision_id"] = str(revision.document_revision_id)
-    response = post(api_client, admin_user, reader_source, data)
+    response = post(reader_client, admin_user, reader_source, data)
     assert response.status_code == 200
     assert response.data["document_revision_id"] == str(revision.document_revision_id)

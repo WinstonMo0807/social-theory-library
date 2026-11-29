@@ -1,6 +1,7 @@
 """Synthetic reader/privacy regressions, written for unified acceptance; not run."""
 from uuid import uuid4
 
+from tests.v304_helpers import replace_fixture_revision
 import pytest
 
 from catalog.models import Asset, Edition, PublicationState, Work
@@ -31,7 +32,7 @@ def test_saved_work_retains_metadata_without_reader_link_for_invalid_source(api_
     progress = ReadingProgress.objects.create(user=reader_user, asset=asset, current_page=7)
     if field == "snapshot_identity":
         revision.snapshot["document"]["asset_id"] = None if value == "missing" else str(uuid4())
-        revision.save(update_fields=["snapshot"])
+        revision = replace_fixture_revision(revision)
     else:
         Asset.objects.filter(pk=asset.pk).update(**{field: value})
     api_client.force_authenticate(reader_user)

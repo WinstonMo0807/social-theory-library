@@ -65,7 +65,7 @@ def record(user, actor, invitation=None):
         "can_renew_invitation": can_edit and (user.role == "reader" or is_library_owner(actor)) and account_activation.can_renew(user, invitation),
         "can_revoke_invitation": can_edit and account_activation.can_renew(user, invitation),
         "avatar_revision": getattr(user, "_avatar_revision", None),
-        "notice": "账户管理权限不授予阅读他人私人研究、笔记、密钥或资料导出的权限。"}
+        "notice": "管理员可以维护账号，但这项权限不包括查看读者的私人研究、笔记、密钥或导出资料。"}
 
 
 def roles():
@@ -98,7 +98,9 @@ def account_data(actor, data):
         values.is_valid(raise_exception=True)
         if data["role"] != "reader" and not is_library_owner(actor):
             raise PermissionDenied("只有馆长可以为新账户分配管理角色。")
-        target = User(**{key: value for key, value in values.validated_data.items() if key != "password"}, role=data["role"], is_active=data["is_active"])
+        target = User(email=values.validated_data["email"], display_name=values.validated_data["display_name"],
+            username=values.validated_data.get("username") or values.validated_data["email"],
+            role=data["role"], is_active=data["is_active"])
         if data.get("invite"):
             target.set_unusable_password()
             if target.is_active:
@@ -116,12 +118,12 @@ def account_data(actor, data):
         raise AccountConflict()
     proposed = copy.copy(original)
     if data["operation"] == "update":
-        if is_library_owner_identity(original) and "display_name" in data and data["display_name"] != original.display_name:
-            raise ValidationError("馆长显示名称由既有身份配置管理，不能在此覆盖。")
         for name in ("display_name", "role", "is_active"):
             if name in data:
                 setattr(proposed, name, data[name])
     authority(actor, original, proposed.role, proposed.is_active)
+    if is_library_owner_identity(original) and proposed.display_name != original.display_name:
+        raise ValidationError("馆长显示名称由既有身份配置管理，不能在此覆盖。")
     if data["operation"] in {"invite", "revoke_invite"}:
         from . import account_activation
         if not account_activation.can_renew(original, account_activation.latest(original)):

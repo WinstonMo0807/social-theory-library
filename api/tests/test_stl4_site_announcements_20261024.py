@@ -18,22 +18,25 @@ def announcement(*, visible=True):
 
 def test_announcement_stays_draft_until_publish_and_can_be_hidden(api_client, admin_user):
     saved = saved_site(admin_user)
+    url = "/api/catalog/about-blocks/"
+    before = api_client.get(url).data
     item = announcement()
     saved["about_blocks"].append(item)
     saved = ledger.save_site(saved, admin_user)
-    public = api_client.get("/api/catalog/about-blocks/")
-    assert public.status_code == 200 and public.data["results"] == []
+    public = api_client.get(url)
+    assert public.status_code == 200 and public.data["results"] == before["results"]
     published = ledger.publish_site(saved["edit_version"], admin_user)
-    public = api_client.get("/api/catalog/about-blocks/")
-    assert public.data["configured"] is False  # An announcement must not hide the default about page.
-    assert public.data["results"][0]["key"] == item["key"]
-    assert public.data["results"][0]["configuration"]["published_date"] == "2026-10-24"
-    published["about_blocks"][0]["visible"] = False
+    public = api_client.get(url)
+    assert public.data["configured"] == before["configured"]
+    visible = [row for row in public.data["results"] if row["key"] == item["key"]]
+    assert len(visible) == 1 and visible[0]["configuration"]["published_date"] == "2026-10-24"
+    next(row for row in published["about_blocks"] if row["key"] == item["key"])["visible"] = False
     hidden = ledger.save_site(published, admin_user)
-    assert len(api_client.get("/api/catalog/about-blocks/").data["results"]) == 1
+    assert any(row["key"] == item["key"] for row in api_client.get(url).data["results"])
     ledger.publish_site(hidden["edit_version"], admin_user)
-    assert api_client.get("/api/catalog/about-blocks/").data["results"] == []
-    assert ledger.site_payload()["about_blocks"][0]["body"] == item["body"]
+    assert all(row["key"] != item["key"] for row in api_client.get(url).data["results"])
+    retained = next(row for row in ledger.site_payload()["about_blocks"] if row["key"] == item["key"])
+    assert retained["body"] == item["body"] and retained["visible"] is False
 
 
 def test_incomplete_visible_announcement_blocks_publication_without_blocking_draft(admin_user):
@@ -48,7 +51,7 @@ def test_incomplete_visible_announcement_blocks_publication_without_blocking_dra
     assert any(row["code"] == "announcement_incomplete" and row["section"] == item["key"] for row in result["checks"])
     with pytest.raises(ValidationError):
         ledger.publish_site(saved["edit_version"], admin_user)
-    saved["about_blocks"][0]["visible"] = False
+    next(row for row in saved["about_blocks"] if row["key"] == item["key"])["visible"] = False
     hidden = ledger.save_site(saved, admin_user)
     assert review(hidden["edit_version"])["can_publish"] is True
 

@@ -147,6 +147,11 @@ class AdminFieldAssistantLookupView(_FieldAssistantView):
         except (FieldAssistantError, ValueError, ObjectDoesNotExist, EditorialRevisionConflict) as exc:
             return self._error(exc)
         payload = result.as_dict()
+        if field_request.field_name == "theory":
+            from catalog.services.field_assistant.service import _edition_for_request
+            from catalog.services.field_assistant.theory_evidence import theory_evidence
+            payload["theory_readings"] = theory_evidence(_edition_for_request(field_request),
+                field_request.confirmed_context or {}, field_request.query)
         if refresh is not None:
             payload["refresh"] = refresh
         return Response(payload)

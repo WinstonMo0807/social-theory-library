@@ -63,7 +63,7 @@ VERIFIED_NAMES = {
     "local-theory-graph",
     "parallel-versions", "parallel-segments", "parallel-candidates",
     "catalog-feedback", "catalog-admin-public-feedback", "catalog-admin-public-feedback-detail",
-    "catalog-home", "global-search",
+    "catalog-home", "catalog-welcome", "global-search",
     "admin-discovery-index",
     "discovery-search", "discovery-search-detail", "discovery-search-expand", "discovery-search-cancel", "discovery-search-retry", "discovery-search-context", "discovery-search-remove-document",
     "admin-curation-sources", "admin-evidence-curation", "admin-evidence-curation-publish", "public-evidence-curation",
@@ -99,6 +99,9 @@ VERIFIED_NAMES = {
     "editorial-assistance-list", "editorial-assistance-detail", "editorial-assistance-receipt",
     "edition-file-submit", "work-files", "work-edition-create", "edition-file-impact-csv",
     "edition-file-request", "edition-generate-reader", "edition-file-adopt", "edition-file-content", "edition-file-rights", "edition-file-prepare-public",
+    "admin-knowledge-compilation", "admin-knowledge-compilation-command",
+    "admin-agent-stage-packet", "admin-agent-stage-result",
+    "admin-claim-benchmark-annotation-list",
 }
 urlpatterns = [
     path("api/auth/", include([pattern for pattern in account_patterns if pattern.name in {"auth-return-context", "account-recovery-appeal", "password-link", "email-verification", "email-verification-request", "login", "register", "password-reset-request", "password-reset-confirm", "account-management-workspace", "account-management-roles", "account-management-preview", "account-management-command", "account-management-receipt", "account-management-history", "account-management-invitation", "account-activation", "account-avatar", "account-avatar-image", "account-avatar-receipt"}])),

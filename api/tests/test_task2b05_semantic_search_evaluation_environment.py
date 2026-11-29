@@ -100,7 +100,12 @@ def test_snapshot_id_and_index_uid_are_bounded_and_deterministic():
     MEILISEARCH_URL="http://127.0.0.1:57700",
     SEMANTIC_SEARCH_V2_ENABLED=False,
 )
-def test_evaluation_write_guard_rejects_sqlite_even_with_evaluation_names():
+def test_evaluation_write_guard_rejects_sqlite_even_with_evaluation_names(monkeypatch):
+    from django.db.utils import ConnectionHandler
+    from catalog.services import semantic_search_evaluation_environment as environment
+
+    sqlite = ConnectionHandler({"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": "library_evaluation"}})
+    monkeypatch.setattr(environment, "connection", sqlite["default"])
     with pytest.raises(EvaluationEnvironmentError, match="PostgreSQL"):
         evaluation_write_guard("pilot-2026")
 

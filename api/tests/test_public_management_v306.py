@@ -119,7 +119,7 @@ def test_topic_preview_uses_actual_public_detail_producer_not_only_the_base_seri
     from catalog.models import Topic, WorkTopicRelation
     from .test_publication_invariants_v305 import published_edition
     edition, _revision = published_edition("主题实际读取作品")
-    topic = Topic.objects.create(name="主题真实来源", slug="v306-topic-source", editorial_status="published")
+    topic = Topic.objects.create(name="主题真实来源", slug="v306-topic-source", editorial_status="published", curation={"edition_ids": [str(edition.pk)]})
     WorkTopicRelation.objects.create(work=edition.work, topic=topic, review_status="approved")
     api_client.force_authenticate(admin_user)
     workspace = api_client.get("/api/catalog/admin/knowledge-workspace/", {"selected_type": "topic", "selected_id": topic.pk})
@@ -127,7 +127,10 @@ def test_topic_preview_uses_actual_public_detail_producer_not_only_the_base_seri
     selection = workspace.data["studio"]["selection"]
     public = api_client.get(f"/api/catalog/topics/{topic.slug}/")
     assert public.status_code == 200
-    assert [row["id"] for row in selection["preview_perspectives"]["published"]["data"]["works"]] == [row["id"] for row in public.data["works"]]
+    works = selection["preview_perspectives"]["published"]["data"]["works"]
+    assert works == public.data["works"]
+    assert works["count"] == 1
+    assert [(row["id"], row["edition_id"]) for row in works["results"]] == [(str(edition.work_id), str(edition.pk))]
     module = next(row for row in selection["public_control"]["modules"] if row["module_id"] == "topic-works")
     assert module["available"] is True and "works" in module["populated_fields"]
 
@@ -159,10 +162,11 @@ def test_media_collection_can_reach_every_image_and_preserves_legacy_endpoint(ap
                                   checksum=f"{index:064x}", byte_size=1)
     api_client.force_authenticate(admin_user)
     seen = []
-    for page in (1, 2, 3):
+    for page in range(1, 12):
         response = api_client.get("/api/catalog/admin/media/collection/", {"page": page})
         assert response.status_code == 200
-        assert response.data["count"] == 61 and response.data["pages"] == 3
+        assert response.data["count"] == 61 and response.data["pages"] == 11
+        assert response.data["page_size"] == 6 and len(response.data["results"]) == (6 if page < 11 else 1)
         seen.extend(row["id"] for row in response.data["results"])
     assert len(seen) == len(set(seen)) == 61
     assert len(api_client.get("/api/catalog/admin/media/").data) == 60
