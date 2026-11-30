@@ -702,7 +702,10 @@ def execute_session(session_id, generation: int, task_id: str) -> None:
                         if 2 <= len(value) <= 120 and value != session.query and value not in aliases:
                             aliases.append(value)
                 aliases = aliases[:6]
-            channel_state = {"status": "degraded" if warnings else "completed"}
+            # The facet notice describes the intended scope of the non-passage
+            # channels. Keep it visible without marking a healthy search partial.
+            degraded = any(item.get("code") != "passage_facets" for item in warnings)
+            channel_state = {"status": "degraded" if degraded else "completed"}
             diagnostics = result.get("retrieval") or {}
             # Persist only measured numeric diagnostics with the existing
             # session. No source text, credentials or new polling task.
