@@ -29,7 +29,7 @@ import { semanticResponseLabel } from "@/lib/semantic-search-ui";
 import { SearchModeSwitch } from "@/components/search-mode-switch";
 import { S4SearchRoute } from "@/components/s4-search";
 import { SearchReadingWorkbench, SearchReadingCard, SearchReadingPreview, SearchReadingResearch, SearchableFacet } from "@/components/search-reading-workbench";
-import { loadHotSearches, loadSearch, loadSemanticSearch } from "@/lib/api/search.server";
+import { loadSearch, loadSemanticSearch } from "@/lib/api/search.server";
 import type { SearchFacetOption, SearchFilters, SemanticSearchPayload, SemanticSearchResult } from "@/lib/api/search.types";
 
 export const metadata: Metadata = {
@@ -109,10 +109,7 @@ export default async function ExplorePage({
     sort,
     page,
   };
-  const [results, hotSearches] = await Promise.all([
-    loadSearch(query, filters),
-    loadHotSearches(),
-  ]);
+  const results = await loadSearch(query, filters);
   const bookWorks = results.works.filter((work) => work.kind === "图书");
   const articleWorks = results.works.filter((work) => work.kind === "期刊论文");
   const thesisWorks = results.works.filter((work) => work.kind === "学位论文");

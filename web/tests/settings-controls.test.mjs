@@ -21,17 +21,16 @@ test("user administration exposes only Reader Editor and Administrator roles", a
   assert.match(sections, /只有 System Owner 可以授予或撤销 Administrator/);
 });
 
-test("admin footer uses the shared 3.0.7 cataloging version", async () => {
-  const [shell, version] = await Promise.all([
-    readFile(new URL("../components/admin-shell.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../lib/version.ts", import.meta.url), "utf8"),
-  ]);
-
-  assert.match(version, /WEB_APP_VERSION = "3\.0\.7"/);
-  assert.match(version, /ADMIN_VERSION_LABEL = "v3\.0\.7 馆藏管理与公开发布"/);
-  assert.match(shell, /import \{ ADMIN_VERSION_LABEL \} from "@\/lib\/version"/);
-  assert.match(shell, /<span>\{ADMIN_VERSION_LABEL\}<\/span>/);
-  assert.doesNotMatch(shell, /v2\.7(?:\.1)? 持续增长架构/);
+test("admin footer follows the web package release version", async () => {
+  const [shell, source, manifest] = await Promise.all(
+    ["components/admin-shell.tsx", "lib/version.ts", "package.json"].map((file) =>
+      readFile(new URL("../" + file, import.meta.url), "utf8")),
+  );
+  assert.match(JSON.parse(manifest).version, /^\d+\.\d+\.\d+$/);
+  assert.match(source, /import manifest from "\.\.\/package\.json"/);
+  assert.match(source, /WEB_APP_VERSION = manifest.version/);
+  assert.ok(source.includes('ADMIN_VERSION_LABEL = `STL ${WEB_APP_VERSION}`'));
+  assert.match(shell, /<footer>[\s\S]*?\{ADMIN_VERSION_LABEL\}[\s\S]*?<\/footer>/);
 });
 
 test("hybrid search weight copy preserves the semantic_ratio API contract", async () => {

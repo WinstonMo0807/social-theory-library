@@ -420,13 +420,20 @@ def grounded_statements(statements, revisions):
 
 def knowledge(work_id, limit, offset):
     from catalog.services.editorial_blocks import block_references
+    from .curated_work_sources import published_selections
+
+    if not assets(require_fulltext=False).filter(edition__work_id=work_id).exists():
+        raise NotFound()
+    groups, more = published_selections(work_id, offset, limit)
+    selections = {"editorial_selections": [group for group in groups if len(group["work_ids"]) == 1],
+                  "cross_book_readings": [{**group, "relation_type": "selected_in_same_editorial_entry",
+                                          "relation_label": "同一馆编条目选读"}
+                                         for group in groups if len(group["work_ids"]) > 1]}
     revisions = {r: (e, w) for r, e, w in assets().values_list(
         "edition__active_catalog_revision__document_revision_id", "edition_id", "edition__work_id")}
     if work_id not in {work for _, work in revisions.values()}:
-        if not assets(require_fulltext=False).filter(edition__work_id=work_id).exists():
-            raise NotFound()
-        return {"assertions": [], "wiki": [], "stated_work_relations": [], "shared_assertion_sources": [],
-                "shared_entity_contexts": [], "next_offset": None, "reason": "work_index_pending",
+        return {**selections, "assertions": [], "wiki": [], "stated_work_relations": [], "shared_assertion_sources": [],
+                "shared_entity_contexts": [], "next_offset": offset + limit if more else None, "reason": "work_index_pending",
                 "guidance": "这部作品可以阅读。知识条目还在准备，可先查目录或打开原页。"}
     statements = m.Assertion.objects.filter(
         Q(sources__work_id=work_id) | Q(participants__work_id=work_id) | Q(participants__edition__work_id=work_id),
@@ -481,9 +488,9 @@ def knowledge(work_id, limit, offset):
     # predicate with distinct subject/object works expresses a cross-work claim.
     typed = [link for link in stated_work_relations(rows, revisions)
              if str(work_id) in (link["subject_work_id"], link["object_work_id"])]
-    return {"assertions": rows, "wiki": wiki, "stated_work_relations":typed, "shared_assertion_sources": relations,
+    return {**selections, "assertions": rows, "wiki": wiki, "stated_work_relations":typed, "shared_assertion_sources": relations,
             "shared_entity_contexts": shared_entities,
-            "next_offset": offset + limit if statements[offset + limit:offset + limit + 1].exists() else None}
+            "next_offset": offset + limit if more or statements[offset + limit:offset + limit + 1].exists() else None}
 
 
 def stated_work_relations(rows, revisions):
@@ -580,7 +587,7 @@ class ReaderToolView(PrivateAccountResponses, APIView):
     def get(self, request):
         if not request.query_params:
             return Response({"version": 1, "method": "GET", "parameter": "tool",
-                             "tools": {"editorial": ["kind?", "entry_id?", "question?", "revision?", "offset", "limit"],
+                             "tools": {"editorial": ["kind?", "work_id?", "entry_id?", "question?", "revision?", "offset", "limit"],
                                        "interpret": ["citation", "term?"], "catalog": ["offset", "limit"], "search": ["question", "work_id?", "edition_id?", "document_revision_id?", "limit"],
                                        "contents": ["edition_id", "document_revision_id", "offset", "limit"],
                                        "page": ["edition_id", "document_revision_id", "page", "offset"],
@@ -677,7 +684,9 @@ class ReaderSchemaView(APIView):
                                    "name_in_question": {"type": "string"}, "author_credit_citation": {"type": "string"}}},
             "books": {"type":"array", "description":"读者可以打开的当前版本。fulltext_ready 表示这版已开放全文检索。", "items":{"type":"object","properties":{"title":{"type":"string"},"work_id":{"type":"string"},"edition_id":{"type":"string"},"document_revision_id":{"type":"string"},"fulltext_ready":{"type":"boolean"}}}},
             "candidate_books": {"type": "array", "items": {"type": "object"}, "description": "可能符合书名的作品，请读者选定后再查。"},
-            "editorial": {"type":"array", "description":"馆方解释。注明栏目和 editorial_link；需要引用书中的话时请另外查原页。",
+            "cross_book_readings": {"type":"array", "items":{"type":"object"}, "description":"馆方在同一栏目选读的不同作品。每段附馆方选段理由和可核对的原文。作品间的继承或批评须另有依据。"},
+            "editorial_selections": {"type":"array", "items":{"type":"object"}, "description":"馆方在栏目中选读的本书原文，含选段理由与原页。"},
+            "editorial": {"type":"array", "description":"馆方解释。可用 work_id 限定到与一部作品有关的栏目。注明栏目和 editorial_link。引用书中的话时请另查原页。",
                           "items":{"type":"object","properties":{"entry_id":{"type":"string"},"kind":{"type":"string"},"revision":{"type":"string"},
                               "source_kind":{"const":"library_editorial"},"title":{"type":"string"},"editorial_link":{"type":"string","format":"uri"},
                               "excerpt":{"type":"string"},"sections":{"type":"array","items":{"type":"object","properties":{"section":{"type":"string"},"text":{"type":"string"}}}}}}},

@@ -273,6 +273,9 @@ def test_single_pdf_links_catalog_search_reader_citation_and_withdrawal(
     settings.REQUIRE_EXTERNAL_SEARCH = False
     settings.CELERY_TASK_ALWAYS_EAGER = False
     source = tmp_path / "test.pdf"
+    # Projection receipts below are acknowledged inside this test database.
+    # A separately running Meilisearch instance has none of these revision IDs.
+    settings.USE_EXTERNAL_SEARCH = False
     payload = build_test_pdf(source)
 
     batch = UploadBatch.objects.create(created_by=admin_user, expected_count=1)

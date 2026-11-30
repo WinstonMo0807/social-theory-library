@@ -8,7 +8,7 @@ export type DiscoveryPassage = {
   is_new?: boolean;
   asset_id: string; document_revision_id: string; evidence_span_id?: string; passage_id?: string; pdf_page: number; printed_page?: string;
   reader_url: string; context_reference?: string; source_kind: string; locator_precision: string; match_basis: string[];
-  edition_id?: string; section_title?: string;
+  edition_id?: string; section_title?: string; section_title_status?: "mapped" | "needs_review";
   bibliography?: { cover_url: string; cover_media?: components["schemas"]["PublicCoverMedia"] | null; original_title: string; publication_year: number | null; publisher: string; language: string; page_count: number | null; version_label: string; document_type: string };
   attribution?: { status: string; label: string; notice: string };
   related_concepts?: Array<{ id: string; title: string; slug: string }>;

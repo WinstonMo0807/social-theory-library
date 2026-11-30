@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from contextlib import contextmanager
 from hashlib import sha256
 import json
-import re
 import threading
 import time
 from urllib.parse import urlparse
@@ -12,6 +11,7 @@ from urllib.parse import urlparse
 import httpx
 from django.conf import settings
 
+from common.model_policy import retired_generation_model
 from common.ai_runtime import (
     AICapability,
     AIRuntimeProfileError,
@@ -332,8 +332,7 @@ class AIClient:
             raise AIConfigurationError("当前任务没有可用模型。")
         # The provider may expose an alias for a pinned artifact.
         artifact = (self.config.reasoning or {}).get("expected_artifact", "")
-        if any(re.search(r"(?<![0-9.])4b(?![a-z0-9])", str(value), re.I)
-               for value in (name, artifact)):
+        if retired_generation_model(name, artifact):
             raise AIConfigurationError("书库已停用 4B 模型。")
         return name
 

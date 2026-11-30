@@ -951,6 +951,29 @@ def rehydrate_passages(session, access_statuses, *, baseline_only=False,
     return output
 
 
+def public_passages(rows):
+    """Qualify a retained source heading when its enclosing outline has gaps."""
+    from uuid import UUID
+    from catalog.knowledge_models import DocumentNode
+
+    results = [_public_row(row) for row in rows]
+    ids = set()
+    for item in results:
+        if item.get("section_title") and item.get("node_id"):
+            try:
+                ids.add(UUID(str(item["node_id"])))
+            except ValueError:
+                continue
+    mapped = {(str(key), str(rev)) for key, rev in DocumentNode.objects.filter(
+        pk__in=ids, structure__coverage__structure_status="mapped"
+    ).values_list("pk", "document_revision_id")} if ids else set()
+    for item in results:
+        if item.get("section_title"):
+            item["section_title_status"] = ("mapped" if (str(item.get("node_id")), str(item.get("document_revision_id"))) in mapped
+                                            else "needs_review")
+    return results
+
+
 def _public_row(row: dict) -> dict:
     # Projection diagnostics, access filters and ranking scores are never part
     # of a public card. Their existence must not expand the response contract.
@@ -1168,8 +1191,8 @@ def serialize_session(session, access_statuses, *, cursor="", limit=DEFAULT_PASS
         },
         "corpus_version": ",".join((session.versions or {}).get("passages", [])),
         "knowledge_version": ",".join(dict.fromkeys([*(session.versions or {}).get("entities", []), *(session.versions or {}).get("curation", [])])),
-        "passages": [_public_row(row) for row in page],
-        "deep_passages": [_public_row(row) for row in deep_visible],
+        "passages": public_passages(page),
+        "deep_passages": public_passages(deep_visible),
         "deep_stage": deep,
         "entities": [_public_row(row) for row in visible["entities"]],
         "curation": [_public_row(row) for row in visible["curation"]],

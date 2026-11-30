@@ -7,6 +7,7 @@ import json
 import hashlib
 import re
 from django.conf import settings
+from common.model_policy import retired_generation_model
 from .budget import RequestBudget, BudgetExhausted, evidence_key, query_key
 from .ranking import unique
 from .search import retrieve_channel
@@ -304,6 +305,8 @@ def _model(stage,question,evidence,context,budget):
     generation=context.get('generation')
     artifact=context.get('generation_artifact') or (generation.config_snapshot if generation else {}).get('generation_artifact','')
     if not artifact: raise DiscoveryInferenceError('generation_unavailable')
+    if retired_generation_model(artifact, (generation.config_snapshot if generation else {}).get('generation_model')):
+        raise DiscoveryInferenceError('model_disabled')
     wire_evidence, to_original = _wire_evidence(stage,evidence)
     if stage == "support_check" and _check_source_scope(wire_evidence["evidence"]):
         wire_evidence["question_parts"] = _question_parts(question)

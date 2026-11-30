@@ -1,79 +1,61 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { opinionFilters, opinionResultHref } from "../lib/api/opinion-entry.client.ts";
+import { actOnDiscoverySearch, canKeepDiscoveryContext, DEFAULT_DISCOVERY_PASSAGES,
+         readDiscoveryContext, readDiscoverySearch } from "../lib/api/discovery.client.ts";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
-// The old stance groups were intentionally retired by 3.0.8. Keep the source,
-// revision, reader and scope protections while checking the successor contract.
-test("viewpoint discovery retains original text, revision identity and honest reader locators", async () => {
-  const [types, client, page, view] = await Promise.all([
-    read("../lib/api/discovery.types.ts"), read("../lib/api/discovery.client.ts"),
-    read("../app/explore/opinions/page.tsx"), read("../components/discovery-search-workspace.tsx"),
-  ]);
-  assert.match(page, /DiscoverySearchWorkspace/);
-  assert.match(types, /document_revision_id: string/);
-  assert.match(types, /asset_id: string/);
-  assert.match(types, /pdf_page: number/);
-  assert.match(types, /locator_precision: string/);
-  assert.match(client, /\/catalog\/discovery-search\//);
-  assert.match(client, /X-Discovery-Token/);
-  assert.match(client, /cache: "no-store"/);
-  assert.doesNotMatch(client, /params\.set\([^\n]*[Tt]oken/);
-  assert.match(view, /<blockquote><Quote[^>]+\/><p>\{item\.excerpt\}<\/p><\/blockquote>/);
-  assert.match(view, /internalHref\(item\.reader_url\)/);
-  assert.match(view, /href=\{reader\}/);
-  assert.match(view, /阅读原文/);
-  assert.match(view, /readDiscoveryContext\(current\.id, tokenRef\.current, item\.id\)/);
-  assert.match(view, /阅读原始 PDF/);
-  assert.match(view, /按页定位/);
-  assert.match(view, /OCR 识别/);
-  assert.doesNotMatch(view, /Math\.round\(item\.(quality_score|score)|dangerouslySetInnerHTML/);
+test("a selected passage keeps its source, revision and original text across refreshes", async () => {
+  const passage = { id: "result", asset_id: "file", document_revision_id: "published", excerpt: "原文" };
+  const current = (patch, source_changed = false) => ({ passages: [{ ...passage, ...patch }], source_changed });
+  assert.equal(canKeepDiscoveryContext(passage, current({})), true);
+  for (const key of Object.keys(passage)) assert.equal(canKeepDiscoveryContext(passage, current({ [key]: "changed" })), false);
+  assert.equal(canKeepDiscoveryContext(passage, current({}, true)), false);
+  const [source, detail] = await Promise.all([read("../components/discovery-source-page.tsx"), read("../components/discovery-evidence-detail.tsx")]);
+  assert.ok(source.includes("text={item.excerpt}"));
+  assert.ok(source.includes("item.section_title?.trim() &&"));
+  assert.ok(detail.includes('item.reader_url.startsWith("/reader/")'));
+  assert.ok(detail.includes('discoveryReaderHref(item, returnTo)'));
+  for (const copy of ["原文定位", "按页定位", "OCR 识别", "查看上下文"]) assert.ok(detail.includes(copy), copy);
 });
 
-test("discovery separates its three channels, background expansion and stable more-results paging", async () => {
-  const [view, client, styles] = await Promise.all([
-    read("../components/discovery-search-workspace.tsx"), read("../lib/api/discovery.client.ts"),
-    read("../app/explore/opinions/viewpoint-search.module.css"),
-  ]);
-  assert.match(view, /shownRef = useRef\(3\)/);
-  assert.match(view, /result\?\.passages\.map/);
-  assert.match(view, /result\?\.entities\.map/);
-  assert.match(view, /result\?\.curation\.map/);
-  assert.match(view, /cursor: current\.next_cursor/);
-  assert.match(view, /limit: shownRef\.current/);
-  assert.match(view, /readDiscoverySearch\(current\.id, tokenRef\.current, \{ limit \}\)/);
-  assert.match(client, /action: "expand" \| "cancel"/);
-  assert.match(view, /actOnDiscoverySearch\(current\.id, tokenRef\.current, action\)/);
-  assert.match(view, /subscribeToSessionChanges/);
-  assert.match(view, /invalidSession\(reason\)/);
-  for (const state of ["queued", "running", "partial", "completed", "failed", "canceled"]) {
-    assert.match(view, new RegExp(`${state}:`));
+test("paging and source context carry the session token in a header and keep the user's scope", async t => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push({ url: new URL(url, "https://example.invalid"), method: options.method || "GET", headers: options.headers, cache: options.cache });
+    return Response.json({ passages: [], entities: [], curation: [] });
+  });
+  const token = "test-reader-capability";
+  await readDiscoverySearch("session", token, { cursor: "page-two", limit: DEFAULT_DISCOVERY_PASSAGES, sort: "relevance" });
+  await readDiscoveryContext("session", token, "passage-id");
+  await actOnDiscoverySearch("session", token, "expand");
+  assert.deepEqual(Object.fromEntries(calls[0].url.searchParams), { cursor: "page-two", limit: String(DEFAULT_DISCOVERY_PASSAGES), sort: "relevance" });
+  assert.equal(calls[1].url.searchParams.get("result_id"), "passage-id");
+  assert.ok(calls[2].url.pathname.endsWith("/session/expand/"));
+  for (const call of calls) {
+    assert.equal(call.headers.get("X-Discovery-Token"), token);
+    assert.equal(call.cache, "no-store");
+    assert.equal(call.url.toString().includes(token), false);
   }
-  assert.match(view, /portrait_url && !portraitFailed/);
-  assert.match(view, /来源：\{item\.source_title\}/);
-  assert.doesNotMatch(view, /stanceSections|query_claim|Claim Engine|data-stance|assistant-message/);
-  assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(styles, /@media \(max-width: 560px\)/);
 });
 
-test("discovery filters preserve existing source IDs, years and legacy route scope", async () => {
-  const [page, view, client] = await Promise.all([
-    read("../app/explore/opinions/page.tsx"), read("../components/discovery-search-workspace.tsx"),
-    read("../lib/api/discovery.client.ts"),
-  ]);
-  for (const parameter of ["source_type", "scholar", "author", "theory", "topic", "concept", "language", "year_min", "year_max", "work_id"]) {
-    assert.match(page, new RegExp(`"${parameter}"`));
-  }
-  assert.match(page, /if \(!filters\.work_id && params\.work\) filters\.work_id = params\.work/);
-  assert.match(page, /legacyRelation=\{Boolean\(params\.relation\)\}/);
-  assert.match(view, /name="year_min" min="1" max="3000"/);
-  assert.match(view, /name="year_max" min="1" max="3000"/);
-  assert.match(view, /value="journal_article"/);
-  assert.match(view, /facets\?\.authors/);
-  assert.match(view, /facets\?\.theories/);
-  assert.match(view, /facets\?\.topics/);
-  assert.match(view, /name=\{name\} value=\{entry\}/);
-  assert.match(view, /retryParams\.append\(name, entry\)/);
-  assert.match(client, /JSON\.stringify\(\{ q, filters \}\)/);
+test("reader search keeps legacy work, repeatable filters and year limits on the results page", async () => {
+  const params = { work: "original-work", topic: ["甲", "乙"], source_type: "edition", author: "author-id",
+    scholar: "scholar-id", theory: "tradition-id", concept: "concept-id", language: "zh", year_min: "1980", year_max: "2026", unrelated: "private" };
+  const query = "行动与制度";
+  const filters = opinionFilters(params);
+  const url = new URL(opinionResultHref(query, filters), "https://example.invalid");
+  assert.equal(url.pathname, "/explore/evidence");
+  assert.equal(url.searchParams.get("work_id"), params.work);
+  assert.equal(url.searchParams.get("q"), query);
+  assert.deepEqual(url.searchParams.getAll("topic"), params.topic);
+  for (const key of ["year_min", "year_max", "language", "source_type", "author", "scholar", "theory", "concept"])
+    assert.equal(url.searchParams.get(key), params[key]);
+  assert.equal(url.searchParams.has("unrelated"), false);
+  assert.equal(opinionFilters({ work: "old", work_id: "current" }).work_id, "current");
+  const [entry, results] = await Promise.all([read("../app/explore/opinions/page.tsx"), read("../app/explore/evidence/page.tsx")]);
+  assert.ok(entry.includes("await requireReaderSession")); assert.ok(results.includes("await requireReaderSession"));
+  assert.ok(results.includes("legacyRelation={Boolean(params.relation)}"));
 });

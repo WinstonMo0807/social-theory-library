@@ -1,3 +1,4 @@
+import { preferenceDocument } from './fixtures/preference-document.mjs';
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -9,7 +10,7 @@ function apply(hash, entries = {}, blocked = false) {
   vm.runInNewContext(code, {
     URLSearchParams,
     window: { location: { hash }, addEventListener() {} },
-    document: { documentElement: { dataset } },
+    document: preferenceDocument(dataset),
     sessionStorage: {
       getItem(key) { if (blocked) throw Error("blocked"); return values.get(key); },
       setItem(key, value) { if (blocked) throw Error("blocked"); values.set(key, value); },

@@ -78,13 +78,16 @@ def article(kind, row):
 
 
 def read_editorial(args):
+    from .curated_work_sources import related_entries
+
     kind = args.get("kind")
     entry_id = args.get("entry_id")
+    allowed = related_entries(args["work_id"]) if args.get("work_id") else None
     offset, limit = args["offset"], args["limit"]
     if entry_id:
         if not kind:
             raise ValidationError({"kind": "请选择馆编栏目。"})
-        obj = articles(kind).filter(pk=entry_id).first()
+        obj = articles(kind).filter(pk=entry_id).first() if allowed is None or str(entry_id) in allowed[kind] else None
         if obj is None:
             raise NotFound("这个条目已撤回或尚未发布。")
         data = article(kind, obj)
@@ -97,7 +100,10 @@ def read_editorial(args):
 
     def matches():
         for category in ([kind] if kind else KINDS):
-            for obj in articles(category).order_by("pk").iterator(chunk_size=64):
+            entries = articles(category)
+            if allowed is not None:
+                entries = entries.filter(pk__in=allowed[category])
+            for obj in entries.order_by("pk").iterator(chunk_size=64):
                 data = article(category, obj)
                 sections = data.pop("sections")
                 hit = next((s for s in sections if needle and needle in s["text"].casefold()), None)

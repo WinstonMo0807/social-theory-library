@@ -22,6 +22,8 @@ import uuid
 
 import httpx
 
+from common.model_policy import retired_generation_model
+
 
 WORKER_VERSION = "3.0.4"
 SUPPORTED_PROVIDERS = {"ollama", "openai_compatible", "vllm"}
@@ -362,6 +364,8 @@ class RemoteAIWorkerClient:
         return headers
 
     def _model_post(self, path: str, payload: dict[str, Any]) -> httpx.Response:
+        if retired_generation_model(payload.get("model"), self.config.model, self.config.model_revision):
+            raise RemoteWorkerClientError("model_disabled", "书库已停用 4B 模型。", retryable=False)
         try:
             return self.model_client.post(
                 f"{self.config.model_url}/{path.lstrip('/')}",

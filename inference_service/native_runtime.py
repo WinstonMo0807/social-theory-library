@@ -71,6 +71,10 @@ class NativeRuntime(Runtime):
         if self.error or role not in self.models:
             raise InferenceError('model_missing','原生模型包尚未核对完成。')
         spec = self.models[role]
+        # Resolve aliases against the installed manifest before tokenizing, loading, or generating.
+        if role == 'generation' and any(re.search(r'(?<![\d.])4(?:\.0+)?b(?![a-z0-9])', str(value), re.I)
+                for value in (model, expected, spec.get('model'), spec.get('backend_id'), spec.get('artifact_id'))):
+            raise InferenceError('model_disabled', '书库已停用 4B 模型。', 503)
         if expected and expected != spec['artifact_id']:
             raise InferenceError('artifact_mismatch','模型产物与请求不一致。',409)
         if model and model not in {spec['model'],spec['backend_id'],spec['artifact_id']}:

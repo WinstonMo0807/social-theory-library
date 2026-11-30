@@ -1,3 +1,4 @@
+import { preferenceDocument } from './fixtures/preference-document.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -12,9 +13,9 @@ const combined=read(`../public/assets/performance/preferences-${manifest.prefere
 function boot(scripts,options={}){
  const local=new Map(Object.entries(options.local??{})),session=new Map(Object.entries(options.session??{})),dataset={},listeners=[];
  const storage=map=>({getItem:key=>{if(options.blocked)throw Error('storage disabled');return map.get(key)??null;},setItem:(key,value)=>{if(options.blocked)throw Error('storage disabled');map.set(key,value);}});
- const scope={document:{documentElement:{dataset}},localStorage:storage(local),sessionStorage:storage(session),URLSearchParams,matchMedia:()=>({matches:!!options.darkSystem}),window:{location:{hash:options.hash??''},addEventListener:(type,fn)=>listeners.push({type,fn})}};
+ const scope={document:preferenceDocument(dataset),localStorage:storage(local),sessionStorage:storage(session),URLSearchParams,matchMedia:()=>({matches:!!options.darkSystem}),window:{location:{hash:options.hash??''},addEventListener:(type,fn)=>listeners.push({type,fn})}};
  for(const script of scripts)runInNewContext(script,scope);
- return {dataset,session:[...session],listeners: listeners.map(item=>item.type)};
+ return {dataset,stylesheet:scope.document.getElementById('stl-kai-faces')?.href,session:[...session],listeners: listeners.map(item=>item.type)};
 }
 test('the single blocking preference asset preserves both previous scripts, including denied storage and URL trials',()=>{
  const before=[read('../public/appearance-init.js'),read('../public/typography-init.js')];
