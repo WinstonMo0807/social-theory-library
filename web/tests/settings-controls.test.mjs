@@ -9,16 +9,17 @@ import { normalizeEvidenceEnvelope } from "../components/admin/research/evidence
 
 test("user administration exposes only Reader Editor and Administrator roles", async () => {
   const [sections, shell] = await Promise.all([
-    readFile(new URL("../components/admin-sections.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../components/admin/accounts/account-workspace.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/admin-shell.tsx", import.meta.url), "utf8"),
   ]);
 
   assert.match(sections, /<option value="reader">读者<\/option>/);
-  assert.match(sections, /<option value="editor">编辑<\/option>/);
-  assert.match(sections, /<option value="admin">管理员<\/option>/);
+  assert.match(sections, /<option value="editor">内容编辑<\/option>/);
+  assert.match(sections, /<option value="admin">系统管理员<\/option>/);
   assert.doesNotMatch(sections, /<option value="reviewer">/);
   assert.doesNotMatch(shell, /user\.role === "reviewer" \? "审核者"/);
-  assert.match(sections, /只有 System Owner 可以授予或撤销 Administrator/);
+  assert.match(sections, /disabled=\{original \? !original\.can_change_role : !canAssign\}/);
+  assert.match(sections, /只有馆长可分配角色/);
 });
 
 test("admin footer follows the web package release version", async () => {
@@ -92,7 +93,7 @@ test("semantic administration exposes a real evaluation workflow and no fake rer
   assert.match(indexSource, /Top 5 有用结果/);
   assert.match(indexSource, /Top 3 直接回应/);
   assert.match(settingsSource, /<option value="rules">内置规则重排<\/option>/);
-  assert.match(settingsSource, /不能只保存一个模型名称/);
+  assert.match(settingsSource, /目前只支持所列重排方式/);
   assert.doesNotMatch(settingsSource, /<span>重排方式<\/span><input/);
 });
 
@@ -115,20 +116,20 @@ test("semantic admin distinguishes loading, unverified model state and server-co
   assert.match(settingsSource, /if \(!token \|\| !semanticRuntimeReady\)/);
 });
 
-test("admin navigation uses the thirteen approved entries and only real routes", async () => {
+test("admin navigation links every work desk to its registered route", async () => {
   const source=await readFile(new URL("../components/admin-shell.tsx",import.meta.url),"utf8");
-  const navigation=source.slice(source.indexOf("const navigation = ["),source.indexOf("const routeCapabilities"));
-  const routes=[...navigation.matchAll(/\["(\/admin[^"]*)",\s*[A-Za-z]+,/g)].map(match=>match[1]);
-  assert.deepEqual(routes,["/admin","/admin/uploads","/admin/review","/admin/theories","/admin/scholars","/admin/topics","/admin/recommendations","/admin/about","/admin/processing","/admin/storage","/admin/backups","/admin/analytics","/admin/users"]);
-  assert.equal(new Set(routes).size,13);
-  assert.doesNotMatch(navigation,/\/admin\/(?:knowledge|theory-timeline|people|settings|media)"/);
+  const navigation = source.slice(source.indexOf("const navigationGroups = ["), source.indexOf("] as const;"));
+  const routes = [...navigation.matchAll(/\{ href: "(\/admin[^"]*)", title:/g)].map(match => match[1]);
+  assert.deepEqual(routes, ["/admin", "/admin/uploads", "/admin/library", "/admin/processing", "/admin/recommendations", "/admin/content", "/admin/theories", "/admin/publication", "/admin/users", "/admin/processing/status"]);
+  assert.equal(new Set(routes).size, routes.length);
   await Promise.all(routes.map(route=>access(new URL(route === "/admin" ? "../app/admin/page.tsx" : `../app${route}/page.tsx`,import.meta.url))));
 });
 
 test("AI settings expose every 3.0 capability and immutable Prompt revisions", async () => {
-  const [settings, prompts] = await Promise.all([
+  const [settings, prompts, profiles] = await Promise.all([
     readFile(new URL("../components/admin-sections.tsx", import.meta.url), "utf8"),
     readFile(new URL("../components/prompt-registry-admin.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../components/admin/ai-runtime-editor.tsx", import.meta.url), "utf8"),
   ]);
 
   for (const capability of [
@@ -143,15 +144,15 @@ test("AI settings expose every 3.0 capability and immutable Prompt revisions", a
     "reading_path_generation",
     "curation_reasoning",
   ]) {
-    assert.match(settings, new RegExp(`\\| "${capability}"`));
+    assert.ok(prompts.includes(capability + ":"));
   }
-  assert.match(settings, /失败回退 profile/);
-  assert.match(settings, /Credential alias/);
+  assert.match(profiles, /profile\.fallback_profile_key/);
+  assert.match(profiles, /profile\.credential_alias/);
   assert.match(settings, /<PromptRegistryAdmin \/>/);
   assert.match(prompts, /action: "create_revision"/);
   assert.match(prompts, /action: "activate"/);
   assert.match(prompts, /建立草稿修订/);
-  assert.match(prompts, /不会修改 Canonical Knowledge/);
+  assert.match(prompts, /保留正式知识条目/);
 });
 
 test("admin navigation does not prefetch every management page at once", async () => {
@@ -200,6 +201,7 @@ test("admin-only navigation permissions remain explicit after regrouping", async
     .map((match) => match[1]);
 
   assert.deepEqual(routes, [
+    "/admin/visual-review",
     "/admin/processing",
     "/admin/status",
     "/admin/system-health",
@@ -207,6 +209,8 @@ test("admin-only navigation permissions remain explicit after regrouping", async
     "/admin/semantic-index",
     "/admin/analytics",
     "/admin/users",
+    "/admin/support/feedback",
+    "/admin/support/parallel-calibrations",
     "/admin/distribution",
     "/admin/storage",
     "/admin/backups",
@@ -261,8 +265,9 @@ test("shared admin UI primitives expose text states and keyboard-safe controls",
   assert.match(source, /role="region" aria-label=\{label\}/);
   assert.match(source, /<button className=\{classes\} type="button" onClick=\{onActivate\}/);
   assert.match(source, /role="progressbar"/);
-  assert.match(source, /<details className="admin-ui-candidate-evidence">/);
-  assert.match(source, /<summary>\{evidenceSummary\}<\/summary>/);
+  assert.match(source, /data-content-section className="admin-ui-candidate-evidence"/);
+  assert.match(source, /<header data-section-heading>\{evidenceSummary\}<\/header>/);
+  assert.match(source, /aria-label="候选证据"/);
   assert.match(source, /aria-valuenow=\{percent\}/);
 });
 
@@ -319,33 +324,30 @@ test("authority identity suggestions require an explicit request and never fill 
 });
 
 test("scholar summary and full biography remain distinct on the public profile", async () => {
-  const [adapter, page, view] = await Promise.all([
-    readFile(new URL("../lib/public-data-adapters.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/scholars/[slug]/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../components/public/scholar-public-view.tsx", import.meta.url), "utf8"),
+  const [profile, content] = await Promise.all([
+    readFile(new URL("../components/public/scholar-profile.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../components/public/scholar-content.tsx", import.meta.url), "utf8"),
   ]);
+  assert.match(profile, /scholarProseBlock\(data\.short_description,/);
+  assert.match(content, /scholarProseBlock\(data\.person\.biography,/);
+  assert.match(content, /scholarSectionHref\(data\.slug, "sources"\)/);
 
-  assert.match(adapter, /shortDescription: payload\.short_description \|\| payload\.person\.biography/);
-  assert.match(page, /<ScholarPublicView/);
-  assert.match(view, /<p>\{data\.shortDescription\}<\/p>/);
-  assert.match(view, /scholar\.biography\.slice\(0,240\)/);
-  assert.match(view,/href\("biography"\)/);
 });
 
 test("admin primitives are integrated without fixed-width dashboard overflow", async () => {
-  const [dashboard, styles] = await Promise.all([
+  const [dashboard, styles, tokens] = await Promise.all([
     readFile(new URL("../components/admin-dashboard.tsx", import.meta.url), "utf8"),
-    readStyleSource(),
+    [readStyleSource(), readStyleSource(new URL("../app/admin/route-styles.css", import.meta.url))].join("\n"),
+    readFile(new URL("../styles/tokens/design.css", import.meta.url), "utf8"),
   ]);
 
-  assert.match(dashboard, /import \{ PageHeader, StatusBadge \} from "\.\/admin-ui"/);
-  assert.match(dashboard, /<PageHeader/);
-  assert.match(dashboard, /<StatusBadge/);
-  assert.match(dashboard, /尚无上传记录/);
-  assert.doesNotMatch(dashboard, /<CheckCircle2/);
+  assert.match(dashboard, /今日工作/);
+  assert.match(dashboard, /data\.results\.length === 0/);
+  assert.match(dashboard, /<LoadingState variant="rows">/);
+  assert.match(dashboard, /onClick=\{resource\.retry\}/);
 
   assert.match(styles, /--admin-control-height: var\(--stl-control-height\)/);
-  assert.match(styles, /--stl-control-height: 38px/);
+  assert.match(tokens, /--stl-control-height: 38px/);
   assert.match(styles, /\.admin-ui-page-header,[\s\S]*?min-width: 0;[\s\S]*?max-width: 100%;/);
   assert.match(styles, /\.admin-ui-page-header \{[\s\S]*?flex-wrap: wrap;/);
   assert.match(styles, /\.admin-ui-sticky-action-bar \{[\s\S]*?flex-wrap: wrap;/);

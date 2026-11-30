@@ -69,6 +69,27 @@ def test_layout_retry_carries_each_original_gap_once_and_replaces_only_covered_p
 
 
 @pytest.mark.django_db
+def test_result_heading_matches_immutable_opening_for_leaf_and_merged_window(source):
+    from catalog.services.discovery_sessions import public_passages
+
+    structure = build_structure(source)
+    chapter = structure.nodes.get(kind="chapter")
+    leaf = chapter.children.filter(kind="paragraph").first()
+    assert leaf is not None
+    def result(node, title):
+        return {"node_id": str(node.pk), "document_revision_id": str(source.pk), "section_title": title}
+    rows = public_passages([result(leaf, chapter.title), result(chapter, chapter.title),
+                            result(leaf, "旧标题"), {**result(chapter, chapter.title), "document_revision_id": "other"}])
+    assert [row["section_title_status"] for row in rows] == ["mapped", "mapped", "needs_review", "needs_review"]
+    # Simulate a legacy importer that placed an unverified title on an otherwise mapped outline.
+    old = DocumentNode.objects.create(structure=structure, document_revision=source, parent=chapter.parent,
+                                      kind="chapter", order=structure.nodes.count() + 1, title="旧目录里的另一个章名")
+    first = chapter.segments.get(order=0)
+    old.segments.create(order=0, page=first.page, start=first.start, end=first.end, content_hash=first.content_hash)
+    assert public_passages([result(old, old.title)])[0]["section_title_status"] == "needs_review"
+
+
+@pytest.mark.django_db
 def test_raw_snapshots_cross_page_and_history(source, admin_user):
     structure = build_structure(source)
     assert structure.coverage["mapped_headings"] == 3

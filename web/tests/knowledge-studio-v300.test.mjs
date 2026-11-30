@@ -152,7 +152,7 @@ test("Reading Path keeps explicit learning goals and prerequisites inside revisi
 
   assert.match(readingPathEditor, /learning_goal/);
   assert.match(readingPathEditor, /prerequisite/);
-  assert.match(readingPathEditor, /学习目标/);
+  assert.match(readingPathEditor, /路线目标/);
   assert.match(readingPathEditor, /前置要求/);
   assert.match(readingPathEditor, /saved\.editorial_revision/);
   assert.match(readingPathEditor, /确认发布后更新公开页面/);
@@ -179,7 +179,7 @@ test("protected knowledge preview renders the same six public detail components"
     assert.match(publicPages[index], new RegExp(component));
   }
   assert.match(preview, /\/catalog\/admin\/knowledge-preview\//);
-  assert.match(preview, /admin-knowledge-page-preview-body" inert/);
+  assert.match(preview, /admin-knowledge-page-preview-body"[^>]*\binert>/);
   assert.match(preview, /预览内的保存、询问、Reader 和跨页链接均已停用/);
   assert.match(previewPage, /robots: \{ index: false, follow: false \}/);
 });

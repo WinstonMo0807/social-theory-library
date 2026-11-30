@@ -85,6 +85,7 @@ export function DiscoverySearchWorkspace({ initialQuery, initialFilters, legacyR
   const requestRevision = useRef(0);
   const contextRevision = useRef(0);
   const pollStarted = useRef(0);
+  const lastSearchRequest = useRef(0);
   const createRef = useRef<Promise<DiscoverySearch> | null>(null);
   const refreshInFlight = useRef(false);
   const failedReads = useRef(0);
@@ -135,6 +136,7 @@ export function DiscoverySearchWorkspace({ initialQuery, initialFilters, legacyR
     let active = true;
     const revision = requestRevision.current;
     const saved = returnSessions.get(cacheKey);
+    if (!createRef.current) lastSearchRequest.current = performance.now();
     if (!createRef.current && saved && Date.now() - saved.at < 30 * 60 * 1000) {
       tokenRef.current = saved.token; shownRef.current = saved.limit; sortRef.current = saved.sort;
       createRef.current = readDiscoverySearch(saved.id, saved.token, { limit: saved.limit, sort: saved.sort });
@@ -155,6 +157,7 @@ export function DiscoverySearchWorkspace({ initialQuery, initialFilters, legacyR
     refreshInFlight.current = true;
     const revision = requestRevision.current;
     try {
+      lastSearchRequest.current = performance.now();
       const next = await readDiscoverySearch(current.id, tokenRef.current, { limit: shownRef.current, sort: sortRef.current });
       if (revision !== requestRevision.current || resultRef.current?.id !== current.id) return;
       accept(next);
@@ -187,13 +190,19 @@ export function DiscoverySearchWorkspace({ initialQuery, initialFilters, legacyR
     if (!resultId || !running(resultStatus) || pollPaused) return;
     let active = true;
     let timer = 0;
+    // Transit and rendering already use part of the wait for the first batch.
+    // Keep normal polling once the reader has excerpts, or a read has failed.
+    const nextDelay = (interval: number) => {
+      if (document.visibilityState !== "visible" || failedReads.current || resultRef.current?.passages.length) return interval;
+      return Math.max(350, interval - (performance.now() - lastSearchRequest.current));
+    };
     const poll = async () => {
       if (!active) return;
       if (Date.now() - pollStarted.current > 10 * 60 * 1000) { setPollPaused(true); return; }
       if (document.visibilityState === "visible") await refresh();
-      if (active) timer = window.setTimeout(() => void poll(), 2000);
+      if (active) timer = window.setTimeout(() => void poll(), nextDelay(2000));
     };
-    timer = window.setTimeout(() => void poll(), 1500);
+    timer = window.setTimeout(() => void poll(), nextDelay(1500));
     return () => { active = false; window.clearTimeout(timer); };
   }, [resultId, resultStatus, pollPaused, refresh]);
 
@@ -275,6 +284,7 @@ export function DiscoverySearchWorkspace({ initialQuery, initialFilters, legacyR
     const revision = ++requestRevision.current;
     setBusy("restart"); setError("");
     try {
+      lastSearchRequest.current = performance.now();
       const pending = createDiscoverySearch(initialQuery, initialFilters);
       const next = await pending;
       if (revision !== requestRevision.current) return;

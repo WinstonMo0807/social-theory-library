@@ -10,6 +10,12 @@ export async function TheoryTimelinePage({ searchParams, actionPath = "/theories
   searchParams: TimelineSearchParams; actionPath?: string; scope?: { slug: string; name: string; href: string };
 }) {
   const filters = timelineFilters({ ...searchParams, ...(scope ? { node: scope.slug } : {}) });
+  if (filters.year_from && filters.year_to && Number(filters.year_from) > Number(filters.year_to)) {
+    return <><div className={styles.page}><TimelineHero scope={scope} />
+      <section className={styles.error} role="alert"><h2>起始年不能晚于结束年</h2>
+        <Link href={timelineHref(actionPath, { ...filters, year_from: "", year_to: "", page: "" })}>清除年份筛选</Link>
+      </section></div><SiteFooter reference="theory-timeline" /></>;
+  }
   let page: TimelinePage;
   try {
     page = await loadTimelinePage(filters);

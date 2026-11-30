@@ -24,7 +24,7 @@ test("action primitives expose controlled idle, pending, success and error state
   assert.match(source, /export function ActionLink/);
   assert.match(source, /export function AsyncStatus/);
   assert.match(source, /export function ToastHost/);
-  assert.doesNotMatch(source, /useState|useEffect/);
+  assert.doesNotMatch(source.slice(0, source.indexOf("export function ToastHost")), /\buse(?:State|Effect)\(/);
 });
 
 test("buttons and links expose pressed, pending and disabled semantics", async () => {
@@ -48,7 +48,7 @@ test("route feedback also follows query-only navigation", async () => {
   assert.match(source, /const routeKey = `\$\{pathname\}\?\$\{searchParams\.toString\(\)\}`/);
   assert.match(source, /destination\.pathname === current\.pathname && destination\.search === current\.search/);
   assert.match(source, /anchor\.dataset\.routePending = "true"/);
-  assert.match(source, /\[clearPendingNavigation, pathname, routeKey, readerRoute\]/);
+  assert.match(source, /clearPendingNavigation\(\);\s*\}, \[clearPendingNavigation, routeKey\]\)/);
 });
 
 test("async status and toast host announce outcomes without duplicating business state", async () => {

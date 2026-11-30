@@ -152,13 +152,41 @@ function paginated(results) {
   return { count: results.length, next: null, previous: null, results };
 }
 
+// Public details use the actual Django envelopes for paged sections, facets and prose.
+function scholarDetail(sample) {
+  const current = publicEvidenceDetails.scholars;
+  return { ...current, id: sample.id, person_id: sample.person.id, slug: sample.slug, href: "/scholars/" + sample.slug,
+    person: { ...current.person, ...sample.person }, short_description: sample.short_description,
+    affiliations: sample.affiliations, key_concerns: sample.key_concerns };
+}
 function fixturePayload(pathname, query = new URLSearchParams()) {
+  if (pathname === "/api/catalog/welcome/" || pathname === "/api/catalog/home/") {
+    const sections = Object.fromEntries(["works","random_works","scholars","topics","issues","hot_searches","config"]
+      .map(key => [key, {status:"ready", source:"published", count:1, message:""}]));
+    return { schema_version:"4.0", visibility:"public", status:"ready", config: defaultSiteConfig,
+      works:[sampleWork], random_works:[sampleWork], scholars:[recommendedScholar,sampleScholar],
+      topics:[fixturePayload("/api/catalog/topics/recommended-topic-outside-first-page/")], issue:null, issues:[], issue_count:0, hot_searches:[], sections };
+  }
+  if (pathname.startsWith("/api/catalog/content-placements/")) return {configured:false, withdrawn:false, items:[], groups:[]};
+  if (pathname === "/api/catalog/theory-system/directory/" && query.get("q") === "directory-fixture") {
+    const item = { id:"directory-node", name:"目录分页测试概念", slug:"directory-concept", kind:"concept",
+      href:"/theories/nodes/directory-concept", summary:"第二页条目", cover_url:"", parent_id:null, child_count:0 };
+    return { disciplines:[{id:"sociology", name:"社会学", slug:"sociology"}], kind:"concept", discipline:"sociology",
+      parent:null, breadcrumbs:[], count:49, page:2, total_pages:3, groups:[{id:null, title:"概念", parent:null, items:[item]}] };
+  }
+  if (pathname === "/api/catalog/theory-system/timeline/" && !query.get("node")) return {
+    ...paginated([]), page:1, page_size:24, total_pages:1, scope_count:0, focus_id:null, year_groups:[],
+    bounds:{min_year:null, max_year:null, undated_count:0}, selected_topics:[], selected_authors:[] };
   if (pathname === "/api/catalog/site-config/") return defaultSiteConfig;
   if (pathname === "/api/catalog/recommendation-issues/") return {count:0,next:null,previous:null,results:[],current:null};
   if (pathname === "/api/catalog/site-stats/") return { documents: 1, scholars: 1, knowledge_objects: 2, last_updated: null, last_updated_label: "测试", version: "2.8.1" };
   if (pathname === "/api/catalog/hot-searches/") return { period_days: 30, results: [] };
   if (pathname === "/api/catalog/works/") return paginated([sampleWork]);
-  if (pathname === "/api/catalog/scholars/") return paginated([sampleScholar]);
+  if (pathname === "/api/catalog/scholars/") return { ...paginated([scholarDetail(sampleScholar)]),
+    page: 1, page_size: 20, total_pages: 1, query: query.get("q") || "",
+    filters: {field: [], period: [], school: [], sort: "relevance"}, facets: {fields: [], periods: [], schools: []},
+    recommendations: {revision_id:"test-snapshot",source:"published",title:"学者推荐",results:[scholarDetail(recommendedScholar)]},
+    related_topics: [], curated_topics: [], period_notice: "" };
   if (pathname === "/api/catalog/scholars/pierre-bourdieu/") {
     if (query.get("section") === "evidence") {
       const items = fixturePayload("/api/catalog/evidence-curation/scholar/scholar-profile-fixture/", query).items;
@@ -166,16 +194,18 @@ function fixturePayload(pathname, query = new URLSearchParams()) {
       return { ...published, evidence: { ...published.evidence, count: items.length, results: items },
         counts: { ...published.counts, evidence: items.length } };
     }
-    return sampleScholar;
+    return scholarDetail(sampleScholar);
   }
-  if (pathname === "/api/catalog/scholars/recommended-outside-first-page/") return recommendedScholar;
+  if (pathname === "/api/catalog/scholars/recommended-outside-first-page/") return scholarDetail(recommendedScholar);
   if (pathname === "/api/catalog/scholar-relations/") return paginated([{id:"shared-scholar-relation",source_scholar:sampleScholar.id,target_scholar:recommendedScholar.id,source_name:sampleScholar.person.preferred_name,target_name:recommendedScholar.person.preferred_name,source_slug:sampleScholar.slug,target_slug:recommendedScholar.slug,relation_type:"comparative_reading",direction:"undirected",summary:"测试馆藏的比较阅读关系",source:"隔离测试文献第 3 页",status:"published"}]);
   if (pathname === "/api/catalog/theory-schools/") return paginated([sampleTheory]);
   if (pathname === "/api/catalog/theory-schools/practice-theory/") return sampleTheory;
   if (pathname === "/api/catalog/theory-schools/mapped-practice/") return {...sampleTheory,slug:"mapped-practice",canonical_node_url:"/theories/nodes/canonical-practice"};
   if (pathname === "/api/catalog/theory-system/nodes/" && query.get("q") === "directory-fixture") return {count:49,next:"?page=3",previous:"?page=1",results:[{id:"directory-node",slug:"directory-concept",node_type:"concept",canonical_name_zh:"目录分页测试概念",summary:"由测试 API 返回的第二页条目。",related_disciplines:[],representative_scholars:[],work_count:1}]};
   if (pathname === "/api/catalog/topics/") return paginated([sampleTopic]);
-  if (pathname === "/api/catalog/topics/surveillance-and-society/") return sampleTopic;
+  if (pathname === "/api/catalog/topics/surveillance-and-society/") return { ...publicEvidenceDetails.topics, id: sampleTopic.id, slug: sampleTopic.slug,
+    name: sampleTopic.name, description: sampleTopic.description, introduction: { ...publicEvidenceDetails.topics.introduction, description: sampleTopic.description },
+    href: "/topics/" + sampleTopic.slug };
   if (pathname === "/api/catalog/topics/recommended-topic-outside-first-page/") return { ...sampleTopic, id: "recommended-topic-fixture", slug: "recommended-topic-outside-first-page", name: "目录页外精选主题" };
   if (pathname === "/api/catalog/topics/cleared-evidence/") return { ...publicEvidenceDetails.topics, id: "topic-cleared", slug: "cleared-evidence", passages: [{ id: "retired-passage", title: "旧摘录不应复活", text: "旧摘录不应复活", snippet: "旧摘录不应复活", page_index: 1, asset_id: "asset-old" }] };
   const curationMatch = pathname.match(/^\/api\/catalog\/evidence-curation\/(scholar|topic|node)\/([^/]+)\/$/);
@@ -270,13 +300,18 @@ function fixturePayload(pathname, query = new URLSearchParams()) {
     outline: [], related_scholars: [], related_theories: [], related_topics: [],
   };
   if (pathname === "/api/catalog/theory-system/nodes/secondary-page-fixture/") return {
-    id:"secondary-page-node",slug:"secondary-page-fixture",node_type:"theory_tradition",canonical_name_zh:"次级分页测试理论",canonical_name_en:"",summary:"测试次级页面的真实分页。",definition:"",core_questions:[],basic_propositions:["命题一","命题二","命题三","命题四","命题五","第六条命题必须保留"],theoretical_boundary:"",primary_discipline:null,related_disciplines:[],subdiscipline_links:[],topic_links:[],representative_scholars:[],period_label:"",work_count:0,work_groups:{},direct_relations:[],evidence:[],curated_claims:{core_viewpoint:[],major_criticism:[],major_response:[]},cover_url:"",updated_at:null,
+    id:"secondary-page-node",slug:"secondary-page-fixture",node_type:"theory_tradition",canonical_name_zh:"次级分页测试理论",canonical_name_en:"",summary:"测试次级页面的真实分页。",definition:"",core_questions:[],basic_propositions:["命题一","命题二","命题三","命题四","命题五","第六条命题必须保留"],theoretical_boundary:"",primary_discipline:null,aliases:[],discipline_links:[],related_disciplines:[],subdiscipline_links:[],topic_links:[],representative_scholars:[],period_label:"",work_count:0,relation_count:0,work_groups:{},direct_relations:[],evidence:[],curated_claims:{core_viewpoint:[],major_criticism:[],major_response:[]},cover_url:"",updated_at:null,
   };
   if (pathname === "/api/catalog/theory-system/reading-paths/" && query.get("node") === "secondary-page-fixture") return {
-    count:25,next:null,previous:"?page=1",results:[{id:"path-second-page",slug:"path-second-page",title:"第二页关联阅读路径",introduction:"先筛选该理论再分页。",items:[{id:"path-item",reading_order:1,stage_name:"开始阅读",stage_description:"",node_data:{id:"secondary-page-node",canonical_name_zh:"次级分页测试理论"},work_data:null}]}],
+    count:25,next:null,previous:"?page=1",results:[{id:"path-second-page",slug:"path-second-page",stages:[{id:"first",name:"开始阅读"}],title:"第二页关联阅读路径",introduction:"先筛选该理论再分页。",items:[{id:"path-item",reading_order:1,stage_name:"开始阅读",stage_description:"",node_id:"secondary-page-node",node_data:{id:"secondary-page-node",canonical_name_zh:"次级分页测试理论"},work_data:null}]}],
   };
   if (pathname === "/api/catalog/theory-system/timeline/" && query.get("node") === "secondary-page-fixture") return {
-    count:25,next:null,previous:"?page=1",results:[{id:"event-second-page",date_label:"1990",start_year:1990,title:"第二页关联理论事件",description:"保留真实事件入口。"}],
+    count:25,next:null,previous:"?page=1",page:2,page_size:24,total_pages:2,scope_count:25,focus_id:null,
+    year_groups:[{year:1990,count:1,event_types:[{event_type:"publication",count:1}]}],
+    bounds:{min_year:1990,max_year:1990,undated_count:0},selected_topics:[],selected_authors:[],
+    results:[{origin_kind:"timeline_event",event_type:"publication",date_precision:"year",subject_edition:null,
+      subject_status:"unspecified",subject_work:null,participants:[],topics:[],scholars:[],source_status:"missing",
+      evidence_source:null,relations:[],image_url:"",reader_href:"",id:"event-second-page",date_label:"1990",start_year:1990,title:"第二页关联理论事件",description:"保留真实事件入口。"}],
   };
   if (pathname === "/api/catalog/theory-system/overview/") return {
     disciplines: [], browse: {}, reading_paths: [],
@@ -286,7 +321,11 @@ function fixturePayload(pathname, query = new URLSearchParams()) {
     discipline: { id: "discipline-fixture", code: "SOC", name: "社会学", foreign_name: "Sociology", slug: "sociology", description: "社会关系研究", hero_image: "" },
     counts: {}, active_type: "theory_tradition", nodes: [], lineage: [], reading_paths: [],
   };
-  if (pathname === "/api/catalog/theory-system/graph/") return { center: null, nodes: [], edges: [], depth: 1, limit: 20, truncated: false };
+  if (pathname === "/api/catalog/theory-system/graph/") return {
+    center:"", center_kind:"knowledge_node", selected_node:"", nodes:[], edges:[], depth:1, limit:20, edge_limit:150, truncated:false, state:"empty",
+    counts:{nodes:0, edges:0, scholars:0, topics:0}, filters:{center:"",center_kind:"knowledge_node",node_type:[],relation_type:[],discipline:"",depth:1,limit:20,edge_limit:150},
+    relation_types:[], candidate_access:{mode:"editorial_only",can_review:false,review_href:null,detail:""}, candidate_edges:[],candidate_count:null,
+    candidates_truncated:false,related_works:[],related_works_count:0,related_works_truncated:false,related_works_page:1,related_works_page_size:12,related_works_total_pages:0 };
   if (pathname === "/api/catalog/theory-graph/") return { nodes: [], edges: [] };
   if (pathname === "/api/catalog/knowledge-matrix/") return { disciplines: [], entry_modes: [], counts: { disciplines: 0, theories: 0, subdisciplines: 0, topics: 0 } };
   if (pathname === "/api/catalog/disciplines/" || pathname === "/api/catalog/subdisciplines/" || pathname === "/api/catalog/theory-system/nodes/" || pathname === "/api/catalog/theory-system/timeline/" || pathname === "/api/catalog/theory-system/reading-paths/" || pathname === "/api/catalog/theory-timeline/") return paginated([]);
@@ -374,14 +413,15 @@ test("server-renders the Chinese public home without starter artifacts", async (
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /<html[^>]*lang="zh-CN"/i);
-  assert.match(html, /社会理论如何被感知/);
-  assert.match(html, /阅读就是方法/);
-  assert.match(html, /<h2>本期书库推荐<\/h2>/);
-  assert.doesNotMatch(html, /<h2[^>]*>精选馆藏/);
-  assert.match(html, /理论流派/);
-  assert.match(html, /推荐页外学者/);
-  assert.match(html, /目录页外精选主题/);
-  assert.match(html, /href="\/topics\/recommended-topic-outside-first-page"/);
+  assert.match(html, /引用之前，核对出处/);
+  const home = await render("/home");
+  assert.equal(home.status, 200);
+  const catalog = await home.text();
+  assert.match(catalog, /特别策划/);
+  assert.match(catalog, /学者聚焦/);
+  assert.match(catalog, /推荐页外学者/);
+  assert.match(catalog, /目录页外精选主题/);
+  assert.match(catalog, /href="\/topics\/recommended-topic-outside-first-page"/);
   assert.doesNotMatch(html, /codex-preview|SkeletonPreview|react-loading-skeleton/i);
   assert.match(html, /name="robots"[^>]*noindex/i);
 });
@@ -402,17 +442,17 @@ test("legacy browser favicon fallback is a valid static icon", async () => {
 
 test("server-renders all reference families as real routes", async () => {
   const expectations = [
-    ["/explore?q=权力", /搜索书库/],
-    ["/theory-schools", /从三大学科进入理论世界/],
+    ["/explore?q=权力", /把那句话，放回它的语境/],
+    ["/theory-schools", /馆藏理论流派/],
     ["/scholars/pierre-bourdieu", /Pierre Bourdieu/i],
     ["/topics/surveillance-and-society", /监控与社会/],
-    ["/reader/asset-discipline?page=34", /文档内搜索/],
-    ["/reader/asset-discipline?page=34", /连续阅读/],
+    ["/reader/asset-discipline?page=34", /书内搜索/],
+    ["/reader/asset-discipline?page=34", /保存本页书签/],
     ["/admin", /正在核对管理权限/],
-    ["/login", /登录读者账户/],
+    ["/login", /<h1[^>]*>登录<\/h1>/],
   ];
   for (const [path, marker] of expectations) {
-    const response = await render(path);
+    const response = await render(path, (/^\/(explore|reader)\b/).test(path) ? "stl_access=fixture-reader" : "");
     assert.equal(response.status, 200, path);
     assert.match(await response.text(), marker, path);
   }
@@ -439,13 +479,13 @@ test("scholar directory keeps recommendations separate and resolves scholars out
     new URL("../app/scholars/page.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(source, /<ScholarDirectoryRecommendations/);
-  assert.match(source, /loadRecommendedScholars\(bundle, 4\)/);
+  assert.match(source, /loadPublicScholars\(params\)/);
+  assert.match(source, /<ScholarDirectory result=\{result\}/);
   const directory=await render("/scholars?q=布迪厄&view=directory");
   assert.equal(directory.status,200);
   const directoryHtml=await directory.text();
   assert.match(directoryHtml,/皮埃尔·布迪厄/);
-  assert.doesNotMatch(directoryHtml,/学者推荐/);
+  assert.doesNotMatch(directoryHtml,/<h2[^>]*>学者推荐<\/h2>/);
 
 });
 
@@ -469,10 +509,9 @@ test("homepage and scholar directory combine confirmed recommendations with actu
     readFile(new URL("../app/scholars/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../lib/api/recommendations.server.ts", import.meta.url), "utf8"),
   ]);
-  assert.match(homeSource, /loadRecommendedScholars\(bundle, 6\)/);
-  assert.match(homeSource, /loadScholars\(\)/);
-  assert.match(homeSource, /selectedScholars\.some/);
-  assert.match(scholarSource, /loadRecommendedScholars\(bundle, 4\)/);
+  assert.match(homeSource, /serverRequest<HomeResponse>\("\/catalog\/home\/"\)/);
+  assert.match(homeSource, /payload\.scholars\.map\(adaptApiScholar\)/);
+  assert.match(scholarSource, /loadPublicScholars\(params\)/);
 
   const helperStart = apiSource.indexOf("export async function loadRecommendedScholars");
   assert.ok(helperStart >= 0);
@@ -543,11 +582,11 @@ test("an authenticated legacy opinion link preserves the original question, year
 
 test("server-renders the normalized theory system and keeps the legacy route", async () => {
   const expectations = [
-    ["/theories", /<h1>理论流派<\/h1>/],
+    ["/theories", /<h1[^>]*>理论流派<\/h1>/],
     ["/theories/disciplines/sociology", /理论传统|该分类尚无公开条目/],
-    ["/theories/timeline", /社会理论历史时间轴/],
-    ["/theories/graph", /社会理论图谱/],
-    ["/theory-schools", /从三大学科进入理论世界/],
+    ["/theories/timeline", /学科与概念时间线/],
+    ["/theories/graph", /<h1[^>]*>知识地图与学科目录<\/h1>/],
+    ["/theory-schools", /馆藏理论流派/],
   ];
   for (const [path, marker] of expectations) {
     const response = await render(path);
@@ -612,15 +651,15 @@ test("published scholar evidence renders its precise source and a cleared topic 
   assert.doesNotMatch(visibleHtml, /旧摘录不应复活/);
 });
 
-test("normalized directory preserves filters and ordering across API pagination", async () => {
+test("normalized directory preserves search, discipline and type across API pagination", async () => {
   const response = await render("/theories/directory?type=concept&discipline=sociology&q=directory-fixture&sort=updated&page=2");
   assert.equal(response.status,200);
   const html = await response.text();
   assert.match(html,/目录分页测试概念/);
-  assert.match(html,/最近更新/);
   const links = Array.from(html.matchAll(/href="([^"]*theories\/directory\?[^"]*)"/g), match => new URL(match[1].replaceAll("&amp;","&"),"http://localhost"));
-  for (const page of ["1","3"]) assert.ok(links.some(link => link.searchParams.get("page") === page && link.searchParams.get("type") === "concept" && link.searchParams.get("discipline") === "sociology" && link.searchParams.get("q") === "directory-fixture" && link.searchParams.get("sort") === "updated"));
-  assert.ok(requestedFixtureRoutes.some(route => { const url = new URL(route,"http://localhost"); return url.pathname === "/api/catalog/theory-system/nodes/" && url.searchParams.get("page") === "2" && url.searchParams.get("sort") === "updated"; }));
+  assert.ok(links.some(link => link.searchParams.get("selected") === "directory-concept" && link.searchParams.get("page") === "2"));
+  for (const page of ["1","3"]) assert.ok(links.some(link => (link.searchParams.get("page") || "1") === page && link.searchParams.get("type") === "concept" && link.searchParams.get("discipline") === "sociology" && link.searchParams.get("q") === "directory-fixture"));
+  assert.ok(requestedFixtureRoutes.some(route => { const url = new URL(route,"http://localhost"); return url.pathname === "/api/catalog/theory-system/directory/" && url.searchParams.get("page") === "2" && url.searchParams.get("type") === "concept"; }));
 });
 
 test("legacy theory details follow only explicit canonical mappings and retain section context", async () => {
@@ -632,7 +671,9 @@ test("legacy theory details follow only explicit canonical mappings and retain s
   }
   const unmapped = await render("/theory-schools/practice-theory");
   assert.equal(unmapped.status,200);
-  assert.match(await unmapped.text(),/此历史条目尚待确认与规范理论的关联/);
+  const unmappedHtml = await unmapped.text();
+  assert.match(unmappedHtml, /流派导读/);
+  assert.doesNotMatch(unmappedHtml, /href="\/theories\/nodes\/canonical-practice/);
 });
 
 test("timeline rejects reversed years before requesting an event page", async () => {
@@ -653,7 +694,7 @@ test("reader selection menu puts clean copy first without removing reading tools
   assert.ok(menuStart >= 0 && menuEnd > menuStart, "reader selection menu source exists");
 
   const menuSource = source.slice(menuStart, menuEnd);
-  const orderedActions = ["复制", "高亮", "划线", "笔记", "书签"];
+  const orderedActions = ["复制", "引用", "高亮", "划线", "记笔记", "原文选取"];
   const actionPositions = orderedActions.map((label) => {
     const nativePosition = menuSource.indexOf(`/>${label}</button>`);
     const actionButtonPosition = menuSource.indexOf(`/>${label}</ActionButton>`);
@@ -670,8 +711,8 @@ test("reader selection menu puts clean copy first without removing reading tools
   assert.match(menuSource, /cleanCopy\(selectionTools\.quote\)/);
   assert.match(menuSource, /beginAnnotation\("highlight", selectionTools\)/);
   assert.match(menuSource, /beginAnnotation\("underline", selectionTools\)/);
-  assert.match(menuSource, /beginAnnotation\("note", selectionTools\)/);
-  assert.match(menuSource, /toggleBookmark\(selectionTools\)/);
+  assert.match(menuSource, /annotate\(selectionTools\)/);
+  assert.match(source, /aria-label=\{bookmarkedPage \? "移除本页书签" : "保存本页书签"\}/);
   assert.match(source, /onCopy=\{handleDocumentCopy\}/);
   assert.match(source, /onClick=\{copyCitation\}/);
 });
@@ -688,7 +729,7 @@ test("reader suppresses only expected PDF.js cancellations during responsive rer
   assert.match(source, /window\.removeEventListener\("unhandledrejection", handleUnhandledRejection\)/);
 });
 
-test("reader serializes independent progress and history writes", async () => {
+test("reader writes history after a successful progress update from the same reader", async () => {
   const source = await readFile(
     new URL("../components/reader/use-reader-progress.ts", import.meta.url),
     "utf8",
@@ -700,7 +741,9 @@ test("reader serializes independent progress and history writes", async () => {
   const persistenceSource = source.slice(progressStart, historyStart + 520);
   assert.match(persistenceSource, /await apiRequest/);
   assert.doesNotMatch(persistenceSource, /Promise\.all/);
-  assert.equal((persistenceSource.match(/\.catch\(\(\) => undefined\)/g) ?? []).length, 2);
+  assert.match(persistenceSource, /if \(signal\.aborted\) return;/);
+  assert.match(source, /"X-Reader-Owner": String\(readerId\)/);
+  assert.equal((persistenceSource.match(/method: "POST", signal, headers/g) ?? []).length, 2);
 });
 
 test("theory secondary pages preserve associated paths and events beyond the first API page", async () => {
@@ -718,14 +761,16 @@ test("theory secondary pages preserve associated paths and events beyond the fir
   assert.match(await response.text(),/第六条命题必须保留/);
 });
 
-test("reader center renders five recent positions and saved-item progress", async () => {
+test("reader center renders recent positions from the overview and saved-item progress", async () => {
   const source = await readFile(
     new URL("../components/reader-center.tsx", import.meta.url),
     "utf8",
   );
 
-  assert.match(source, /\.slice\(0, 5\)/);
-  assert.match(source, /按最后阅读时间保留最近 5 项/);
+  const overview = await readFile(new URL("../components/research/reader-overview.tsx", import.meta.url), "utf8");
+  assert.match(source, /<ReaderOverview ownerId=/);
+  assert.match(overview, /data\.recent_reading\.map/);
+  assert.match(overview, /row\.current_page/);
   assert.match(source, /reading_progress: ProgressSnapshot \| null/);
   assert.match(source, /saved\.reading_progress/);
   assert.match(source, /`\/reader\/\$\{progress\.asset\}\?page=\$\{progress\.current_page\}`/);

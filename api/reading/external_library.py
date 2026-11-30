@@ -421,11 +421,14 @@ def grounded_statements(statements, revisions):
 def knowledge(work_id, limit, offset):
     from catalog.services.editorial_blocks import block_references
     from .curated_work_sources import published_selections
+    from .curated_sources import read_editorial
 
     if not assets(require_fulltext=False).filter(edition__work_id=work_id).exists():
         raise NotFound()
     groups, more = published_selections(work_id, offset, limit)
-    selections = {"editorial_selections": [group for group in groups if len(group["work_ids"]) == 1],
+    editorial = read_editorial({"work_id": work_id, "offset": offset, "limit": limit})
+    more = more or editorial["next_offset"] is not None
+    selections = {"editorial": editorial["editorial"], "editorial_selections": [group for group in groups if len(group["work_ids"]) == 1],
                   "cross_book_readings": [{**group, "relation_type": "selected_in_same_editorial_entry",
                                           "relation_label": "同一馆编条目选读"}
                                          for group in groups if len(group["work_ids"]) > 1]}

@@ -29,7 +29,7 @@ export function suggestNextField(draft: Draft, activeStep?: WorkflowStepKey | "m
   if (activeStep === "curation") {
     const kinds = Array.isArray(draft.claimKinds) ? draft.claimKinds : [];
     if (!kinds.includes("core_viewpoint")) return {key:"core_viewpoint",label:"核心观点",step:"curation",
-      reason:"从正文找出作者自己的主张，记下页码。引述他人的说法时，请注明是谁的观点。"};
+      reason:"选出作者表达主张的原句，记下页码。遇到转引时，注明原话出自谁。"};
     if (kinds.includes("major_criticism") && !kinds.includes("major_response"))
       return {key:"major_response", label:"主要回应", step:"curation", reason:"已有一条批评。可查正文是否回应了这项批评，找不到出处时留空。"};
   }

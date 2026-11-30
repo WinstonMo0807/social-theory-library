@@ -952,25 +952,49 @@ def rehydrate_passages(session, access_statuses, *, baseline_only=False,
 
 
 def public_passages(rows):
-    """Qualify a retained source heading when its enclosing outline has gaps."""
+    """Mark a heading confirmed only when the current outline and its opening text agree."""
+    from unicodedata import normalize
     from uuid import UUID
-    from catalog.knowledge_models import DocumentNode
+
+    from django.db.models import F, Value
+    from django.db.models.functions import Least, Substr
+    from catalog.knowledge_models import DocumentNode, DocumentNodeSegment
 
     results = [_public_row(row) for row in rows]
-    ids = set()
+    by_node = {}
     for item in results:
-        if item.get("section_title") and item.get("node_id"):
-            try:
-                ids.add(UUID(str(item["node_id"])))
-            except ValueError:
-                continue
-    mapped = {(str(key), str(rev)) for key, rev in DocumentNode.objects.filter(
-        pk__in=ids, structure__coverage__structure_status="mapped"
-    ).values_list("pk", "document_revision_id")} if ids else set()
-    for item in results:
-        if item.get("section_title"):
-            item["section_title_status"] = ("mapped" if (str(item.get("node_id")), str(item.get("document_revision_id"))) in mapped
-                                            else "needs_review")
+        if not item.get("section_title"):
+            continue
+        item["section_title_status"] = "needs_review"
+        try:
+            node_id = UUID(str(item.get("node_id")))
+        except ValueError:
+            continue
+        by_node.setdefault(node_id, []).append(item)
+    if not by_node:
+        return results
+
+    # A single segment points at a leaf. A merged window points at its heading.
+    heading_kinds = {"part", "chapter", "section", "preface", "appendix"}
+    nodes = DocumentNode.objects.filter(pk__in=by_node, structure__coverage__structure_status="mapped")
+    headings = {}
+    for node_id, revision_id, kind, parent_id in nodes.values_list("pk", "document_revision_id", "kind", "parent_id"):
+        heading_id = node_id if kind in heading_kinds else parent_id
+        for item in by_node[node_id]:
+            if heading_id and str(revision_id) == str(item.get("document_revision_id")):
+                headings.setdefault(heading_id, []).append(item)
+    # Read only the start of the immutable heading segment, including OCR whitespace.
+    segments = DocumentNodeSegment.objects.filter(node_id__in=headings, node__kind__in=heading_kinds,
+        order=0, page__document_revision_id=F("node__document_revision_id")).annotate(
+        opening=Substr("page__text", F("start") + 1, Least(F("end") - F("start"), Value(1800))))
+    def fold(text):
+        return "".join(normalize("NFKC", text).split())
+    for heading_id, title, opening in segments.values_list("node_id", "node__title", "opening"):
+        if not title or not fold(opening).startswith(fold(title)):
+            continue
+        for item in headings[heading_id]:
+            if item["section_title"] == title:
+                item["section_title_status"] = "mapped"
     return results
 
 

@@ -1,5 +1,53 @@
 import { expect, test, type Page } from "@playwright/test";
 
+async function checkCuratorDraftChanges(page: Page) {
+  await page.goto("/admin/cataloging/new");
+  const title = page.locator("#manual-title");
+  const card = page.getByRole("complementary", { name: "智能策展建议" });
+  await title.fill("第一个测试题名");
+  await card.getByRole("button", { name: "联网比对", exact: true }).click();
+  await page.locator('[data-manual-field="isbn"]').fill("9787108040946");
+  await expect(card.getByRole("searchbox").first()).toHaveValue("9787108040946");
+  await card.locator("summary").filter({ hasText: "从书目来源预填" }).click();
+  const lookup = card.getByRole("button", { name: "查找书目信息" });
+  const apply = card.getByRole("button", { name: "仅填入空字段" });
+  const place = page.locator('[data-manual-field="publication_place"]');
+  let release = () => {};
+  let requested = () => {};
+  const delayed = new Promise<void>(resolve => { release = resolve; });
+  const first = new Promise<void>(resolve => { requested = resolve; });
+  let calls = 0;
+  await page.route("**/catalog/admin/manual-catalog/candidates/", async route => {
+    calls++;
+    if (calls === 1) { requested(); await delayed; }
+    const owner = route.request().headers()["x-editor-owner"];
+    await route.fulfill({ json: {
+      owner_id: owner, sources: [],
+      results: [{ id: "test-edition", token: "fixture-only", source_label: "测试版本", version_note: "出版记录", source_url: "", fields: { publication_place: "上海" } }],
+    } });
+  });
+  await lookup.click(); await first;
+  await title.fill("第二个测试题名"); release();
+  await expect(card.getByRole("alert")).toContainText("输入已改变");
+  await expect(apply).toHaveCount(0);
+  await lookup.click(); await expect(apply).toBeVisible();
+  await title.fill("第三个测试题名");
+  await expect(apply).toHaveCount(0);
+  await expect(card.getByRole("status")).toContainText("重新查找");
+  await lookup.click(); await apply.click();
+  await expect(place).toHaveValue("上海");
+  const undo = card.getByRole("button", { name: /撤销填入 · 出版地/ });
+  await undo.click(); await expect(place).toHaveValue("");
+  await apply.click(); await place.fill("广州"); await undo.click();
+  await expect(place).toHaveValue("广州");
+  await expect(page.getByText(/这项填写在预填后又有修改/)).toBeVisible();
+}
+
+test("curator discards obsolete edition matches and preserves manual edits on undo", async ({ page }) => {
+  await login(page, "administrator");
+  await checkCuratorDraftChanges(page);
+});
+
 test.beforeEach(async ({ page }) => {
   // Only selects the development API origin; no business request is mocked.
   await page.route("**/runtime-config.js", (route) => route.fulfill({

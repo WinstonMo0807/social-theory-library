@@ -1,3 +1,7 @@
+## 4.1.1 读者接口与公网 MCP
+
+公网流量经 Mac 隧道进入站点。Nginx 将公网策展 MCP 转到独立的回环监听器。读者模型经 Django 的只读接口查馆藏，两者分别校验凭证。读者权限、馆编选读和章节标注见[本版记录](stl4/RELEASE_4_1_1.md)。
+
 ## Mac 正式站的发布和检索调度
 
 正式站 Celery Beat 使用仓库中的 `deploy/macos/public_scheduler_settings.py`。启动时将该模块所在目录和正式 API 加入 Python 导入路径，并以 `public_scheduler_settings` 作为 Django 设置模块。启动后核对发布事件、投影恢复和 Discovery 协调的派发记录，再核对 worker 消费、当前修订回执及普通读者检索。

@@ -14,10 +14,10 @@ function issueAdvice(draft: RecommendationIssue, tab: string) {
   }
   if (tab === "cover") return {label: "主图", reason: "核对主图和图片说明，再看手机预览里的裁切。", target: "cover"};
   if (tab === "schedule") return {label: "发布前核对", reason: "核对展示时间、署名和公开预览里的引文。", target: "schedule"};
-  if (tab === "body" && !draft.introduction?.trim()) return {label: "导言", reason: "写下这期策划要讨论的问题，再选择能说明它的原文。", target: "body"};
+  if (tab === "body" && !draft.introduction?.trim()) return {label: "导言", reason: "先写下本期想讨论的问题，再挑一段原文举例。", target: "body"};
   return draft.items.length
     ? {label: "材料出处", reason: "逐项打开所选材料，核对版本、原页和选读理由。", target: "items"}
-    : {label: "选一份馆藏材料", reason: "先选一份与这期问题有关的馆藏，再写下推荐它的理由。", target: "selection"};
+    : {label: "选一份馆藏材料", reason: "选一份回应本期问题的馆藏，写一句推荐理由。", target: "selection"};
 }
 
 export function IssueCuratorCard({draft, tab, owner, dirty, allowWeb, onNavigate}: {

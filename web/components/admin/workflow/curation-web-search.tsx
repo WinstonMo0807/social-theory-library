@@ -15,10 +15,11 @@ export function CurationWebSearch({owner,editionId,token,title,abstract,context,
   owner:string;editionId:string|null;token:string|null;title:string;abstract:string;context:Record<string,unknown>;step:string;
 }) {
   const theoryStep = step === "knowledge" || step === "curation";
+  const isbn = String(context.isbn13 || context.isbn10 || context.isbn || "").trim();
   const [pickedSource,setPickedSource] = useState("");
-  const source = pickedSource || (theoryStep ? (/[\u3400-\u9fff]/.test(theorySearchTerms(context)[0] || title) ? "wikidata" : "stanford") : step === "contributors" ? "wikidata" : context.document_type === "book" || context.isbn13 || context.isbn10 ? "douban" : "web");
+  const source = pickedSource || (theoryStep ? (/[\u3400-\u9fff]/.test(theorySearchTerms(context)[0] || title) ? "wikidata" : "stanford") : step === "contributors" ? "wikidata" : context.document_type === "book" || isbn ? "douban" : "web");
   const terms = theorySearchTerms(context);
-  const automaticQuery = source === "douban" ? String(context.isbn13 || context.isbn10 || title) : step === "contributors" && source !== "web" ? (Array.isArray(context.authors) ? String(context.authors.find(Boolean) || "") : "") : theoryStep ? (terms[0] || title) : title;
+  const automaticQuery = source === "douban" ? (isbn || title) : step === "contributors" && source !== "web" ? (Array.isArray(context.authors) ? String(context.authors.find(Boolean) || "") : "") : theoryStep ? (terms[0] || title) : title;
   const [query,setQuery]=useState(automaticQuery);
   const [edited,setEdited]=useState(false);
   const [hits,setHits]=useState<Hit[]>([]);
@@ -29,7 +30,7 @@ export function CurationWebSearch({owner,editionId,token,title,abstract,context,
   const request=useRef<AbortController|null>(null);
   const effective=edited?query:automaticQuery;
   const fingerprint=JSON.stringify([owner,editionId,step,source,effective,context.title,context.authors,context.translators,
-    context.document_type,context.isbn10,context.isbn13,context.doi,context.publisher,context.publication_year,
+    context.document_type,isbn,context.doi,context.publisher,context.publication_year,
     context.publication_date,context.version_label,context.language,context.theories,context.topics]);
   const [receivedFor,setReceivedFor]=useState("");
   const currentHits=receivedFor===fingerprint?hits:[];
@@ -53,7 +54,7 @@ export function CurationWebSearch({owner,editionId,token,title,abstract,context,
       setChoosing(data.state==="choose_entry");
       if (data.message) {setMessage(data.message);return;}
       if (data.state==="matched") {setMessage("已读到这个条目的资料。");return;}
-      setMessage(rows.length?`找到 ${rows.length} 个相关网页。点开原网页，核对书名和版本。`:source === "web" ? "没查到相关网页。请换个检索词。" : "这个来源没有匹配结果。可换用另一个来源，或修改检索词。");
+      setMessage(rows.length?`找到 ${rows.length} 个网页。打开来源，核对书名和版本。`:source === "web" ? "没有找到网页。可换个检索词再查。" : "这个来源没有匹配结果。可换用另一个来源，或修改检索词。");
     } catch(error) {
       if(!active.signal.aborted){setReceivedFor(fingerprint);setMessage(error instanceof Error?error.message:"网页检索暂时不可用。");}
     } finally {if(!active.signal.aborted)setBusy(false);}

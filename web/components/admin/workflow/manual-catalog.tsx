@@ -143,7 +143,7 @@ function ManualBody({owner,canResearch}:{owner:string;canResearch:boolean}){
         input?.focus(); target.scrollIntoView({block:"center"});
       }} step="manual" stepLabel="手工编目" issues={[]} formContext={prefillCurrent} dirty={Boolean(draft)}
       localContent={<div><h3>当前书目</h3><p>{form.work.title || "先填写题名，以便核对同名作品和不同版本。"}</p>
-        <p>{[prefillCurrent.isbn13 || prefillCurrent.isbn10,prefillCurrent.doi,prefillCurrent.publisher,prefillCurrent.publication_year].filter(Boolean).map(String).join(" · ") || "可用 ISBN、DOI 或出版社缩小版本范围。"}</p>
+        <p>{[prefillCurrent.isbn || prefillCurrent.isbn13 || prefillCurrent.isbn10,prefillCurrent.doi,prefillCurrent.publisher,prefillCurrent.publication_year].filter(Boolean).map(String).join(" · ") || "可用 ISBN、DOI 或出版社缩小版本范围。"}</p>
         <p>{current?"打开这个版本，查看文件和原文。":"先关联文件，再逐页核对原文。"}</p></div>}>
       {canResearch && <CurationWebSearch owner={owner} editionId={current?.edition_id || null} token={getServerSessionCredential()} title={form.work.title} abstract={form.work.abstract} context={prefillCurrent} step="manual"/>}
       <ManualMetadataPrefill owner={owner} context={prefillCurrent} current={prefillCurrent} disabled={locked||mode==="use_edition"} shared={shared} prefills={prefills} onApply={applyPrefill} onUndo={undoPrefill} onDetach={()=>{setPrefills({});setNotice("本次预填来源已移除，填写仍保留，之后按人工填写保存。");}}/>
