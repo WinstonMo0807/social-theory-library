@@ -35,6 +35,15 @@ class InferenceError(RuntimeError):
         super().__init__(message)
 
 
+_RETIRED_4B = re.compile(r"(?<![\d.])4(?:\.0+)?b(?![a-z0-9])", re.IGNORECASE)
+
+
+def require_allowed_model(spec: dict, *requested: str) -> None:
+    identities = (*requested, *(spec.get(key) for key in ("repo_id", "model", "backend_id", "artifact_id", "revision")))
+    if any(_RETIRED_4B.search(str(identity)) for identity in identities if identity):
+        raise InferenceError("model_disabled", "书库已停用 4B 模型。")
+
+
 def file_hash(path: Path) -> str:
     result = hashlib.sha256()
     with path.open("rb") as stream:
@@ -275,6 +284,7 @@ class Runtime:
     def require(self, role: str, expected: str = "", *, model: str = "", generation: str = "") -> None:
         if self.error or role not in self.models:
             raise InferenceError("model_missing", "本地模型未准备完成，请核对模型清单。")
+        require_allowed_model(self.models[role], model, expected)
         if expected and expected != self.models[role]["artifact_id"]:
             raise InferenceError("artifact_mismatch", "查询模型与索引模型不一致。", 409)
         if model and model != self.models[role].get("repo_id"):
@@ -289,6 +299,7 @@ class Runtime:
         if self.deep_error or "reranker" not in self.deep_models:
             raise InferenceError("deep_unavailable", "BGE 深度重排当前不可用，请保留即时结果并稍后重试。")
         spec = self.deep_models["reranker"]
+        require_allowed_model(spec, model, artifact)
         if model and model != spec.get("repo_id"):
             raise InferenceError("model_mismatch", "深度重排模型身份不一致。", 409)
         if artifact and artifact != spec.get("artifact_id"):
@@ -317,6 +328,7 @@ class Runtime:
                     "artifact_id": artifact, "generation": generation or self.deep_generation,
                     "candidate_count": candidate_count, "selected_count": 0,
                     "notice": "ConvMemory 上下文层当前不可用；保留原始证据与邻文。"}
+        require_allowed_model(context, model, artifact)
         if model and model not in {context.get("repo_id"), "ConvMemory-v2"}:
             raise InferenceError("model_mismatch", "上下文模型身份不一致。", 409)
         if artifact and artifact != context.get("artifact_id"):
@@ -351,6 +363,7 @@ class Runtime:
         if self.deep_error or "embedding" not in self.deep_models:
             raise InferenceError("deep_unavailable", "深度向量模型尚未准备，已保留首屏结果。")
         spec = self.deep_models["embedding"]
+        require_allowed_model(spec, expected)
         if not expected or expected != spec["artifact_id"]:
             raise InferenceError("artifact_mismatch", "深度向量模型与索引制品不一致。", 409)
         if not generation or generation != self.deep_generation:
