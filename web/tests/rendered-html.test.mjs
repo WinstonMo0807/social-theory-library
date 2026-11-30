@@ -333,9 +333,20 @@ function fixturePayload(pathname, query = new URLSearchParams()) {
 }
 
 const requestedFixtureRoutes = [];
+const scholarReadAttempts = new Map();
 const fixtureServer = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   requestedFixtureRoutes.push(`${url.pathname}${url.search}`);
+  const attempts = scholarReadAttempts.get(request.headers.cookie);
+  if (attempts && url.pathname === "/api/catalog/scholars/pierre-bourdieu/") {
+    attempts.count++;
+    const status = attempts.responses.shift();
+    if (status) {
+      response.writeHead(status, { "content-type": "application/json", connection: "close" });
+      response.end("{}");
+      return;
+    }
+  }
   if (url.pathname === "/api/auth/me/") {
     const authenticated = request.headers.cookie === "stl_access=fixture-reader";
     response.writeHead(authenticated ? 200 : 401, {"content-type": "application/json", connection: "close"});
@@ -464,6 +475,26 @@ test("scholar profile renders the concise introduction and full biography from s
   const html = await response.text();
   assert.match(html, /实践理论研究者/);
   assert.match(html, /法国社会学家/);
+});
+
+test("a scholar page shares its read within one request and only retries a transient failure", async () => {
+  for (const [name, failures, expected, available] of [
+    ["healthy", [], 1, true], ["temporary", [503], 2, true],
+    ["unavailable", [503, 503], 2, false], ["forbidden", [403], 1, false],
+    ["limited", [429], 1, false],
+  ]) {
+    const cookie = `stl_access=scholar-${name}`;
+    const attempts = { responses: failures, count: 0 };
+    scholarReadAttempts.set(cookie, attempts);
+    try {
+      const response = await render("/scholars/pierre-bourdieu", cookie);
+      const html = await response.text();
+      assert.equal(html.includes("实践理论研究者"), available, name);
+      assert.equal(attempts.count, expected, name);
+    } finally {
+      scholarReadAttempts.delete(cookie);
+    }
+  }
 });
 
 test("scholar directory keeps recommendations separate and resolves scholars outside the first list page", async () => {

@@ -3,6 +3,18 @@ import test from "node:test";
 import { ApiRequestError } from "../lib/api.ts";
 import { canRetryDiscoveryRead, readDiscoverySearch } from "../lib/api/discovery.client.ts";
 
+test("only the first results read asks the origin to wait", async t => {
+  const reads = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    reads.push([new URL(String(url), "https://example.test").searchParams.get("first_page"),
+      options.headers.get("X-Discovery-Token")]);
+    return Response.json({});
+  });
+  await readDiscoverySearch("session", "reader", { firstPage: true });
+  await readDiscoverySearch("session", "reader", { cursor: "next" });
+  assert.deepEqual(reads, [["1", "reader"], [null, "reader"]]);
+});
+
 test("a timed out progress read stays a timeout and never creates another search", async t => {
   const timeout = AbortSignal.abort(new DOMException("Synthetic timeout", "TimeoutError"));
   t.mock.method(AbortSignal, "timeout", milliseconds => {

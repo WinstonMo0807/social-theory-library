@@ -33051,6 +33051,8 @@ export interface operations {
         parameters: {
             query?: {
                 cursor?: string;
+                /** @description 首次读取可短暂等待原文，仍使用相同的检索和核引记录。 */
+                first_page?: "1";
                 limit?: number;
                 /** @description 仅排序本次已取得且重新核验的材料，不触发新检索。 */
                 sort?: "relevance" | "year_asc" | "year_desc";

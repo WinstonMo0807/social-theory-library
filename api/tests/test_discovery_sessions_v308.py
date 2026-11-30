@@ -70,6 +70,40 @@ def request(user=None, token=""):
     return SimpleNamespace(user=user or AnonymousUser(), headers={"X-Discovery-Token": token})
 
 
+def test_first_read_waits_for_the_same_session_and_checks_access_again(monkeypatch):
+    session = make_session(status="running")
+    session.channels["passages"]["status"] = "running"
+    session.save(update_fields=["channels"])
+    req = request(token="test-capability")
+    req.META = {"wsgi.multithread": True}
+    calls = []
+
+    def complete(delay):
+        calls.append(delay)
+        updated = {**session.channels, "passages": {"status": "completed"}}
+        DiscoverySearchSession.objects.filter(pk=session.pk).update(channels=updated)
+
+    monkeypatch.setattr(sessions.time, "sleep", complete)
+    result = sessions.first_page_session(req, session)
+    assert result.pk == session.pk and result.channels["passages"]["status"] == "completed"
+    assert len(calls) == 1
+    req.headers = {}
+    with pytest.raises(NotFound):
+        sessions.first_page_session(req, session)
+
+
+def test_first_read_leaves_capacity_for_other_readers(monkeypatch):
+    session = make_session(status="running")
+    session.channels["passages"]["status"] = "running"
+    req = request(token="test-capability")
+    req.META = {"wsgi.multithread": True}
+    monkeypatch.setattr(sessions.time, "sleep", lambda _: pytest.fail("unexpected wait"))
+    with sessions._first_page_slot:
+        assert sessions.first_page_session(req, session) is session
+    req.META["wsgi.multithread"] = False
+    assert sessions.first_page_session(req, session) is session
+
+
 def test_cursor_survives_withdrawn_earlier_rows_without_skipping_or_repeating():
     _, _, spans, docs = fixture_source()
     session = make_session(docs)

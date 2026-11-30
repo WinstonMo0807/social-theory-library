@@ -30,8 +30,9 @@ async function request<T>(path: string, options: RequestInit = {}, accessToken =
 export function createDiscoverySearch(q: string, filters: DiscoveryFilters) {
   return request<DiscoverySearch>(endpoint, { method: "POST", body: JSON.stringify({ q, filters }) });
 }
-export function readDiscoverySearch(id: string, accessToken: string, options: { cursor?: string; limit?: number; sort?: DiscoverySort } = {}) {
+export function readDiscoverySearch(id: string, accessToken: string, options: { cursor?: string; limit?: number; sort?: DiscoverySort; firstPage?: boolean } = {}) {
   const params = new URLSearchParams();
+  if (options.firstPage) params.set("first_page", "1");
   if (options.cursor) params.set("cursor", options.cursor);
   if (options.limit) params.set("limit", String(options.limit));
   if (options.sort) params.set("sort", options.sort);

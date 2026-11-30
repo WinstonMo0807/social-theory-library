@@ -20623,6 +20623,17 @@
                     },
                     {
                         "in": "query",
+                        "name": "first_page",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "1"
+                            ]
+                        },
+                        "description": "首次读取可短暂等待原文，仍使用相同的检索和核引记录。"
+                    },
+                    {
+                        "in": "query",
                         "name": "limit",
                         "schema": {
                             "type": "integer"

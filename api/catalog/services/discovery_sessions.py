@@ -13,6 +13,8 @@ import hmac
 import logging
 import re
 import secrets
+import time
+from threading import BoundedSemaphore
 from uuid import UUID, uuid4
 
 from billiard.exceptions import SoftTimeLimitExceeded
@@ -236,6 +238,33 @@ def get_session(request, session_id) -> DiscoverySearchSession:
     if session.status in ACTIVE and close_stale_sessions(session_id=session.pk):
         session.refresh_from_db()
     return session
+
+
+# Gunicorn also serves page views. Only one thread in each multithreaded
+# process may wait for a first page. Concurrent requests fall back immediately.
+_first_page_slot = BoundedSemaphore(1)
+_FIRST_PAGE_WAIT = 1.8
+
+
+def first_page_session(request, session):
+    if (not request.META.get("wsgi.multithread") or session.status not in ACTIVE or session.expansion_count
+            or (session.channels.get("passages") or {}).get("status") not in ("pending", "running")
+            or (session.results or {}).get("passages") or not _first_page_slot.acquire(blocking=False)):
+        return session
+    try:
+        deadline = time.monotonic() + _FIRST_PAGE_WAIT
+        current = DiscoverySearchSession.objects.filter(pk=session.pk, generation=session.generation,
+                                                       expires_at__gt=timezone.now())
+        while (remaining := deadline - time.monotonic()) > 0:
+            time.sleep(min(0.15, remaining))
+            state = current.values_list("status", "channels__passages__status").first()
+            if not state or state[0] not in ACTIVE or state[1] not in ("pending", "running"):
+                break
+        # Recheck ownership, expiration and the current generation. The caller
+        # uses the normal permission and source checks when serializing.
+        return get_session(request, session.pk)
+    finally:
+        _first_page_slot.release()
 
 
 def session_access(session: DiscoverySearchSession, request) -> list[str]:

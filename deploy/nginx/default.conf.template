@@ -225,9 +225,9 @@ server {
             gzip_vary on;
             gzip_proxied any;
         }
-        location ~ ^/api/catalog/discovery-search/[0-9a-f-]+/context/$ {
+        location ~ ^/api/catalog/discovery-search/[0-9a-f-]+/(?:context/)?$ {
             proxy_pass http://api:8000;
-            # The authorized context contains existing source text and IDs.
+            # Compress authorized status and context reads before tunnel transit.
             # Keep the application's private, no-store header.
             gzip on;
             gzip_comp_level 3;

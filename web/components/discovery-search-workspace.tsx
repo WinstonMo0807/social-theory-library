@@ -158,7 +158,8 @@ export function DiscoverySearchWorkspace({ initialQuery, initialFilters, legacyR
     const revision = requestRevision.current;
     try {
       lastSearchRequest.current = performance.now();
-      const next = await readDiscoverySearch(current.id, tokenRef.current, { limit: shownRef.current, sort: sortRef.current });
+      const firstPage = running(current.status) && current.mode === "standard" && !current.passages.length && !failedReads.current;
+      const next = await readDiscoverySearch(current.id, tokenRef.current, { limit: shownRef.current, sort: sortRef.current, firstPage });
       if (revision !== requestRevision.current || resultRef.current?.id !== current.id) return;
       accept(next);
       setError("");
@@ -202,7 +203,8 @@ export function DiscoverySearchWorkspace({ initialQuery, initialFilters, legacyR
       if (document.visibilityState === "visible") await refresh();
       if (active) timer = window.setTimeout(() => void poll(), nextDelay(2000));
     };
-    timer = window.setTimeout(() => void poll(), nextDelay(1500));
+    const firstPage = resultRef.current?.mode === "standard" && !resultRef.current.passages.length && !failedReads.current;
+    timer = window.setTimeout(() => void poll(), nextDelay(firstPage ? 350 : 1500));
     return () => { active = false; window.clearTimeout(timer); };
   }, [resultId, resultStatus, pollPaused, refresh]);
 

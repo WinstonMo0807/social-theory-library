@@ -1,3 +1,5 @@
+from time import perf_counter
+
 from common.permissions import CanReadLibrary
 from django.utils.cache import patch_vary_headers
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -9,7 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from catalog.services.discovery_sessions import (
-    cancel_session, create_session, expand_session, get_session, normalize_filters,
+    cancel_session, create_session, expand_session, first_page_session, get_session, normalize_filters,
     serialize_session, session_access, retry_session, DISPLAY_SORTS, DEFAULT_PASSAGE_LIMIT,
 )
 from catalog.services.api_contract import (
@@ -325,12 +327,25 @@ class DiscoverySearchView(DiscoveryView):
 
 
 class DiscoverySearchDetailView(DiscoveryView):
-    @extend_schema(parameters=[SESSION_TOKEN, OpenApiParameter("cursor", str), OpenApiParameter("limit", int),
+    @extend_schema(parameters=[SESSION_TOKEN, OpenApiParameter("first_page", str, enum=["1"],
+                               description="首次读取可短暂等待原文，仍使用相同的检索和核引记录。"), OpenApiParameter("cursor", str), OpenApiParameter("limit", int),
                                OpenApiParameter("sort", str, enum=DISPLAY_SORTS, default="relevance",
                                                 description="仅排序本次已取得且重新核验的材料，不触发新检索。")],
                    responses=DiscoveryResponseSerializer)
     def get(self, request, session_id):
-        return Response(self.payload(request, get_session(request, session_id)))
+        start = perf_counter()
+        session = get_session(request, session_id)
+        fetched = perf_counter()
+        if request.query_params.get("first_page") == "1" and not request.query_params.get("cursor"):
+            session = first_page_session(request, session)
+        current = perf_counter()
+        response = Response(self.payload(request, session))
+        response["Server-Timing"] = (
+            f"stl_session;dur={(fetched - start) * 1000:.1f}, "
+            f"stl_wait;dur={(current - fetched) * 1000:.1f}, "
+            f"stl_materialize;dur={(perf_counter() - current) * 1000:.1f}"
+        )
+        return response
 
 
 class DiscoverySearchExpandView(DiscoveryView):
