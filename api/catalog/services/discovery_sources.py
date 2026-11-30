@@ -15,7 +15,7 @@ from django.urls import reverse
 from catalog.models import (Asset, Concept, Discipline, Edition, EvidenceCuration,
     EvidenceSpan, KnowledgeNode, ReadingPath, RecommendationIssue, ScholarProfile,
     Subdiscipline, TheoryTimelineEvent, Topic)
-from catalog.services.publication_eligibility import current_retrieval_source_q, public_editions
+from catalog.services.publication_eligibility import public_editions, retrieval_file_q
 from catalog.services.scoped_search import public_scholar_queryset
 
 
@@ -33,13 +33,13 @@ def text_values(value):
 
 def source_queryset(kind, access_statuses=None, *, require_fulltext=True):
     if kind == "edition":
-        rows = public_editions(require_fulltext=require_fulltext).filter(
-            active_catalog_revision__reader_asset__kind="normalized",
-            active_catalog_revision__reader_asset__status="ready",
-            active_catalog_revision__reader_asset__validation_status="valid",
-            active_catalog_revision__reader_asset__edition_id=F("pk"),
-            active_catalog_revision__document_revision__asset_id=F("active_catalog_revision__reader_asset_id"))
-        return rows.filter(current_retrieval_source_q(asset_prefix="active_catalog_revision__reader_asset", access_statuses=access_statuses, require_fulltext=require_fulltext))
+        # The edition already selects its active revision. Returning via the
+        # reader asset to that same edition adds three redundant joins per check.
+        return public_editions(require_fulltext=require_fulltext).filter(
+            retrieval_file_q(asset_prefix="active_catalog_revision__reader_asset",
+                             revision_prefix="active_catalog_revision__document_revision",
+                             access_statuses=access_statuses),
+            active_catalog_revision__reader_asset__edition_id=F("pk"))
     if kind == "scholar":
         return public_scholar_queryset()
     if kind == "node":
@@ -349,7 +349,7 @@ def logical_source_units(revision, structure_id, header, *, projection_version=2
     from catalog.services.discovery_scope import unit_exclusions
     from catalog.services.knowledge_sources import digest
     structure = DocumentStructure.objects.get(pk=structure_id, document_revision=revision)
-    nodes = {n.pk:n for n in structure.nodes.only("id", "order", "kind", "parent_id", "title")}
+    nodes = {n.pk:n for n in structure.nodes.only("id", "structure_id", "order", "kind", "parent_id", "title")}
     segments = DocumentNodeSegment.objects.filter(node__structure=structure,
         node__kind__in=["paragraph","footnote","table","references","unresolved"], node__children__isnull=True
         ).prefetch_related("page").order_by("node__order","order")

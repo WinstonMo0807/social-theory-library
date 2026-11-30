@@ -168,7 +168,13 @@ def current_retrieval_source_q(*, asset_prefix: str, access_statuses, require_fu
     the active document, matching file checksum, and the caller's access set.
     """
     revision_prefix = _path(asset_prefix, "edition__active_catalog_revision__document_revision")
-    condition = active_asset_q(asset_prefix=asset_prefix, require_fulltext=require_fulltext) & Q(**{
+    return active_asset_q(asset_prefix=asset_prefix, require_fulltext=require_fulltext) & retrieval_file_q(
+        asset_prefix=asset_prefix, revision_prefix=revision_prefix, access_statuses=access_statuses)
+
+
+def retrieval_file_q(*, asset_prefix: str, revision_prefix: str, access_statuses) -> Q:
+    """Match the selected reader file, its active document, checksum and allowed access."""
+    condition = Q(**{
         _path(asset_prefix, "kind"): "normalized",
         _path(asset_prefix, "status"): "ready",
         _path(asset_prefix, "validation_status"): "valid",

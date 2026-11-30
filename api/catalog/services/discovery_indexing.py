@@ -433,7 +433,7 @@ def _is_current(job, generation, header):
     if job.stats["source_type"] == "edition":
         # Check ownership and publication in one statement, on every guard
         # invocation. No cached permission/revision survives between chunks.
-        row = source_queryset("edition").filter(Exists(job_current), pk=job.stats["source_id"]).values_list(
+        row = source_queryset("edition").filter(Exists(job_current), pk=job.stats["source_id"]).order_by("pk").values_list(
             "active_catalog_revision_id", "active_catalog_revision__document_revision_id",
             "active_catalog_revision__document_revision__text_checksum", "active_catalog_revision__reader_asset__access_status").first()
         return bool(row and edition_revision(*row) == header["source_revision"])

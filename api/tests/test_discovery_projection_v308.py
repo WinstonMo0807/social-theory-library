@@ -389,7 +389,7 @@ def test_succeeded_source_restored_after_withdrawal_cleanup_replays_units(monkey
     assert job.stats["completed_units"] == 0
 
 
-def test_logical_cursor_resumes_at_the_same_immutable_window():
+def test_logical_cursor_resumes_at_the_same_immutable_window(django_assert_max_num_queries):
     from catalog.services.knowledge_sources import build_structure
     from catalog.services.document_intelligence import document_text_checksum
 
@@ -399,7 +399,8 @@ def test_logical_cursor_resumes_at_the_same_immutable_window():
     revision.save(update_fields=["text_checksum"])
     header = sources.get_source("edition", edition.pk)[1]
     structure = build_structure(revision)
-    units = list(sources.logical_source_units(revision, structure.pk, header))
+    with django_assert_max_num_queries(5):
+        units = list(sources.logical_source_units(revision, structure.pk, header))
     assert len(units) >= 3
     for position in (1, len(units) - 1):
         resumed = sources.logical_source_units(revision, structure.pk, header,
