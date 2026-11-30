@@ -510,6 +510,22 @@ def _valid_cached_vector(raw, dimensions):
     return None
 
 
+def _retire_obsolete_windows(generation, obsolete, current):
+    # A restored external index may still contain a window whose SQL readiness
+    # was cleared before recovery. Visit each obsolete identity exactly once.
+    after = None
+    while True:
+        batch = obsolete if after is None else obsolete.filter(pk__gt=after)
+        ids = list(batch.order_by("pk").values_list("pk", flat=True)[:200])
+        if not ids:
+            return
+        if not current():
+            raise DiscoveryIndexError("superseded", "来源已更新，停止旧片段清理。")
+        wait_index_task(meili("POST", f"/indexes/{generation.uid}/documents/delete-batch", list(map(str, ids))))
+        obsolete.filter(pk__in=ids).update(keyword_ready=False, vector_ready=False)
+        after = ids[-1]
+
+
 def _cached_native_vectors(generation, batch):
     """Reuse acknowledged vectors for byte-identical input and model artifacts."""
     hashes = {doc.input_hash for doc,_ in batch}
@@ -888,12 +904,7 @@ def process_source(job, generation):
             _guard_job(job, stats={**job.stats, "completed_units": 0})
             raise DiscoveryIndexError("incomplete", "当前来源仍有片段缺少写入回执。")
         obsolete = docs.exclude(pk__in=current_ids)
-        for offset in range(0, obsolete.count(), 200):
-            ids = list(obsolete.order_by("pk").values_list("pk", flat=True)[offset:offset + 200])
-            if not _is_current(job, generation, header):
-                raise DiscoveryIndexError("superseded", "来源已更新，停止旧片段清理。")
-            wait_index_task(meili("POST", f"/indexes/{generation.uid}/documents/delete-batch", list(map(str, ids))))
-            obsolete.filter(pk__in=ids).update(keyword_ready=False, vector_ready=False)
+        _retire_obsolete_windows(generation, obsolete, lambda: _is_current(job, generation, header))
         docs = current_docs
     expected, completed = docs.count(), docs.filter(keyword_ready=True).count()
     if kind == "edition" and not expected:
@@ -904,7 +915,7 @@ def process_source(job, generation):
         # Retire only after the replacement is complete. Keep SQL identities for
         # historical feedback and source mappings instead of deleting references.
         old = DiscoveryDocument.objects.filter(generation=generation,source_type=kind,source_id=source_id,
-            source_revision=header["source_revision"],keyword_ready=True).filter(
+            source_revision=header["source_revision"]).filter(
                 Q(payload__structure_id__isnull=True) | ~Q(payload__structure_id=structure_id)
                 | Q(payload__context_version__isnull=True) | ~Q(payload__context_version=1)
                 | ~Q(payload__projection_layout=f"logical-node-v{projection_version}"))
@@ -913,11 +924,7 @@ def process_source(job, generation):
         # Source withdrawal/revision checks still apply to every returned row.
         if docs.filter(vector_ready=True).count() != expected:
             old = old.filter(vector_ready=False)
-        while ids := list(old.values_list("pk",flat=True)[:200]):
-            if not _is_current(job,generation,header):
-                raise DiscoveryIndexError("superseded","来源已更新，停止旧投影清理。")
-            wait_index_task(meili("POST",f"/indexes/{generation.uid}/documents/delete-batch",list(map(str,ids))))
-            old.filter(pk__in=ids).update(keyword_ready=False,vector_ready=False)
+        _retire_obsolete_windows(generation, old, lambda: _is_current(job, generation, header))
     remove_source(generation, kind, source_id, keep_revision=header["source_revision"])
     with transaction.atomic():
         ProcessingJob.objects.select_for_update().get(pk=job.pk)

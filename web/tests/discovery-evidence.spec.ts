@@ -15,19 +15,26 @@ async function setup(page: Page, result = payload) {
   await page.route("**/api/catalog/discovery-search/**", route => route.fulfill({ json: result }));
 }
 
-test("document states distinguish missing returned material and inaccessible text on mobile", async ({ page }) => {
+test("mobile document filters distinguish a pending index, an excluded edition and a completed search without hits", async ({ page }) => {
   const document = { edition_id: ids[5], work_id: ids[6], title: "合成文献状态", authors: ["合成作者"], url: "/works/synthetic-evidence",
     bibliography: rows[0].bibliography, material_count: 0, available_versions: [{ id: ids[5], label: "合成公开版本", url: "/works/synthetic-evidence" }] };
   await setup(page);
   await page.route("**/api/catalog/discovery-search/**", route => route.fulfill({ json: { ...payload, documents: { items: [
-    { ...document, status: "no_returned" }, { ...document, edition_id: ids[4], status: "unreadable", title: "合成不可读文献" }], tracked: 2, counts: {}, excluded_count: 0, truncated: false, notice: "合成状态说明" } } }));
+    { ...document, status: "no_returned" },
+    { ...document, edition_id: ids[3], status: "waiting_index", title: "合成待索引版本" },
+    { ...document, edition_id: ids[4], status: "unreadable", title: "合成未纳入版本" }
+  ], tracked: 3, counts: {}, excluded_count: 0, truncated: false, notice: "合成状态说明" } } }));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/explore/evidence?q=合成文献状态");
   const panel = page.getByRole("region", { name: "本次文献处理状态" });
   await expect(panel.getByText("本轮未返回直接材料", { exact: true })).toBeVisible();
-  await panel.getByRole("button", { name: /暂不可读/ }).click();
+  await panel.getByRole("button", { name: /待处理/ }).click();
+  await expect(panel.getByText("等待观点检索索引", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "合成未纳入版本" })).toHaveCount(0);
+  await panel.getByRole("button", { name: /未纳入检索/ }).click();
   await expect(panel.getByRole("heading", { name: "合成文献状态", exact: true })).toHaveCount(0);
-  await expect(panel.getByRole("heading", { name: "合成不可读文献" })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "合成待索引版本" })).toHaveCount(0);
+  await expect(panel.getByText("本次观点检索未纳入此版本", { exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "查看公开版本" }).click();
   await expect(page.getByRole("dialog", { name: "已公开的出版版本" }).getByRole("link", { name: "合成公开版本" })).toHaveAttribute("href", "/works/synthetic-evidence");
 });

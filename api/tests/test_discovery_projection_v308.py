@@ -433,3 +433,37 @@ def test_current_metadata_windows_replace_unconfirmed_legacy_offsets(monkeypatch
     assert deleted == [str(old.pk)]
     old.refresh_from_db()
     assert not old.keyword_ready
+
+
+def test_logical_index_retires_restored_external_window_even_if_sql_is_already_unready(monkeypatch, settings):
+    from catalog.services.document_intelligence import document_text_checksum
+
+    edition, asset, _, (unready, usable) = fixture_source(2)
+    generation = unready.generation
+    generation.config_snapshot = {"index_configured": True, "embedding_artifact": ""}
+    generation.save(update_fields=["config_snapshot"])
+    revision = edition.active_catalog_revision.document_revision
+    revision.text_checksum = document_text_checksum(asset)
+    revision.save(update_fields=["text_checksum"])
+    _, header = sources.get_source("edition", edition.pk)
+    DiscoveryDocument.objects.filter(pk__in=[unready.pk, usable.pk]).update(source_revision=header["source_revision"])
+    DiscoveryDocument.objects.filter(pk=unready.pk).update(keyword_ready=False, vector_ready=False)
+    job = ProcessingJob.objects.create(job_type="discovery_index", status="running", task_id=str(uuid4()),
+        stats={"action": "source", "source_type": "edition", "source_id": str(edition.pk),
+               "source_revision": header["source_revision"], "generation_id": str(generation.pk)})
+    DiscoverySourceState.objects.create(generation=generation, source_type="edition", source_id=edition.pk, job=job)
+    settings.DISCOVERY_INDEX_KEYWORD_ONLY = True
+    settings.STL_DEEP_RETRIEVAL_ENABLED = False
+    removed = []
+
+    def external(method, path, data=None, **kwargs):
+        if path.endswith("/documents/delete-batch"):
+            removed.extend(data)
+        return {"hits": []} if path.endswith("/search") else {"taskUid": 9}
+
+    monkeypatch.setattr(indexing, "meili", external)
+    monkeypatch.setattr(indexing, "wait_index_task", lambda *args, **kwargs: {})
+    assert indexing.process_source(job, generation)
+    assert removed == [str(unready.pk)]
+    usable.refresh_from_db()
+    assert usable.keyword_ready and usable.vector_ready
