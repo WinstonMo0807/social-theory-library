@@ -410,6 +410,7 @@ def queue_projection_refresh(
     force: bool = False,
     source_event: DomainChangeEvent | None = None,
     preserve_attempts: bool = False,
+    superseded_event: DomainChangeEvent | None = None,
 ) -> ProcessingJob:
     target_type = str(target_type or "").strip().casefold()
     target = _target(target_type, target_id)
@@ -418,6 +419,8 @@ def queue_projection_refresh(
         if source_event is not None
         else _manual_idempotency_key(target_type, target)
     )
+    if superseded_event is not None:
+        key = f"{key}:after-r{superseded_event.canonical_revision}"
     job = (
         ProcessingJob.objects.select_for_update()
         .filter(idempotency_key=key)
@@ -441,6 +444,7 @@ def queue_projection_refresh(
                 "target_type": target_type,
                 "target_id": str(target.pk),
                 "bounded": True,
+                **({"superseded_event_id": str(superseded_event.pk)} if superseded_event else {}),
                 "source_event": (
                     {
                         "id": str(source_event.id),
@@ -537,6 +541,22 @@ def schedule_domain_change_projections(event_id) -> ProcessingJob:
         actor=event.actor,
         source_event=event,
     )
+
+
+@transaction.atomic
+def _schedule_recovery_event(event):
+    if event.object_type == "edition" and event.catalog_revision_id and event.catalog_revision.status == "superseded":
+        # A rollback can leave the latest invalidation on a retired edition
+        # snapshot. Refresh the actual active file at the outstanding watermark.
+        active_id = Edition.objects.select_for_update(of=("self",)).filter(
+            pk=event.object_id, active_catalog_revision__status="active").values_list("active_catalog_revision_id", flat=True).first()
+        if active_id and active_id != event.catalog_revision_id:
+            restored = DomainChangeEvent.objects.filter(object_type="edition", object_id=event.object_id,
+                catalog_revision_id=active_id, processed_at__isnull=False).order_by("-canonical_revision").first()
+            if restored and restored.canonical_revision < event.canonical_revision:
+                return queue_projection_refresh(target_type="edition", target_id=str(event.object_id),
+                    source_event=restored, superseded_event=event)
+    return schedule_domain_change_projections(event.pk)
 
 
 def _claim(job_id: str, task_id: str) -> tuple[ProcessingJob, bool]:
@@ -1687,7 +1707,7 @@ def reconcile_projection_runtime(*, limit: int = 50) -> dict[str, int]:
         if event is None or object_type not in TARGET_MODELS:
             continue
         try:
-            job = schedule_domain_change_projections(event.id)
+            job = _schedule_recovery_event(event)
         except ProjectionTargetMissing:
             # Keep the historical failure without starving unrelated objects.
             # A new domain change marks this state stale and permits recovery.

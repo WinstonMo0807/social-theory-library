@@ -1545,6 +1545,29 @@ def _sync_published_work_terms(edition: Edition) -> None:
     sync_entity(EntityKey(WORK_ENTITY_TYPE, edition.work_id))
 
 
+@transaction.atomic
+def reconcile_restored_edition_status(event: KnowledgePublicationEvent) -> bool:
+    """Close the processing indicator for a completed, still-serving rollback."""
+    if event.status != KnowledgePublicationEvent.Status.COMPLETED or not event.catalog_revision_id:
+        return False
+    edition = Edition.objects.select_for_update(of=("self",)).filter(
+        pk=event.object_id, state=PublicationState.PUBLISHED,
+        active_catalog_revision_id=event.catalog_revision_id,
+        active_catalog_revision__status=CatalogPublicationRevision.Status.ACTIVE,
+        intelligence_status=IntelligenceStatus.PROCESSING,
+    ).first()
+    if edition is None:
+        return False
+    newer = CatalogPublicationRevision.objects.filter(edition=edition, revision__gt=event.catalog_revision.revision)
+    if not newer.exists() or newer.exclude(status=CatalogPublicationRevision.Status.SUPERSEDED).exists():
+        return False
+    if event.deliveries.exclude(status__in=("completed", "skipped")).exists():
+        return False
+    edition.intelligence_status = IntelligenceStatus.ACTIVE
+    edition.save(update_fields=["intelligence_status", "updated_at"])
+    return True
+
+
 def _finish_event(
     event_id,
     token,
@@ -1638,6 +1661,7 @@ def _finish_event(
             ]
         )
         if event.status == KnowledgePublicationEvent.Status.COMPLETED and event.catalog_revision_id:
+            reconcile_restored_edition_status(event)
             # Enrollment, source refresh and index scheduling are durable
             # after-commit work. Do not start compilation while a publication
             # delivery is still pending or failed.

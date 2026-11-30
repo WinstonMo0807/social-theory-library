@@ -4,7 +4,7 @@
 
 ## Mac 正式站的发布和检索调度
 
-正式站 Celery Beat 使用仓库中的 `deploy/macos/public_scheduler_settings.py`。启动时将该模块所在目录和正式 API 加入 Python 导入路径，并以 `public_scheduler_settings` 作为 Django 设置模块。启动后核对发布事件、投影恢复和 Discovery 协调的派发记录，再核对 worker 消费、当前修订回执及普通读者检索。
+正式站 Celery Beat 使用仓库中的 `deploy/macos/public_scheduler_settings.py`。启动时将该模块所在目录和正式 API 加入 Python 导入路径，并以 `public_scheduler_settings` 作为 Django 设置模块。11 月 30 日核实 launchd 的 Beat 已运行，配置为登录时启动、异常退出后重新启动。五类调度均有 worker 消费日志。58 个现行发布事件、175 个当前 Discovery 来源任务均完成，公网普通读者查询覆盖 58 册。版本回退后，投影恢复服务将尚未完成的工作指向当前公开修订，发布服务只在有效版本的投递完成且较新的修订均已被替代时校正汇总状态。
 
 ## 4.1.0 正式环境
 
