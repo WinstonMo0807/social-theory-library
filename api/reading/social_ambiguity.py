@@ -11,7 +11,36 @@ NEST = re.compile(r"(?:正如|犹如|正像|正如同|援引|转引|引述|引�
 DEICTIC = re.compile(r"(?:他|她|其|后者|前者)(?:本人|也|曾|却|还)?(?:认为|指出|表示|主张|写道|批评|的观点)")
 TITLE = re.compile(r"(?:^|[，。；：、！？\s])([一-鿿·]{2,5})(?:教授|先生|女士|博士|研究员)")
 SENTENCE_END = re.compile(r"[。！？!?]|(?<=[a-z])\.(?=\s+[A-Z])")
-VERSION = "stl-ambiguity-1"
+SECONDARY_MARKER = re.compile(r"\b(?:(?:both|all|as)\s+)?(?:cited|quoted)\s+(?:in|by)\s+", re.I)
+AUTHOR_YEAR = re.compile(r"(?P<name>[A-ZÀ-ÖØ-Þ][\w’'\-]*(?:\s+\[[A-ZÀ-ÖØ-Þ][\w’'\-]*\])?)"
+                         r"\s*,?\s+(?:1[5-9]\d{2}|20\d{2})[a-z]?\b")
+VERSION = "stl-ambiguity-2"
+
+
+def secondary_citations(text):
+    """Only explicit, parseable author-year chains warrant a note about a secondary source."""
+    notes = []
+    for group in re.finditer(r"\(([^()]{1,500})\)", text):
+        body = group[1]
+        marker = SECONDARY_MARKER.search(body)
+        if not marker:
+            continue
+        through = AUTHOR_YEAR.fullmatch(body[marker.end():].strip())
+        primary = body[:marker.start()].strip(" ,;\n\t")
+        authors = list(AUTHOR_YEAR.finditer(primary))
+        if not through or not authors:
+            continue
+        # Do not drop an unrecognised co-author or guess the role of intervening prose.
+        residue = AUTHOR_YEAR.sub("", primary).strip(" ,;\n\t")
+        if residue:
+            continue
+        names = list(dict.fromkeys(m["name"] for m in authors))
+        if through["name"] in names:
+            continue
+        notes.append({"type": "secondary_citation", "label": "这里通过另一份文献转引原研究",
+                      "candidates": [*names, through["name"]], "original_sources": names, "cited_through": through["name"],
+                      "span_start": group.start(), "span_end": group.end()})
+    return notes
 
 
 def compact(text):
@@ -32,7 +61,7 @@ def readings(text, previous, meanings=()):
         pattern = re.escape(person) + r"(?:教授|先生|女士|博士|研究员)?(?:就|曾|也|则|所|又|还|曾经){0,2}" + REPORT
         if re.search(pattern, line):
             speakers.append(person)
-    ambiguities = []
+    ambiguities = secondary_citations(text) if "(" in text else []
     if len(speakers) > 1 and NEST.search(line):
         ambiguities.append({"type": "nested_report", "label": "一句话里出现了两层引述", "candidates": speakers})
     if DEICTIC.search(line):
@@ -87,7 +116,9 @@ def inspect_citation(citation, term=""):
         sentence = pos.group()
         if sentence.strip():
             for note in readings(sentence, previous, senses):
-                note["evidence"] = excerpt(page, left + pos.start(), left + pos.end())
+                start = left + pos.start()
+                note["evidence"] = excerpt(page, start + note.pop("span_start", 0),
+                                           start + note.pop("span_end", len(sentence)))
                 decisions.append(note)
             previous = sentence
     if antecedent and any(d["type"] == "speaker_reference" for d in decisions):
@@ -102,7 +133,7 @@ def inspect_citation(citation, term=""):
 def annotate_search(found, question, term=""):
     # Only interpret a passage relevant to the reader's attribution or sense
     # question. A book-location search should remain an ordinary retrieval.
-    voice_question = re.search(r"谁|转述|转引|归属|引自|援引|说话者|原话|whose|who (?:said|wrote|cited)", question, re.I)
+    voice_question = re.search(r"谁|转述|转引|归属|引自|援引|说话者|原话|whose|who (?:said|wrote|cited|quoted|reported)|secondary source|as (?:cited|quoted)", question, re.I)
     sense_question = re.search(r"含义|义项|同名|歧义|所指|何谓|概念.{0,5}(?:意思|区别|区分)", question)
     if (not voice_question and not sense_question and not term) or found.get("reason") in {
         "source_scope_unconfirmed", "author_source_unconfirmed", "work_scope_needed", "work_index_pending"

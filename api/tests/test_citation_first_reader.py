@@ -69,3 +69,15 @@ def test_disabled_4b_never_reaches_transport(method):
         if method == "stream":
             list(result)
     http.assert_not_called()
+
+
+def test_secondary_references_preserve_the_mediator_and_original_authors():
+    from reading.social_ambiguity import secondary_citations
+    text = "An earlier general claim. A later comparison (Rivera [Lopez] 1974, Smith 1992, both cited in Jones 2017)."
+    [note] = secondary_citations(text)
+    assert note["original_sources"] == ["Rivera [Lopez]", "Smith"]
+    assert note["cited_through"] == "Jones"
+    assert text[note["span_start"]:note["span_end"]].startswith("(Rivera")
+    assert secondary_citations("(Smith 1992; Jones 2017)") == []
+    assert secondary_citations("(the material was cited in Jones 2017)") == []
+    assert secondary_citations("(Smith and Lee 1992, cited in Jones 2017)") == []
