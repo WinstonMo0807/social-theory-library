@@ -221,3 +221,19 @@ def test_context_is_same_revision_and_bounded_neighbouring_pages():
     assert [block["role"] for block in context["blocks"]] == ["before", "hit", "after"]
     with pytest.raises(NotFound):
         session_context(session, str(uuid4()), ["public"])
+
+
+@pytest.mark.parametrize("additional,status", [([], "completed"), (["dense_unavailable"], "partial")])
+def test_facet_scope_notice_preserves_completed_search_unless_a_channel_degrades(monkeypatch, additional, status):
+    session = make_session(status="queued")
+
+    def retrieve(query, channel, *args, **kwargs):
+        codes = ["passage_facets", *additional] if channel != "passages" else []
+        return {"rows": [], "warnings": [{"code": code, "channel": channel} for code in codes],
+                "canceled": False, "version": "test"}
+
+    monkeypatch.setattr(sessions, "retrieve_discovery_channel", retrieve)
+    sessions.execute_session(session.pk, session.generation, session.task_id)
+    session.refresh_from_db()
+    assert session.status == status
+    assert any(item["code"] == "passage_facets" for item in session.warnings)
