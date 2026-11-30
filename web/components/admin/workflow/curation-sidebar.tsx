@@ -186,7 +186,7 @@ export function CurationSidebar({step,stepLabel,issues,formContext,dirty,onNavig
         {open && <aside className={styles.body} aria-label="智能策展建议">
           {!expanded && <section className={styles.quick} aria-label="下一项填写建议">
             {(!selected || (pageAdvice && !pageAdvice.fieldLabel)) && <><h3>{pageAdvice?.label || next?.label || stepLabel}</h3>
-            <p>{pageAdvice?.reason || next?.reason || "这一页的书目信息已填好。"}</p></>}
+            <p>{pageAdvice?.reason || next?.reason || "这一栏暂无填写建议。你可以点选字段核对。"}</p></>}
           </section>}
           {expanded && <>
           <header><div><small>{stepLabel}{dirty?" · 有修改未保存":""}</small><h2>{String(formContext.title || "待编目文献")}</h2></div></header>

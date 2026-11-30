@@ -18,3 +18,12 @@ test("an editor who records criticism before a response gets a conditional sugge
   assert.equal(suggestNextField(draft,"curation").key,"major_response");
   assert.equal(suggestNextField({...draft,claimKinds:["core_viewpoint"]},"curation").key,"topics");
 });
+
+test("completed contributor and bibliographic sections do not offer fields from another section", () => {
+  const draft = {title:"田野调查", authors:["甲"], abstract:"已有简介", document_type:"book"};
+  assert.equal(suggestNextField(draft, "contributors"), null);
+  assert.equal(suggestNextField(draft, "work"), null);
+  assert.equal(suggestNextField({...draft, abstract:""}, "work").key, "abstract");
+  assert.equal(suggestNextField({...draft, authors:[]}, "contributors").key, "authors");
+  assert.equal(suggestNextField(draft, "bibliography").key, "publication_year");
+});

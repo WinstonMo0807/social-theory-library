@@ -34,10 +34,11 @@ export function suggestNextField(draft: Draft, activeStep?: WorkflowStepKey | "m
       return {key:"major_response", label:"主要回应", step:"curation", reason:"已有一条批评。可查正文是否回应了这项批评，找不到出处时留空。"};
   }
   if (activeStep === "knowledge" || activeStep === "curation") {
-    return suggestions.find(item => item.step === "knowledge") || suggestions[0] || null;
+    return suggestions.find(item => item.step === "knowledge") || null;
   }
   if (activeStep === "manual") return suggestions.find(item => item.step !== "knowledge") || null;
-  return suggestions.find(item => item.step === activeStep && item.key !== "abstract") || suggestions[0] || null;
+  if (!activeStep) return suggestions[0] || null;
+  return suggestions.find(item => item.step === activeStep) || null;
 }
 
 export function theorySearchTerms(context: Draft): string[] {

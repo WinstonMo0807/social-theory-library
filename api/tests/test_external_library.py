@@ -456,7 +456,8 @@ def test_published_preface_with_a_missing_catalog_entry_keeps_its_signed_bounds(
         assert data["section_pages"] == [2, 3]
         assert not data["retrieval_sufficient"]
         assert all(s["page"] in (2, 3) for s in data["passages"])
-        assert [item["purpose"] for item in data["section_context"]] == ["heading", "signature"]
+        assert [item["purpose"] for item in data["section_context"]] == ["heading", "opening", "signature"]
+        assert data["section_context"][1]["quote"] == "水运工程有两次实地观察。"
         assert data["section_context"][-1]["quote"].startswith("刘青")
         signature = data["section_byline"]
         assert signature == {"as_printed": "刘青", "signature_citation": data["section_context"][-1]["citation"]}

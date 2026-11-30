@@ -678,8 +678,8 @@ class ReaderSchemaView(APIView):
             "passages": {"type": "array", "items": quote, "description": "可逐字核对的正文。请为答案中的每个判断引用相应段落。"},
             "section_context": {"type": "array", "items": {"allOf": [quote, {
                 "type": "object", "required": ["purpose"], "properties": {
-                    "purpose": {"type": "string", "enum": ["heading", "signature", "title_attestation", "author_credit"]}
-                }}]}, "description": "这一节的标题、落款、书名或作者题记各有独立出处。说明谁写了序言时，请引用落款或作序人题记。"},
+                    "purpose": {"type": "string", "enum": ["heading", "opening", "signature", "title_attestation", "author_credit"]}
+                }}]}, "description": "标题、开头、落款和题记各有出处。作序人的署名可查落款，被评述者的姓名和身份可查开头。请按所引原页写出姓名。"},
             "retrieval_sufficient": {"type": "boolean", "description": "为假时仍需核对正文，材料不足以作答时请说明缺口。"},
             "section_byline": {"type": "object", "description": "这一节的落款。说到作序人的身份时，请引用 signature_citation。书中转述的观点另查正文。",
                                "required": ["as_printed", "signature_citation"], "properties": {

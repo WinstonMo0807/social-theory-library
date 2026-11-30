@@ -107,6 +107,13 @@ def section_identity(question, fact, first_page, last_page, page_set, excerpt):
         return {"purpose": purpose, **excerpt(page, start, end)}
 
     context = [context_reference("heading", first_page, fact["start"], fact["end"])]
+    # Readers can separately cite how the writer introduces the work or its author.
+    # Skip whitespace without stepping past this edition's signed page boundary.
+    start = fact["end"]
+    while start < len(first_page.text) and first_page.text[start].isspace():
+        start += 1
+    if start < len(first_page.text):
+        context.append(context_reference("opening", first_page, start, min(start + 480, len(first_page.text))))
     byline = {}
     signature = _dated_signature(last_page.text)
     if signature:
