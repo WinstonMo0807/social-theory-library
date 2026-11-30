@@ -191,6 +191,43 @@ def _local_projection_executor_available() -> bool:
     )
 
 
+def _projection_execution_key(job):
+    from catalog.models import CapabilityDemand
+    from django.utils.dateparse import parse_datetime
+
+    base = f"projection-execution:{job.pk}:{job.attempt + 1}"
+    requested = ((job.stats or {}).get("manual_retry") or {}).get("requested_at")
+    if not requested:
+        return base
+    # Deliveries already in flight when upgrading retain their lease and key.
+    retry_at = parse_datetime(requested)
+    if retry_at and CapabilityDemand.objects.filter(idempotency_key=base, created_at__gte=retry_at,
+            state__in=("waiting_for_capability", "ready", "claimed")).exists():
+        return base
+    # Explicit retries reset the attempt counter. The durable request timestamp
+    # distinguishes this run from a terminal receipt for an earlier attempt 1.
+    return f"{base}:retry:{requested}"
+
+
+def _cancel_superseded_projection(job):
+    from catalog.models import CatalogPublicationRevision
+
+    revision_id = ((job.stats or {}).get("source_event") or {}).get("catalog_revision_id")
+    if not revision_id or job.status not in (ProcessingJob.Status.PENDING, ProcessingJob.Status.RUNNING):
+        return False
+    with transaction.atomic():
+        obsolete = CatalogPublicationRevision.objects.filter(pk=revision_id, status="superseded").exclude(
+            edition__active_catalog_revision_id=F("pk"))
+        if not obsolete.select_for_update(of=("self",)).exists():
+            return False
+        ProcessingJob.objects.filter(pk=job.pk, task_id=job.task_id, status=job.status,
+            updated_at=job.updated_at).update(status=ProcessingJob.Status.CANCELED,
+                error_code="publication_superseded", error_message="这项投影针对已被替代的公开修订。",
+                finished_at=timezone.now(), updated_at=timezone.now())
+        job.refresh_from_db()
+        return True
+
+
 def dispatch_projection_demand(demand) -> bool:
     """Lease one exact demand before putting it on the bounded Celery queue."""
 
@@ -236,12 +273,18 @@ def dispatch_projection_demand(demand) -> bool:
             )
             return False
         task_id = str(uuid.uuid4())
-        ProcessingJob.objects.filter(pk=job.pk).update(
+        current_job = ProcessingJob.objects.filter(pk=job.pk, status=ProcessingJob.Status.PENDING, attempt=job.attempt)
+        retry = (job.stats or {}).get("manual_retry")
+        current_job = current_job.filter(stats__manual_retry=retry) if retry else current_job.filter(stats__manual_retry__isnull=True)
+        if demand.idempotency_key != _projection_execution_key(job) or not current_job.update(
             task_id=task_id,
             error_code="",
             error_message="",
             updated_at=timezone.now(),
-        )
+        ):
+            release_demand(lease.demand_id, lease.lease_token, executor_id=lease.executor_id,
+                error_code="projection_attempt_superseded", error_message="投影任务已由其他轮次接手。", retry=False)
+            return False
         try:
             from catalog.tasks import execute_projection_demand
 
@@ -255,7 +298,7 @@ def dispatch_projection_demand(demand) -> bool:
                 queue="celery",
             )
         except Exception as exc:
-            ProcessingJob.objects.filter(pk=job.pk).update(
+            ProcessingJob.objects.filter(pk=job.pk, status=ProcessingJob.Status.PENDING, task_id=task_id).update(
                 status=ProcessingJob.Status.FAILED,
                 error_code="queue_unavailable",
                 error_message=str(exc)[:4000],
@@ -283,7 +326,7 @@ def _schedule_job_capability(job: ProcessingJob):
     from common.task_runtime import queue_or_wait
 
     job.refresh_from_db()
-    if job.status == ProcessingJob.Status.SUCCEEDED:
+    if job.status not in (ProcessingJob.Status.PENDING, ProcessingJob.Status.FAILED) or _cancel_superseded_projection(job):
         return None
     if job.status == ProcessingJob.Status.FAILED and job.attempt >= job.max_attempts:
         return None
@@ -304,7 +347,7 @@ def _schedule_job_capability(job: ProcessingJob):
         owner_type="ProcessingJob",
         owner_key=str(job.id),
         capability="projection",
-        idempotency_key=f"projection-execution:{job.id}:{attempt_number}",
+        idempotency_key=_projection_execution_key(job),
         payload={
             "task_kind": "projection_refresh",
             "processing_job_id": str(job.id),
@@ -1414,19 +1457,8 @@ def reconcile_delegated_projection_job(
     discovery_sources = plan.get("discovery_sources")
     if not semantic_ids and discovery_sources is None:
         return parent
-    revision_id = (stats.get("source_event") or {}).get("catalog_revision_id")
-    if discovery_sources is not None and revision_id and parent.status == ProcessingJob.Status.RUNNING:
-        from catalog.models import CatalogPublicationRevision
-        obsolete = CatalogPublicationRevision.objects.filter(pk=revision_id, status="superseded").exclude(
-            edition__active_catalog_revision_id=F("pk"))
-        with transaction.atomic():
-            if obsolete.select_for_update(of=("self",)).exists():
-                ProcessingJob.objects.filter(pk=parent.pk, task_id=parent.task_id, status=parent.status,
-                    updated_at=parent.updated_at).update(status=ProcessingJob.Status.CANCELED,
-                        error_code="publication_superseded", error_message="这项投影针对已被替代的公开修订。",
-                        finished_at=timezone.now(), updated_at=timezone.now())
-                parent.refresh_from_db()
-                return parent
+    if discovery_sources is not None and _cancel_superseded_projection(parent):
+        return parent
     jobs = list(
         SemanticIndexJob.objects.filter(pk__in=semantic_ids).order_by("id")
     )

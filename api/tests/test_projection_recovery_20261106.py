@@ -90,3 +90,40 @@ def test_authorized_publication_retry_restarts_exhausted_same_projection(admin_u
         retry_knowledge_publication(event.pk, actor=admin_user)
         job.refresh_from_db()
         assert job.attempt == 1
+
+
+@pytest.mark.django_db
+def test_retried_projection_gets_one_new_execution_after_completed_legacy_demand():
+    from catalog.models import CapabilityDemand
+    from catalog.services.projection_refresh import _schedule_job_capability
+    from django.utils import timezone
+
+    work = Work.objects.create(title="Current projection retry")
+    job = ProcessingJob.objects.create(job_type="projection_refresh", status="pending",
+        stats={"target_type": "work", "target_id": str(work.pk)})
+    old = CapabilityDemand.objects.create(owner_type="ProcessingJob", owner_key=str(job.pk),
+        capability="projection", state="completed", idempotency_key=f"projection-execution:{job.pk}:1")
+    job.stats["manual_retry"] = {"requested_at": timezone.now().isoformat(), "previous_status": "failed"}
+    job.save(update_fields=["stats"])
+    first = _schedule_job_capability(job)
+    again = _schedule_job_capability(job)
+    assert first.demand.pk == again.demand.pk and first.demand.pk != old.pk
+    assert first.demand.state in ("ready", "waiting_for_capability")
+    old.refresh_from_db()
+    assert old.state == "completed"
+
+
+@pytest.mark.django_db
+def test_pending_superseded_projection_is_archived_without_a_new_execution():
+    from catalog.models import CapabilityDemand, CatalogPublicationRevision
+    from catalog.services.projection_refresh import _schedule_job_capability
+    from tests.test_discovery_sessions_v308 import fixture_source
+
+    edition, _, _, _ = fixture_source(1)
+    old = CatalogPublicationRevision.objects.create(edition=edition, revision=2, status="superseded")
+    job = ProcessingJob.objects.create(job_type="projection_refresh", status="pending", stats={
+        "target_type": "edition", "target_id": str(edition.pk), "source_event": {"catalog_revision_id": str(old.pk)}})
+    assert _schedule_job_capability(job) is None
+    job.refresh_from_db()
+    assert (job.status, job.error_code) == ("canceled", "publication_superseded")
+    assert not CapabilityDemand.objects.filter(owner_key=str(job.pk)).exists()
