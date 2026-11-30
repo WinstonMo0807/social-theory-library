@@ -127,3 +127,32 @@ def test_pending_superseded_projection_is_archived_without_a_new_execution():
     job.refresh_from_db()
     assert (job.status, job.error_code) == ("canceled", "publication_superseded")
     assert not CapabilityDemand.objects.filter(owner_key=str(job.pk)).exists()
+
+
+@pytest.mark.django_db
+def test_recovery_of_rolled_back_publication_targets_active_snapshot_at_latest_watermark():
+    from django.utils import timezone
+    from catalog.models import CatalogPublicationRevision, DomainChangeEvent, ProjectionState
+    from catalog.services.projection_refresh import _schedule_recovery_event
+    from tests.test_discovery_sessions_v308 import fixture_source
+
+    edition, _, _, _ = fixture_source(1)
+    active = edition.active_catalog_revision
+    retired = CatalogPublicationRevision.objects.create(edition=edition, revision=2, status="superseded")
+    def event(revision):
+        return DomainChangeEvent.objects.create(object_type="edition", object_id=edition.pk,
+            catalog_revision=revision, canonical_revision=revision.revision, change_kind="update",
+            processed_at=timezone.now(), idempotency_key=f"rollback-test:{revision.pk}")
+    active_event, retired_event = event(active), event(retired)
+    state = ProjectionState.objects.create(object_type="edition", object_id=edition.pk,
+        projection_type="semantic", source_revision=2, projected_revision=0, status="stale")
+    earlier = queue_projection_refresh(target_type="edition", target_id=str(edition.pk), source_event=active_event)
+    earlier.status = "succeeded"
+    earlier.save(update_fields=["status"])
+    recovery = _schedule_recovery_event(retired_event)
+    assert recovery.pk != earlier.pk and recovery.stats["source_event"]["catalog_revision_id"] == str(active.pk)
+    assert recovery.stats["superseded_event_id"] == str(retired_event.pk)
+    assert _schedule_recovery_event(retired_event).pk == recovery.pk
+    assert recovery.stats["projection_plan"]["states"][0]["source_revision"] == 2
+    state.refresh_from_db()
+    assert state.task_owner_key == str(recovery.pk) and state.projected_revision == 0

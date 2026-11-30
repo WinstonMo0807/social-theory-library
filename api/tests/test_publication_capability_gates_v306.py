@@ -15,6 +15,28 @@ from .test_metadata_publication_visibility_v305 import publication
 pytestmark = pytest.mark.django_db
 
 
+@pytest.mark.parametrize("later_status", ["preparing", "superseded"])
+def test_completed_serving_edition_after_a_later_revision(settings, tmp_path, admin_user, later_status):
+    _, edition, _, _, event = publication(settings, tmp_path, admin_user, text_ready=True)
+    projection_results(event)
+    process_knowledge_event(event.pk)
+    edition.refresh_from_db()
+    assert edition.active_catalog_revision_id == event.catalog_revision_id
+    later = create_catalog_publication_event(
+        edition, event_type="catalog_updated", changed_fields=["cover"],
+        idempotency_key="later-catalog-revision", actor=admin_user,
+    )
+    later.catalog_revision.status = later_status
+    later.catalog_revision.save(update_fields=["status", "updated_at"])
+    ProjectionState.objects.filter(object_id=edition.pk).update(status="current", projected_revision=F("source_revision"))
+    process_knowledge_event(event.pk)
+    event.refresh_from_db()
+    edition.refresh_from_db()
+    assert event.status == "completed"
+    assert edition.active_catalog_revision_id == event.catalog_revision_id
+    assert edition.intelligence_status == ("active" if later_status == "superseded" else "processing")
+
+
 def projection_results(event, *, fulltext="current", public="current"):
     rows = ProjectionState.objects.filter(object_type=event.object_type, object_id=event.object_id)
     rows.update(status="current", projected_revision=F("source_revision"))
