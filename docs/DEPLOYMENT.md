@@ -1,3 +1,7 @@
+## 4.1.2 检索结果传输与学者页
+
+Mac 的 API 进程从 api 工作目录读取 gunicorn.conf.py。Nginx 在观点检索会话及上下文的读取地址启用 JSON 压缩。发布时先检查 Nginx 配置，再平滑重载 API 和 Nginx，并更新网页构建。可从已验证的读者会话查看 Content-Encoding 和 Server-Timing，通过原页链接核对版本与摘录。[复测与发布记录](stl4/RELEASE_4_1_2.md)
+
 ## 4.1.1 读者接口与公网 MCP
 
 公网流量经 Mac 隧道进入站点。Nginx 将公网策展 MCP 转到独立的回环监听器。读者模型经 Django 的只读接口查馆藏，两者分别校验凭证。读者权限、馆编选读和章节标注见[本版记录](stl4/RELEASE_4_1_1.md)。
