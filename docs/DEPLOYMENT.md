@@ -1,3 +1,7 @@
+## Mac 正式站的发布和检索调度
+
+正式站 Celery Beat 使用仓库中的 `deploy/macos/public_scheduler_settings.py`。启动时将该模块所在目录和正式 API 加入 Python 导入路径，并以 `public_scheduler_settings` 作为 Django 设置模块。启动后核对发布事件、投影恢复和 Discovery 协调的派发记录，再核对 worker 消费、当前修订回执及普通读者检索。
+
 ## 4.1.0 正式环境
 
 书库公网通过 Cloudflare 隧道转发给 Mac。当前发布、工作进程与检索设置见[4.1.0 发布记录](stl4/RELEASE_4_1.md)。以下按日期保留历次变更。

@@ -73,3 +73,19 @@ def test_genuine_exhausted_failure_is_not_reopened():
     proof.assert_not_called()
     job.refresh_from_db()
     assert job.status == "failed" and job.attempt == 3
+
+
+def test_replaced_catalog_snapshot_stops_waiting_for_its_old_revision():
+    from catalog.models import CatalogPublicationRevision
+    from catalog.services.projection_refresh import reconcile_delegated_projection_job
+    from tests.test_discovery_sessions_v308 import fixture_source
+
+    edition, _, _, _ = fixture_source(1)
+    previous = CatalogPublicationRevision.objects.create(edition=edition, revision=2, status="superseded")
+    job, state = delegated_job()
+    job.stats["source_event"] = {"catalog_revision_id": str(previous.pk)}
+    job.save(update_fields=["stats"])
+    updated = reconcile_delegated_projection_job(job.pk)
+    assert updated.status == "canceled" and updated.error_code == "publication_superseded"
+    state.refresh_from_db()
+    assert state.projected_revision == 0

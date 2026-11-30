@@ -345,7 +345,7 @@ def _dispatch_processing_job(job_id: str, job_type: str, task_id: str) -> bool:
     return False
 
 
-def recover_stalled_processing_jobs(*, limit: int = 100, job_id=None) -> dict[str, int]:
+def recover_stalled_processing_jobs(*, limit: int = 100, job_id=None, projection_only=False) -> dict[str, int]:
     """Redis messages are wakeups; stalled jobs are recovered from PostgreSQL."""
 
     now = timezone.now()
@@ -363,6 +363,13 @@ def recover_stalled_processing_jobs(*, limit: int = 100, job_id=None) -> dict[st
         ProcessingJob.JobType.R2_STAGING,
     }
     scope = ProcessingJob.objects.filter(pk=job_id) if job_id is not None else ProcessingJob.objects.all()
+    if projection_only:
+        # The projection scheduler checks delegated specialist receipts separately.
+        scope = scope.filter(job_type=ProcessingJob.JobType.PROJECTION_REFRESH).filter(
+            Q(stats__projection_results__semantic__status__isnull=True)
+            | ~Q(stats__projection_results__semantic__status="delegated")
+            | ~Q(status=ProcessingJob.Status.RUNNING)
+        )
     # A long queue is not a lost delivery. Read once for this recovery batch,
     # including reserved/ETA tasks in Redis's unacked hash, before taking DB locks.
     from common.broker_presence import broker_delivery_ids

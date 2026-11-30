@@ -80,7 +80,7 @@ def wait_index_task(payload, timeout=300):
     deadline = time.monotonic() + timeout
     # Short cooperative waits still need another poll after the initial
     # enqueued response; sleeping for their whole budget guarantees a timeout.
-    poll_interval = min(1.0, max(.01, timeout / 10))
+    poll_interval = min(.1 if timeout <= 5 else 1.0, max(.01, timeout / 10))
     while time.monotonic() < deadline:
         try:
             result = meili("GET", f"/tasks/{task_id}", timeout=min(10, max(.001, deadline - time.monotonic())))
@@ -479,7 +479,7 @@ def _finish_keyword_write(job, generation, header):
     if not _is_current(job, generation, header):
         raise DiscoveryIndexError("superseded", "来源已变化，不再接收旧索引回执。")
     try:
-        wait_index_task({"taskUid": pending["task_uid"]}, timeout=1)
+        wait_index_task({"taskUid": pending["task_uid"]}, timeout=min(5, max(1, settings.DISCOVERY_INDEX_SLICE_SECONDS // 4)))
     except DiscoveryIndexError as exc:
         if exc.code == "write_failed":
             # Retain the failed receipt for diagnostics; an explicit retry may
@@ -544,7 +544,7 @@ def _finish_semantic_write(job,generation,header):
     if not _is_current(job,generation,header):
         raise DiscoveryIndexError('superseded','来源变化，停止旧向量回执。')
     try:
-        wait_index_task({'taskUid':pending['task_uid']},timeout=1)
+        wait_index_task({'taskUid':pending['task_uid']},timeout=min(5, max(1, settings.DISCOVERY_INDEX_SLICE_SECONDS // 4)))
     except DiscoveryIndexError as exc:
         if exc.code=='write_failed':
             _guard_job(job,stats={**{k:v for k,v in job.stats.items() if k!='semantic_write'},
@@ -600,13 +600,15 @@ def _commit_semantic_batch(job, generation, header, batch):
     batch.clear()
 
 
-def _write_chunk(job, generation, header, unit, child, *, contributions=None, keyword_batch=None, semantic_batch=None):
-    if not _is_current(job, generation, header):
-        raise DiscoveryIndexError("superseded", "资料或任务已更新，旧任务已停止。")
+def _chunk_id(generation, header, unit_id, start, end, layout=""):
+    return uuid5(generation.pk, f"{header['source_type']}:{header['source_id']}:{header['source_revision']}:{unit_id}:{start}:{end}{layout}")
+
+
+def _write_chunk(job, generation, header, unit, child, *, contributions=None, keyword_batch=None, semantic_batch=None, batch_size=20):
     from catalog.services.retrieval.contextual import CONTEXT_VERSION, passage_context, embedding_input
     context = passage_context(header, unit["metadata"]) if header["channel"] == "passages" else ""
     layout = f":context-{CONTEXT_VERSION}" if context else ""
-    identifier = uuid5(generation.pk, f"{header['source_type']}:{header['source_id']}:{header['source_revision']}:{unit['unit_id']}:{child['start']}:{child['end']}{layout}")
+    identifier = _chunk_id(generation, header, unit["unit_id"], child["start"], child["end"], layout)
     if context and not generation.config_snapshot.get("native_manifest"):
         child = {**child, "embedding_text": embedding_input(context, child["text"],
             version=generation.config_snapshot.get("document_input_version", 1))}
@@ -633,7 +635,7 @@ def _write_chunk(job, generation, header, unit, child, *, contributions=None, ke
             _write_deep_projection(job, existing)
         elif semantic_batch is not None:
             semantic_batch.append((existing, child["embedding_text"]))
-            if len(semantic_batch) >= 20:
+            if len(semantic_batch) >= batch_size:
                 _commit_keyword_batch(job, generation, header, keyword_batch)
                 _commit_semantic_batch(job, generation, header, semantic_batch)
         elif generation.config_snapshot.get("embedding_artifact") and not job.stats.get("semantic_waiting"):
@@ -672,7 +674,7 @@ def _write_chunk(job, generation, header, unit, child, *, contributions=None, ke
         keyword_batch.append(search_doc)
         if semantic_batch is not None:
             semantic_batch.append((document, child["embedding_text"]))
-        if len(keyword_batch) >= 20 or (semantic_batch is not None and len(semantic_batch) >= 20):
+        if len(keyword_batch) >= batch_size or (semantic_batch is not None and len(semantic_batch) >= batch_size):
             _commit_keyword_batch(job, generation, header, keyword_batch)
             _commit_semantic_batch(job, generation, header, semantic_batch)
         return
@@ -810,19 +812,28 @@ def process_source(job, generation):
         ensure_index(generation)
     completed_units = int(job.stats.get("completed_units", 0))
     finished_units = completed_units
-    native_batch = bool(generation.config_snapshot.get("model_chunking") and generation.config_snapshot.get("embedding_artifact")
-                        and not job.stats.get("semantic_waiting"))
-    keyword_batch = [] if native_batch or not generation.config_snapshot.get("embedding_artifact") or job.stats.get("semantic_waiting") else None
-    semantic_batch = [] if native_batch else None
-    for unit_index, unit in enumerate(source_units(kind, source, header,structure_id=structure_id, projection_version=projection_version)):
+    # Tokenizer and fixed-window generations can acknowledge the same bounded
+    # search writes. Chunking and model inputs remain generation-specific.
+    keyword_batch = []
+    semantic_batch = [] if generation.config_snapshot.get("embedding_artifact") and not job.stats.get("semantic_waiting") else None
+    batch_size = max(20, min(64, settings.DISCOVERY_INDEX_SLICE_SECONDS * 3))
+    cursor = job.stats.get("unit_cursor") or {}
+    resume = (structure_id and cursor.get("structure") == structure_id and cursor.get("version") == projection_version
+              and cursor.get("index") in {completed_units, completed_units - 1})
+    options = {"start_segment": cursor["segment"]} if resume else {}
+    units = source_units(kind, source, header, structure_id=structure_id, projection_version=projection_version, **options)
+    for unit_index, unit in enumerate(units, start=cursor["index"] if resume else 0):
         if unit_index < completed_units:
             continue
         # Yield at a durable source-unit boundary. Interactive questions and
         # indexing share the same bounded inference process on the NAS.
         if _reader_query_active():
             return False
-        location = {"unit_id": unit["unit_id"], "pdf_page": unit["metadata"].get("pdf_page"), "start_offset": None, "end_offset": None}
-        _guard_job(job, stats={**job.stats, "active_unit": location})
+        checkpoint = {"unit_cursor": {"structure": structure_id, "version": projection_version,
+            "index": unit_index, "segment": unit["start_segment"]}} if structure_id and "start_segment" in unit else {}
+        if generation.config_snapshot.get("model_chunking"):
+            _guard_job(job, stats={**job.stats, "active_unit": {"unit_id": unit["unit_id"],
+                "pdf_page": unit["metadata"].get("pdf_page"), "start_offset": None, "end_offset": None}})
         # Canonical spans/pages remain intact; a pathological page is partitioned
         # into exact original windows before tokenizer requests, with offsets kept.
         for base in range(0, len(unit["text"]), 60000):
@@ -843,19 +854,19 @@ def process_source(job, generation):
             for child in children["chunks"]:
                 child = {**child, "start": child["start"] + base, "end": child["end"] + base}
                 _write_chunk(job, generation, header, unit, child, contributions=contributions,
-                    keyword_batch=keyword_batch, semantic_batch=semantic_batch)
+                    keyword_batch=keyword_batch, semantic_batch=semantic_batch, batch_size=batch_size)
                 if time.monotonic() > deadline:
                     _commit_keyword_batch(job, generation, header, keyword_batch)
                     _commit_semantic_batch(job, generation, header, semantic_batch)
                     # Completed children are durable; replay only the current unit.
-                    _guard_job(job, stats={**job.stats, "completed_units": unit_index})
+                    _guard_job(job, stats={**job.stats, **checkpoint, "completed_units": unit_index})
                     return False
         # A checkpoint never advances over an unacknowledged keyword write.
-        # OCR often has one short line per unit. Keep a bounded 20-document
+        # OCR often has one short line per unit. Keep a bounded multi-document
         # batch across those units, and checkpoint only acknowledged writes.
         finished_units = unit_index + 1
         if not keyword_batch and not semantic_batch:
-            _guard_job(job, stats={**job.stats, "completed_units": finished_units, "active_unit": None})
+            _guard_job(job, stats={**job.stats, **checkpoint, "completed_units": finished_units, "active_unit": None})
     _commit_keyword_batch(job, generation, header, keyword_batch)
     _commit_semantic_batch(job, generation, header, semantic_batch)
     _guard_job(job, stats={**job.stats, "completed_units": finished_units, "active_unit": None})
@@ -865,6 +876,25 @@ def process_source(job, generation):
     if structure_id:
         docs = docs.filter(payload__structure_id=structure_id, payload__context_version=1,
             payload__projection_layout=f"logical-node-v{projection_version}")
+    elif kind != "edition" and not generation.config_snapshot.get("model_chunking"):
+        # Earlier writers could split the same immutable metadata at other
+        # offsets. Only current, acknowledged windows can complete the source.
+        text = header.get("text", "")
+        current_ids = {_chunk_id(generation, header, str(source.pk), base + part["start"], base + part["end"])
+                       for base in range(0, len(text), 60000)
+                       for part in raw_keyword_slices(text[base:base + 60000])}
+        current_docs = docs.filter(pk__in=current_ids)
+        if current_docs.filter(keyword_ready=True).count() != len(current_ids):
+            _guard_job(job, stats={**job.stats, "completed_units": 0})
+            raise DiscoveryIndexError("incomplete", "当前来源仍有片段缺少写入回执。")
+        obsolete = docs.exclude(pk__in=current_ids)
+        for offset in range(0, obsolete.count(), 200):
+            ids = list(obsolete.order_by("pk").values_list("pk", flat=True)[offset:offset + 200])
+            if not _is_current(job, generation, header):
+                raise DiscoveryIndexError("superseded", "来源已更新，停止旧片段清理。")
+            wait_index_task(meili("POST", f"/indexes/{generation.uid}/documents/delete-batch", list(map(str, ids))))
+            obsolete.filter(pk__in=ids).update(keyword_ready=False, vector_ready=False)
+        docs = current_docs
     expected, completed = docs.count(), docs.filter(keyword_ready=True).count()
     if kind == "edition" and not expected:
         raise DiscoveryIndexError("text_missing", "该文件尚无可用原文文字，请检查文字处理结果后重试。")

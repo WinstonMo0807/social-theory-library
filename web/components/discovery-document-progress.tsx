@@ -4,7 +4,7 @@ import { useEvidenceLanguage } from "./evidence-language";
 import { MediaPlacement } from "./media-placement";
 
 import Link from "next/link";
-import { BookOpen, CircleAlert, LockKeyhole, X } from "lucide-react";
+import { BookOpen, CircleAlert, X } from "lucide-react";
 import { useState } from "react";
 import { normalizePublicResourceUrl } from "@/lib/api";
 import type { DiscoveryDocument, DiscoveryDocuments } from "@/lib/api/discovery.types";
@@ -12,15 +12,15 @@ import { Dialog } from "./ui/dialog";
 import styles from "@/app/explore/opinions/viewpoint-search.module.css";
 
 const labels = { queued: "待处理", running: "正在检索", completed: "本轮查询完成", no_returned: "本轮未返回直接材料",
-  partial: "部分完成", failed: "本轮查询未完成", waiting_index: "等待正文索引", unreadable: "当前文献暂不可读", changed: "来源已有更新", canceled: "已取消，已有材料保留" };
-const tabs = ["全部", "已获材料", "已完成", "进行中", "待处理", "暂不可读"] as const;
+  partial: "部分完成", failed: "本轮查询未完成", waiting_index: "等待观点检索索引", unreadable: "本次观点检索未纳入此版本", changed: "来源已有更新", canceled: "已取消，已有材料保留" };
+const tabs = ["全部", "已获材料", "已完成", "进行中", "待处理", "未纳入检索"] as const;
 type Tab = typeof tabs[number];
 function matches(row: DiscoveryDocument, tab: Tab) {
   return tab === "全部" || tab === "已获材料" && row.material_count > 0
     || tab === "已完成" && ["completed", "no_returned"].includes(row.status)
     || tab === "进行中" && row.status === "running"
     || tab === "待处理" && ["queued", "waiting_index", "changed", "failed", "partial", "canceled"].includes(row.status)
-    || tab === "暂不可读" && row.status === "unreadable";
+    || tab === "未纳入检索" && row.status === "unreadable";
 }
 
 export function DiscoveryDocumentProgress({ data, busy, onRemove, onView, onAdjust }: {
@@ -41,9 +41,9 @@ export function DiscoveryDocumentProgress({ data, busy, onRemove, onView, onAdju
     {!rows.length ? <p className={styles.help}>{t("当前没有此状态的文献。")}</p> : rows.slice(0, limit).map(row => <article className={styles.documentRow} key={row.edition_id}>
       <div className={styles.documentCover}>{row.bibliography?.cover_url ? <MediaPlacement uses={row.bibliography.cover_media?.display_uses} fallback={<DefaultCover title={row.title} />}><img src={normalizePublicResourceUrl(row.bibliography.cover_url)} alt="" loading="lazy" /></MediaPlacement> : <DefaultCover title={row.title} />}</div>
       <div><h4>{row.title}</h4><p>{[row.authors.join("、"), row.bibliography?.publication_year, row.bibliography?.version_label].filter(Boolean).join(" · ")}</p>
-        <div className={styles.documentState} data-state={row.status}>{row.status === "unreadable" ? <LockKeyhole size={16} /> : ["failed", "changed"].includes(row.status) ? <CircleAlert size={16} /> : null}<strong>{t(labels[row.status])}</strong>{row.material_count ? <span>{t("已获得 {count} 段原文", { count: row.material_count })}</span> : null}</div>
+        <div className={styles.documentState} data-state={row.status}>{["unreadable", "failed", "changed"].includes(row.status) ? <CircleAlert size={16} /> : null}<strong>{t(labels[row.status])}</strong>{row.material_count ? <span>{t("已获得 {count} 段原文", { count: row.material_count })}</span> : null}</div>
         {row.status === "no_returned" ? <p>{t("本次未找到该版本的材料，请调整问题或筛选。")}</p> : null}
-        {row.status === "unreadable" ? <p>{t("当前全文不可访问或尚未就绪，其他文献的已有结果继续保留。")}</p> : null}
+        {row.status === "unreadable" ? <p>{t("可打开公开版本查看阅读权限和原文。")}</p> : null}
         <div className={styles.documentActions}>{row.material_count ? <button type="button" disabled={busy} onClick={() => onView(row.edition_id)}>{t("查看结果 →")}</button> : null}
           {row.available_versions.length ? <button type="button" onClick={() => setVersionId(row.edition_id)}>{t("查看公开版本")}</button> : null}
           {row.status === "no_returned" ? <button type="button" onClick={onAdjust}>{t("调整筛选条件")}</button> : null}

@@ -387,3 +387,49 @@ def test_succeeded_source_restored_after_withdrawal_cleanup_replays_units(monkey
     job.refresh_from_db()
     assert job.status == "pending" and job.attempt == 0
     assert job.stats["completed_units"] == 0
+
+
+def test_logical_cursor_resumes_at_the_same_immutable_window():
+    from catalog.services.knowledge_sources import build_structure
+    from catalog.services.document_intelligence import document_text_checksum
+
+    edition, asset, _, _ = fixture_source(4)
+    revision = edition.active_catalog_revision.document_revision
+    revision.text_checksum = document_text_checksum(asset)
+    revision.save(update_fields=["text_checksum"])
+    header = sources.get_source("edition", edition.pk)[1]
+    structure = build_structure(revision)
+    units = list(sources.logical_source_units(revision, structure.pk, header))
+    assert len(units) >= 3
+    for position in (1, len(units) - 1):
+        resumed = sources.logical_source_units(revision, structure.pk, header,
+            start_segment=units[position]["start_segment"])
+        assert list(resumed) == units[position:]
+
+
+def test_current_metadata_windows_replace_unconfirmed_legacy_offsets(monkeypatch, settings):
+    topic, generation, header, job = _queued_topic(monkeypatch)
+    settings.STL_DEEP_RETRIEVAL_ENABLED = False
+    settings.DISCOVERY_INDEX_KEYWORD_ONLY = True
+    generation.config_snapshot = {"embedding_artifact": "", "index_configured": True}
+    generation.save(update_fields=["config_snapshot"])
+    job.status = "running"
+    job.save(update_fields=["status"])
+    old = DiscoveryDocument.objects.create(generation=generation, source_type="topic", source_id=topic.pk,
+        source_revision=header["source_revision"], channel="entities", input_hash="a" * 64,
+        start_offset=1, end_offset=5, scope_token=header["scope_token"])
+    deleted = []
+    def external(method, path, data=None, **kwargs):
+        if path.endswith("/documents/delete-batch"):
+            deleted.extend(data)
+        if path.endswith("/search"):
+            return {"hits": []}
+        return {"taskUid": 9}
+    monkeypatch.setattr(indexing, "meili", external)
+    monkeypatch.setattr(indexing, "wait_index_task", lambda *args, **kwargs: {})
+    assert indexing.process_source(job, generation)
+    state = DiscoverySourceState.objects.get(job=job)
+    assert state.completed_count == state.expected_count > 0
+    assert deleted == [str(old.pk)]
+    old.refresh_from_db()
+    assert not old.keyword_ready

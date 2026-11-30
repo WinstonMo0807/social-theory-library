@@ -112,6 +112,9 @@ def document_payload(session, access_statuses, passage_rows):
         public_editions().filter(pk__in=[r["edition_id"] for r in refs]))}
     eligible = {str(row.pk): header for row, header in iter_source_headers("edition", access_statuses,
         queryset=source_queryset("edition", access_statuses).filter(pk__in=public).exclude(active_catalog_revision__reader_asset__file=""))}
+    preparing = {str(pk) for pk in source_queryset("edition", access_statuses, require_fulltext=False)
+                 .filter(pk__in=public.keys() - eligible.keys(), active_catalog_revision__fulltext_ready=False)
+                 .values_list("pk", flat=True)}
     versions = {}
     for row, header in iter_edition_metadata_headers(public_editions().filter(
             work_id__in={r["work_id"] for r in refs}).order_by("-is_primary", "id")):
@@ -125,7 +128,9 @@ def document_payload(session, access_statuses, passage_rows):
         key = ref["edition_id"]
         edition, header = public.get(key, (None, None))
         status = ref.get("status", "queued")
-        if not edition or key not in eligible:
+        if key in preparing:
+            status = "waiting_index"
+        elif not edition or key not in eligible:
             status = "unreadable"
         elif (str(edition.active_catalog_revision_id) != ref["catalog_revision"]
                 or ref.get("source_revision") and eligible[key]["source_revision"] != ref["source_revision"]):

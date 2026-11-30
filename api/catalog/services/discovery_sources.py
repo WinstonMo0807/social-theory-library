@@ -273,7 +273,7 @@ def get_source(kind, key, access_statuses=None):
     return row, source_header(kind, row)
 
 
-def source_units(kind, row, header, *, structure_id=None, projection_version=2):
+def source_units(kind, row, header, *, structure_id=None, projection_version=2, start_segment=None):
     from catalog.services.discovery_scope import unit_exclusions
     if kind != "edition":
         if header.get("text", "").strip():
@@ -281,7 +281,8 @@ def source_units(kind, row, header, *, structure_id=None, projection_version=2):
         return
     revision = row.active_catalog_revision
     if structure_id:
-        yield from logical_source_units(revision.document_revision, structure_id, header, projection_version=projection_version)
+        yield from logical_source_units(revision.document_revision, structure_id, header,
+            projection_version=projection_version, start_segment=start_segment)
         return
     spans = EvidenceSpan.objects.filter(document_revision_id=revision.document_revision_id,
         page__asset_id=revision.reader_asset_id, page_number=F("page__index"),
@@ -341,17 +342,20 @@ def _embedded_line_continuation(page, previous, current):
         and 0 <= b[1]-a[3] <= height*.9 and a[2] >= b[2]-height*2)
 
 
-def logical_source_units(revision, structure_id, header, *, projection_version=2):
+def logical_source_units(revision, structure_id, header, *, projection_version=2, start_segment=None):
     """New writes use immutable raw node segments; the old adapter is read-only recovery."""
     from types import SimpleNamespace
     from catalog.models import DocumentNodeSegment, DocumentStructure
     from catalog.services.discovery_scope import unit_exclusions
     from catalog.services.knowledge_sources import digest
     structure = DocumentStructure.objects.get(pk=structure_id, document_revision=revision)
-    nodes = {n.pk:n for n in structure.nodes.all()}
+    nodes = {n.pk:n for n in structure.nodes.only("id", "order", "kind", "parent_id", "title")}
     segments = DocumentNodeSegment.objects.filter(node__structure=structure,
         node__kind__in=["paragraph","footnote","table","references","unresolved"], node__children__isnull=True
         ).prefetch_related("page").order_by("node__order","order")
+    if start_segment is not None:
+        node_order, segment_order = start_segment
+        segments = segments.filter(Q(node__order__gt=node_order) | Q(node__order=node_order, order__gte=segment_order))
     def emit(group):
         segment, last = group[0], group[-1]
         page, node = segment.page, nodes[segment.node_id]
@@ -365,7 +369,8 @@ def logical_source_units(revision, structure_id, header, *, projection_version=2
         snapshot = SimpleNamespace(text=page.text,blocks=SimpleNamespace(all=lambda:blocks))
         exclusions = [(0,len(text),True)] if node.kind == "footnote" else unit_exclusions(snapshot,text,segment.start,last.end)
         ids = [str(part.pk) for part in group]
-        return {"unit_id":str(segment.pk) if projection_version == 1 else f"window-v{projection_version}:" + fingerprint(ids),
+        return {"start_segment":[node.order, segment.order],
+            "unit_id":str(segment.pk) if projection_version == 1 else f"window-v{projection_version}:" + fingerprint(ids),
             "text":text,"scope_exclusions":exclusions,"metadata":{
             "projection_layout":f"logical-node-v{projection_version}","structure_id":str(structure.pk),
             "node_id":str(node.parent_id if len(group) > 1 else node.pk),"node_kind":node.kind,

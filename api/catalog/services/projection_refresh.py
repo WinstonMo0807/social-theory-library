@@ -439,6 +439,8 @@ def queue_projection_refresh(
         return job
     if job.status == ProcessingJob.Status.SUCCEEDED and not force:
         return job
+    if job.status == ProcessingJob.Status.CANCELED and job.error_code == "publication_superseded" and not force:
+        return job
     if job.attempt >= job.max_attempts and (not force or preserve_attempts):
         # Automatic recovery must not turn an exhausted failure into a fresh wakeup.
         return job
@@ -1412,6 +1414,19 @@ def reconcile_delegated_projection_job(
     discovery_sources = plan.get("discovery_sources")
     if not semantic_ids and discovery_sources is None:
         return parent
+    revision_id = (stats.get("source_event") or {}).get("catalog_revision_id")
+    if discovery_sources is not None and revision_id and parent.status == ProcessingJob.Status.RUNNING:
+        from catalog.models import CatalogPublicationRevision
+        obsolete = CatalogPublicationRevision.objects.filter(pk=revision_id, status="superseded").exclude(
+            edition__active_catalog_revision_id=F("pk"))
+        with transaction.atomic():
+            if obsolete.select_for_update(of=("self",)).exists():
+                ProcessingJob.objects.filter(pk=parent.pk, task_id=parent.task_id, status=parent.status,
+                    updated_at=parent.updated_at).update(status=ProcessingJob.Status.CANCELED,
+                        error_code="publication_superseded", error_message="这项投影针对已被替代的公开修订。",
+                        finished_at=timezone.now(), updated_at=timezone.now())
+                parent.refresh_from_db()
+                return parent
     jobs = list(
         SemanticIndexJob.objects.filter(pk__in=semantic_ids).order_by("id")
     )
@@ -1430,6 +1445,13 @@ def reconcile_delegated_projection_job(
         semantic_result = _discovery_publication_result(discovery_sources)
         if (semantic_result["status"] == "delegated" and state is not None
                 and state.source_revision == captured_revision and state.task_owner_key == str(parent.id)):
+            stored = (stats.get("projection_results") or {}).get("semantic")
+            updates = {"heartbeat_at": timezone.now()}
+            if stored != semantic_result:
+                updates["stats"] = {**stats, "projection_results": {
+                    **(stats.get("projection_results") or {}), "semantic": semantic_result}}
+            ProcessingJob.objects.filter(pk=parent.pk, task_id=parent.task_id,
+                status=parent.status, updated_at=parent.updated_at).update(**updates)
             return parent
     if (
         state is not None
@@ -1586,20 +1608,22 @@ def reconcile_projection_runtime(*, limit: int = 50) -> dict[str, int]:
     """Recover missed wakeups, capabilities and delegated completions."""
 
     from common.task_runtime import reconcile_capability_runtime
+    from ingestion.services.processing import recover_stalled_processing_jobs
 
     capability = reconcile_capability_runtime()
     projection_leases_reclaimed = reclaim_expired_projection_leases(
         limit=limit,
     )
+    stalled = recover_stalled_processing_jobs(limit=limit, projection_only=True)
     delegated = 0
     for job in ProcessingJob.objects.filter(
         job_type=ProcessingJob.JobType.PROJECTION_REFRESH,
     ).filter(
-        Q(status=ProcessingJob.Status.RUNNING)
+        Q(status=ProcessingJob.Status.RUNNING, stats__projection_results__semantic__status="delegated")
         | Q(status=ProcessingJob.Status.FAILED, error_code="max_attempts_exhausted",
             stats__projection_results__semantic__status="delegated",
             stats__projection_plan__has_key="discovery_sources")
-    ).order_by("updated_at")[: max(1, min(int(limit), 100))]:
+    ).order_by(F("heartbeat_at").asc(nulls_first=True), "updated_at", "pk")[: max(1, min(int(limit), 100))]:
         before = job.status
         current = reconcile_delegated_projection_job(job.id)
         delegated += int(current is not None and current.status != before)
@@ -1660,6 +1684,7 @@ def reconcile_projection_runtime(*, limit: int = 50) -> dict[str, int]:
             capability["demands_ready"] + capability["demands_waiting"]
         ),
         "projection_leases_reclaimed": projection_leases_reclaimed,
+        "stalled_jobs_requeued": stalled["requeued"],
         "delegated_reconciled": delegated,
         "objects_scheduled": scheduled,
         "demands_dispatched": dispatch["dispatched"],

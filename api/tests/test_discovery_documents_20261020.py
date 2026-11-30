@@ -82,6 +82,15 @@ def test_readback_masks_withdrawn_metadata_and_detects_changed_access():
     assert row["available_versions"] == [] and row["url"] == ""
 
 
+def test_readable_pdf_waits_for_fulltext_delivery():
+    session, edition, _, _ = source_receipt()
+    revision = edition.active_catalog_revision
+    revision.fulltext_ready = False
+    revision.save(update_fields=["fulltext_ready"])
+    row = documents.document_payload(session, ["public"], [])["items"][0]
+    assert row["status"] == "waiting_index" and row["url"]
+
+
 def test_removal_changes_scope_rehydration_and_context_and_is_idempotent(monkeypatch):
     session, edition, _, refs = source_receipt()
     session.status = "completed"

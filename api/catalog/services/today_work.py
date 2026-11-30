@@ -8,13 +8,13 @@ from uuid import UUID
 
 from django.core.paginator import Paginator
 from django.db.models import Case, CharField, Exists, F, OuterRef, Q, Subquery, TextField, Value, When
-from django.db.models.functions import Cast, Coalesce, Concat
+from django.db.models.functions import Cast, Coalesce, Concat, Replace
 from django.db.models.fields.json import KeyTextTransform
 from django.utils import timezone
 
 from catalog import models
 from catalog.curation_queue_views import draft_querysets
-from catalog.services.admin_queue_query import inventory
+from catalog.services.admin_queue_query import inventory, open_intake_items
 from catalog.services.cataloging_sessions import OPEN_STATUSES
 from common.capabilities import Capability, has_capability
 from ingestion.models import ProcessingJob
@@ -31,6 +31,12 @@ def _newer(queryset):
     return queryset.filter(Q(created_at__gt=OuterRef("created_at")) | Q(created_at=OuterRef("created_at"), pk__gt=OuterRef("pk")))
 
 
+def _uuid_text(value):
+    # PostgreSQL and SQLite print UUID fields differently. Older task JSON
+    # can also contain the compact UUID form.
+    return Replace(Cast(value, CharField()), Value("-"), Value(""))
+
+
 def current_processing_jobs():
     # Nullable identities must compare as a tuple, including global jobs. A
     # successful replacement removes the old failure from this work queue.
@@ -41,7 +47,31 @@ def current_processing_jobs():
         Case(When(edition__isnull=True, asset__isnull=True, upload_item__isnull=True, then=Cast("pk", CharField())), default=Value(""), output_field=CharField()), output_field=CharField(),
     ))
     newer = _newer(jobs.filter(t_identity=OuterRef("t_identity"), job_type=OuterRef("job_type")))
-    return jobs.annotate(t_newer=Exists(newer)).filter(Q(t_newer=False) | ~Q(status="failed"), status__in=("pending", "running", "paused", "failed")).filter(
+    from catalog.discovery_index_models import DiscoverySourceState
+    jobs = jobs.annotate(
+        t_revision=_uuid_text(KeyTextTransform("catalog_revision_id", "stats__source_event")),
+        t_source=_uuid_text(KeyTextTransform("source_id", "stats")),
+        t_generation=_uuid_text(KeyTextTransform("generation_id", "stats")),
+        t_source_kind=KeyTextTransform("source_type", "stats"),
+        t_source_revision=KeyTextTransform("source_revision", "stats"),
+    )
+    retired = models.CatalogPublicationRevision.objects.filter(
+        Q(status="superseded") | Q(status="failed", revision__lt=F("edition__active_catalog_revision__revision")),
+    ).annotate(
+        t_key=_uuid_text("pk")).filter(t_key=OuterRef("t_revision"))
+    replacement = DiscoverySourceState.objects.filter(
+        source_type=OuterRef("t_source_kind"), job__isnull=False,
+    ).annotate(t_src=_uuid_text("source_id"), t_gen=_uuid_text("generation_id"),
+               t_owner_revision=KeyTextTransform("source_revision", "job__stats")).filter(
+        t_src=OuterRef("t_source"), t_gen=OuterRef("t_generation")).exclude(job_id=OuterRef("pk"))
+    replacement = replacement.filter(
+        Q(job__status="succeeded", indexed_at__isnull=False, error="",
+          completed_count=F("expected_count"), expected_count__gt=0)
+        | (Q(t_owner_revision__isnull=False) & ~Q(t_owner_revision=OuterRef("t_source_revision")))
+    )
+    return jobs.alias(t_retired=Exists(retired), t_replaced=Exists(replacement)).exclude(
+        job_type="projection_refresh", status="failed", t_retired=True,
+    ).exclude(job_type="discovery_index", status="failed", t_replaced=True).annotate(t_newer=Exists(newer)).filter(Q(t_newer=False) | ~Q(status="failed"), status__in=("pending", "running", "paused", "failed")).filter(
         Q(asset__isnull=True) | Q(asset__is_current=True),
     ).exclude(upload_item__status="deleted")
 
@@ -80,8 +110,7 @@ def work_querysets(user, *, query="", owner="all", kind="", state="", search_all
         editions = _search(editions, query, "work__title", ("work__original_title", "uploaditem__source_filename", "contributions__person__preferred_name"), Q(work_id__in=changed_titles)).distinct()
         uploads = _search(uploads, query, "source_filename")
         open_sessions = models.CatalogingSession.objects.filter(edition_id=OuterRef("pk"), status__in=OPEN_STATUSES).order_by("-updated_at", "pk")
-        from ingestion.models import UploadItem
-        intake = UploadItem.objects.filter(edition_id=OuterRef("pk")).exclude(status__in=("published", "withdrawn", "deleted")).order_by("-updated_at", "pk")
+        intake = open_intake_items().filter(edition_id=OuterRef("pk")).order_by("-updated_at", "pk")
         rows.append(editions.order_by().annotate(t_session=Subquery(open_sessions.values("pk")[:1]), t_intake=Subquery(intake.values("pk")[:1])).annotate(
             t_id=Concat(Value("edition:"), Cast("pk", CharField())), t_object_id=Cast("pk", CharField()),
             t_type=Value("edition"), t_title=Cast("work__title", TextField()), t_label=Value("书目处理"),
@@ -89,7 +118,10 @@ def work_querysets(user, *, query="", owner="all", kind="", state="", search_all
                 When(t_session__isnull=False, then=Concat(Value("/admin/cataloging/"), Cast("t_session", CharField()))),
                 When(t_intake__isnull=False, then=Concat(Value("/admin/intake/"), Cast("t_intake", CharField()))),
                 default=Concat(Value("/admin/library/works/"), Cast("work_id", CharField()), Value("?edition="), Cast("pk", CharField())), output_field=CharField()),
-            t_state=Case(*([When(state="withdrawn", then=Value("withdrawn")), When(q_active=True, q_draft=True, then=Value("changes_pending")), When(q_active=True, then=Value("published"))] if search_all else []), When(q_exception=True, then=Value("failed")), When(q_ready=True, then=Value("ready")), When(q_preparing=True, then=Value("running")), default=Value("attention"), output_field=CharField()),
+            t_state=Case(*([When(state="withdrawn", then=Value("withdrawn")), When(q_active=True, q_draft=True, then=Value("changes_pending")), When(q_active=True, then=Value("published"))] if search_all else []), When(q_exception=True, then=Value("failed")), When(q_ready=True, then=Value("ready")), When(q_preparing=True, then=Value("running")),
+                When(q_active=True, intelligence_status="processing", q_incomplete=False, q_file_problem=False,
+                     q_review_fields=False, q_open_session=False, q_draft=False, q_pending_upload=False,
+                     then=Value("running")), default=Value("attention"), output_field=CharField()),
             t_bucket=Case(When(q_exception=True, then=Value("problems")), When(q_ready=True, then=Value("publication")), When(q_pending_upload=True, then=Value("intake")), default=Value("catalog"), output_field=CharField()),
             t_kind=Value("catalog"),
         ).values(*FIELDS))
@@ -114,12 +146,35 @@ def work_querysets(user, *, query="", owner="all", kind="", state="", search_all
             semantic = semantic.filter(Q(asset__is_current=True) | Q(asset__isnull=True), status__in=("queued", "running", "partial", "failed", "paused"))
             newer_semantic = _newer(models.SemanticIndexJob.objects.filter(asset_id=OuterRef("asset_id"), operation=OuterRef("operation")))
             semantic = semantic.annotate(t_newer=Exists(newer_semantic)).filter(Q(t_newer=False) | Q(status__in=("queued", "running", "paused")))
+            from catalog.discovery_index_models import DiscoverySourceState
+            current_vectors = DiscoverySourceState.objects.filter(
+                generation__status="active", source_type="edition", source_id=OuterRef("asset__edition_id"),
+                catalog_revision_id=OuterRef("asset__edition__active_catalog_revision_id"),
+                document_revision__asset_id=OuterRef("asset_id"), coverage_verified_at__isnull=False,
+                indexed_at__isnull=False, error="", job__status="succeeded", expected_count__gt=0,
+                completed_count=F("expected_count"), vector_count=F("expected_count"),
+            )
+            semantic = semantic.alias(t_replaced=Exists(current_vectors)).exclude(
+                status="failed", operation="build", index_version_id__isnull=True,
+                error_code="INDEX_VERSION_REQUIRED", t_replaced=True)
         if mine is not None:
             jobs = jobs.filter(created_by_id=mine)
             semantic = semantic.filter(requested_by_id=mine)
         from ingestion.services.processing_identity import draft_title_work_ids
         changed_titles = draft_title_work_ids(query) if query else models.Work.objects.none().values("pk")
-        jobs = _search(jobs, query, "edition__work__title", ("asset__edition__work__title", "upload_item__source_filename", "job_type", "task_id"), Q(edition__work_id__in=changed_titles) | Q(asset__edition__work_id__in=changed_titles) | Q(upload_item__edition__work_id__in=changed_titles))
+        titles = Q(edition__work_id__in=changed_titles) | Q(asset__edition__work_id__in=changed_titles) | Q(upload_item__edition__work_id__in=changed_titles)
+        if query:
+            works = models.Work.objects.filter(Q(title__icontains=query) | Q(original_title__icontains=query) | Q(pk__in=changed_titles))
+            editions_for_title = models.Edition.objects.filter(Q(work__in=works) | Q(version_label__icontains=query))
+            jobs = jobs.alias(t_target_arg=_uuid_text(KeyTextTransform("target_id", "stats")),
+                              t_source_arg=_uuid_text(KeyTextTransform("source_id", "stats")))
+            editions_for_title = editions_for_title.annotate(t_key=_uuid_text("pk")).values("t_key")
+            titles |= Q(job_type="projection_refresh", stats__target_type="edition", t_target_arg__in=editions_for_title)
+            titles |= Q(job_type="projection_refresh", stats__target_type="work",
+                        t_target_arg__in=works.annotate(t_key=_uuid_text("pk")).values("t_key"))
+            titles |= Q(job_type="discovery_index", stats__action="source", stats__source_type="edition",
+                        t_source_arg__in=editions_for_title)
+        jobs = _search(jobs, query, "edition__work__title", ("asset__edition__work__title", "upload_item__source_filename", "job_type", "task_id"), titles)
         semantic = _search(semantic, query, "asset__edition__work__title", ("asset__original_filename", "task_id"), Q(asset__edition__work_id__in=changed_titles))
         for queryset, ordinary in ((jobs, True), (semantic, False)):
             source = "processing_job" if ordinary else "semantic_index_job"
@@ -181,6 +236,9 @@ def _project_rows(records, *, search_all=False):
             "catalog": "核对书目资料、目录和关联信息。", "publication": "检查资料与预览，确认后再发布。",
             "problems": "查看当前处理记录及原因，再决定下一步。",
         }[value["category"]]
+        if value["object_type"] == "edition" and value["state"] == "running":
+            value["action_label"] = "查看进度"
+            value["summary"] = "后台正在处理这项馆藏，可查看当前进度。"
         if search_all:
             value["summary"] = "打开对应资料与记录；保存和公开状态以工作页为准。"
         value["thumbnail_url"] = ""
@@ -218,14 +276,23 @@ def _thumbnails(rows):
     catalog_titles = edition_titles(editions)
     edition_labels = {str(edition.pk): catalog_titles[str(edition.work_id)]["title"] for edition in editions}
     titles = task_titles(jobs)
-    job_titles = {( "processing_job" if isinstance(job, ProcessingJob) else "semantic_index_job", str(job.pk)): processing_identity(job, titles)["title"] for job in jobs}
+    job_rows = {("processing_job" if isinstance(job, ProcessingJob) else "semantic_index_job", str(job.pk)): job for job in jobs}
     for row in rows:
         key = (row["object_type"], row["object_id"])
         rendition = images.get(key)
         if row["object_type"] == "edition" and row["object_id"] in edition_labels:
             row["title"] = edition_labels[row["object_id"]]
-        if key in job_titles:
-            row["title"] = job_titles[key]
+        if key in job_rows:
+            job = job_rows[key]
+            identity = processing_identity(job, titles)
+            row["title"] = identity["title"]
+            if getattr(job, "job_type", "") == "projection_refresh" and row["state"] == "running":
+                result = (job.stats or {}).get("projection_results", {}).get("semantic", {})
+                if result.get("status") == "delegated":
+                    reason = {"awaiting_public_revision": "等待公开修订",
+                              "indexing_current_source": "等待当前原文索引"}.get(result.get("reason"), "等待索引回执")
+                    row["state_label"] = reason
+                    row["summary"] = " · ".join(filter(None, (identity["edition_label"], reason)))
         if rendition:
             row["thumbnail_url"] = f"/api/catalog/admin/media/renditions/{rendition}/file/"
         elif key in legacy:

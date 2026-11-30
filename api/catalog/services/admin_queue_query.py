@@ -11,6 +11,7 @@ from django.db.models.functions import Cast, Coalesce, Concat, Greatest
 from catalog.models import Asset, CatalogFieldDecision, CatalogingSession, CatalogPublicationRevision, Contribution, Edition, EditorialRevision, RecommendationIssueItem
 from catalog.contracts.fields import FIELD_CONTRACTS, required_fields
 from catalog.services.cataloging_sessions import OPEN_STATUSES
+from catalog.services.publication_eligibility import public_edition_q
 from ingestion.models import FieldLock, ProcessingJob, UploadItem
 
 TERMINAL_UPLOAD = ("published", "withdrawn", "deleted")
@@ -23,10 +24,27 @@ def _flag(condition):
     return Case(When(condition, then=Value(True)), default=Value(False), output_field=BooleanField())
 
 
+def open_intake_items():
+    # A catalogue publication may consume a ready upload through a different
+    # entry point. Preserve its intake history and any genuinely newer upload.
+    reader = "edition__active_catalog_revision__reader_asset"
+    published_file = (
+        public_edition_q(prefix="edition")
+        & Q(status="ready", workflow_state="ready", dispatch_status="completed",
+            replacement_of_asset__isnull=True, asset__isnull=False, asset__edition_id=F("edition_id"),
+            sha256=F("asset__sha256"), updated_at__lte=F("edition__active_catalog_revision__activated_at"))
+        & Q(**{reader + "__status": "ready", reader + "__validation_status": "valid"})
+        & ~Q(sha256="")
+        & (Q(asset_id=F(reader)) | Q(asset_id=F(reader + "__source_asset_id"),
+                                     **{reader + "__source_asset_id__isnull": False}))
+    )
+    return UploadItem.objects.exclude(status__in=TERMINAL_UPLOAD).exclude(published_file)
+
+
 def edition_inventory():
     sessions = CatalogingSession.objects.filter(edition_id=OuterRef("pk")).order_by("-updated_at", "id")
     uploads = UploadItem.objects.filter(edition_id=OuterRef("pk"))
-    pending = uploads.exclude(status__in=TERMINAL_UPLOAD)
+    pending = open_intake_items().filter(edition_id=OuterRef("pk"))
     newer_jobs = ProcessingJob.objects.annotate(q_job_source=Coalesce(Cast("asset_id", CharField()), Value(""))).filter(
         edition_id=OuterRef("edition_id"), job_type=OuterRef("job_type"), q_job_source=OuterRef("q_job_source")
     ).filter(Q(created_at__gt=OuterRef("created_at")) | Q(created_at=OuterRef("created_at"), pk__gt=OuterRef("pk")))

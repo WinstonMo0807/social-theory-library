@@ -1735,7 +1735,8 @@ def recover_knowledge_events(*, limit: int = 50) -> dict[str, int]:
         Q(lease_expires_at__isnull=True) | Q(lease_expires_at__lte=now),
     )
     event_ids = list(
-        eligible.order_by("created_at").values_list("id", flat=True)[: max(1, limit)]
+        eligible.order_by(F("next_attempt_at").asc(nulls_first=True), "created_at", "pk")
+        .values_list("id", flat=True)[: max(1, limit)]
     )
     dispatched = sum(dispatch_knowledge_event(event_id) for event_id in event_ids)
     return {"candidates": len(event_ids), "dispatched": dispatched}
