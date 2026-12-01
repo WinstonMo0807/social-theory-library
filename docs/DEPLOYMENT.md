@@ -1,3 +1,7 @@
+## 2026 年 12 月 1 日　4.1.3 · Mac 观点检索
+
+网页使用登录读者的 first-page 创建接口。首批原文就绪时返回 HTTP 200，等待时返回 202 和同一记录的位置。Nginx 对有结果的响应启用压缩。旧接口仍供原有调用方使用。Mac 维护脚本的改动保存在 deploy/macos/query-worker.patch，只调整 query 的 Celery 进程数。发布时让正在运行的检索池增加一个进程，索引和上架服务继续运行。[本版实测](stl4/RELEASE_4_1_3.md)
+
 ## 4.1.2 检索结果传输与学者页
 
 Mac 的 API 进程从 api 工作目录读取 gunicorn.conf.py。Nginx 在观点检索会话及上下文的读取地址启用 JSON 压缩。发布时先检查 Nginx 配置，再平滑重载 API 和 Nginx，并更新网页构建。可从已验证的读者会话查看 Content-Encoding 和 Server-Timing，通过原页链接核对版本与摘录。[复测与发布记录](stl4/RELEASE_4_1_2.md)
