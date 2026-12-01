@@ -161,3 +161,7 @@
 - 本地测试和包检查不能证明 DX4600、Cloudflare、公网、真实 OCR、真实 Provider 或生产索引可用。
 - 完成重要功能、修复或迁移后同步更新 `docs/PROGRESS.md`。问题状态变化时同步更新 `docs/ISSUES.md`。
 - 架构、部署模式、数据职责或安全边界变化时同步更新 `docs/ARCHITECTURE.md` 或 `docs/DEPLOYMENT.md`。
+
+## 书库测试身份（2026-12-01）
+
+在共享书库环境中执行真实测试调用，管理员使用 `stl-test-admin`，普通读者使用 `stl-test-reader`。复用这两个固定身份，禁止按测试轮次注册账号或借用真实账户。凭据保存在本机私有运行目录。

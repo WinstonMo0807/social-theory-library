@@ -1,7 +1,9 @@
 """Public homepage composition over the existing publication boundaries."""
 import logging
 
-from django.db.models import Count, Q
+from django.db.models import CharField, Count, Q, Value
+from django.db.models.functions import Cast, Concat, MD5
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.permissions import AllowAny
@@ -78,7 +80,13 @@ def _home_issues(*, welcome=False):
     if welcome:
         issues = [issue_payload(row, public=True, include_body=False) for row in queryset[:1]]
         return [{key: issue.get(key) for key in WelcomeIssueSerializer().fields} for issue in issues], len(issues)
-    return [issue_payload(row, public=True) for row in queryset[:4]], queryset.count()
+    latest = queryset.first()
+    if not latest:
+        return [], 0
+    # Keep the archive selection stable across reloads and anonymous/reader sessions.
+    day = timezone.localdate().isoformat()
+    archive = queryset.exclude(pk=latest.pk).order_by(MD5(Concat(Cast("id", CharField()), Value(day))), "id")[:3]
+    return [issue_payload(row, public=True) for row in [latest, *archive]], queryset.count()
 
 
 class WelcomeScholarSerializer(serializers.ModelSerializer):

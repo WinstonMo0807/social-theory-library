@@ -93,6 +93,10 @@ def open_cataloging_session(*, actor, edition_id=None, upload_item_id=None,
         # not allowed to silently steal another process's pending candidates.
         if item and session.upload_item_id not in {None, item.pk}:
             raise CatalogingSessionConflict("此版本已有另一上传记录的编目会话。")
+        if item and not session.upload_item_id:
+            session.upload_item = item
+            session.full_clean()
+            session.save(update_fields=["upload_item", "updated_at"])
         return session, False
     session = CatalogingSession(
         edition=edition, upload_item=item, source_type=source_type,

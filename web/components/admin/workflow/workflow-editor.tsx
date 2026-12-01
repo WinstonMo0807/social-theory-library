@@ -1447,7 +1447,7 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
         <div className={atlas.columns}><div className={atlas.editing}>
 
         {busy && !message ? <AsyncStatus state="pending" message="正在执行馆藏工作操作……" className="workflow-editor-message" /> : null}
-        <section data-content-section><header data-section-heading>馆藏状态与待确认事项</header><CatalogHealth value={payload.health} /></section>
+        <section className={atlas.health} data-content-section><header data-section-heading>馆藏状态与待确认事项</header><CatalogHealth value={payload.health} /></section>
         {message ? <AsyncStatus state={workflowMessageState(message)} message={message} className="workflow-editor-message" assertive={workflowMessageState(message) === "error"} /> : null}
         {saveRecovery?<section className="workflow-editor-message" role="status"><p>上次保存结果尚未确认，已填写内容仍保留。请先查询原请求。</p><button disabled={Boolean(busy)} onClick={()=>void recoverSave()}>查询原保存</button><button disabled={Boolean(busy)} onClick={()=>void recoverSave(true)}>停止未执行请求</button></section>:null}
         {requiresRefresh && !busy ? <p role="alert">修改已保存，但当前页面未刷新。请点击顶部刷新后继续；不必重复新建或采用。</p> : null}

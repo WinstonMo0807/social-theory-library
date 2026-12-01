@@ -9,7 +9,7 @@
   --muted: #526277;
   --line: #dce2e9;
   --surface: #fff;
-  --action: #215ebc;
+  --action: #815918;
   --ease: cubic-bezier(.21,.75,.28,1);
   position: absolute;
   inset: 0 auto auto 0;
@@ -33,13 +33,13 @@
 .panel :is(button,a,summary,input,select,textarea):focus-visible {
   outline: 2px solid var(--action); outline-offset: 2px;
 }
-.bar { display: flex; align-items: center; min-height: 47px; background: #f9fafc; padding-inline: 7px; }
+.bar { display: flex; align-items: center; min-height: 47px; background: #302a20; padding-inline: 7px; color: #fff3db; cursor: grab; touch-action: none; user-select: none; border-bottom: 2px solid #c39a54; }
 .bar button { background: transparent; border: 0; color: var(--ink); }
 .toggle,.grip,.move { display: inline-flex; align-items: center; justify-content: center; }
 .toggle { gap: 10px; min-height: 46px; padding-inline: 9px; margin-right: auto; }
 .panel .toggle { font-size: 16px; font-weight: 650; }
 .toggle img { width: 32px; height: 24px; object-fit: contain; }
-.bar .move,.bar .grip { width: 34px; height: 34px; border-radius: 8px; color: var(--muted); }
+.bar .move,.bar .grip { width: 34px; height: 34px; border-radius: 8px; color: #fff3db; }
 .bar .grip { touch-action: none; cursor: grab; }
 .bar .grip:active { cursor: grabbing; background: #e5eaf2; }
 .body { min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; border-top: 1px solid var(--line); padding: 16px 19px; }
@@ -142,3 +142,8 @@
   .body { padding: 13px 15px; }
   .bar .grip,.bar .move,.tabs button,.quickActions button,.webSearch > button { min-height: 40px; }
 }
+
+.bar:active {cursor:grabbing}
+.bar:focus-visible {outline:2px solid #c39a54;outline-offset:-3px}
+.bar .toggle img {background:#fff7e8;border-radius:3px}
+.body section > button {max-width:100%;overflow-wrap:anywhere;margin:3px;padding:5px 9px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:4px}

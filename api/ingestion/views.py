@@ -829,6 +829,9 @@ class BatchItemChunkUploadView(APIView):
         )
 
     def post(self, request, batch_id):
+        expected_owner = request.headers.get("X-Editor-Owner")
+        if expected_owner is not None and expected_owner != str(request.user.pk):
+            return Response({"detail": "上传账户已变化，请回到原账户继续。"}, status=403)
         client_token = str(request.data.get("client_token", "")).strip()
         if not _UPLOAD_TOKEN_PATTERN.fullmatch(client_token):
             return Response({"client_token": ["缺少有效的文件上传标识。"]}, status=400)
@@ -875,7 +878,15 @@ class BatchItemChunkUploadView(APIView):
                     status=400,
                 )
 
-        batch = get_object_or_404(UploadBatch, pk=batch_id, created_by=request.user)
+        # The browser can stream parts in parallel. Once multipart parsing is
+        # complete serialize manifest, assembly and receipt for the batch.
+        return self._persist_part(request, batch_id, client_token, original_name, chunk_index,
+                                  total_chunks, total_size, chunk_size, uploaded)
+
+    @transaction.atomic
+    def _persist_part(self, request, batch_id, client_token, original_name, chunk_index,
+                      total_chunks, total_size, chunk_size, uploaded):
+        batch = get_object_or_404(UploadBatch.objects.select_for_update(), pk=batch_id, created_by=request.user)
         existing = batch.items.filter(processing_token=client_token).first()
         if existing and not _is_unreceived_client_failure(existing):
             return Response(

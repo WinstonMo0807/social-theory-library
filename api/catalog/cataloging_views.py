@@ -67,6 +67,12 @@ class CatalogingSessionDetailView(AdminPrivateResponseMixin, APIView):
         session = get_object_or_404(
             CatalogingSession.objects.select_related("edition__work", "upload_item"), pk=session_id,
         )
+        if session.status == CatalogingSession.Status.ABANDONED and session.upload_item_id:
+            from ingestion.models import AuditEvent
+            receipt = AuditEvent.objects.filter(action="cataloging_session.consolidate", object_id=str(session.pk)).first()
+            if receipt:
+                session = get_object_or_404(CatalogingSession.objects.select_related("edition__work", "upload_item"),
+                                            pk=receipt.after["canonical_session"], upload_item_id=session.upload_item_id)
         workspace = None
         if session.edition_id and request.query_params.get("workspace") != "0":
             workspace = build_admin_workspace(

@@ -25,3 +25,20 @@
 
 :global(.admin-content) .atlas :global(.knowledge-image-upload) { min-width: 0; grid-template-columns: auto minmax(0, 1fr); }
 :global(.admin-content) .atlas :global(.knowledge-image-upload input) { width: 100%; min-width: 0; }
+
+.atlas :global(.workflow-editor-header) {
+  width:100%; max-width:none; margin-inline:0; display:flex; flex-wrap:wrap; align-items:end;
+}
+.atlas :global(.workflow-editor-header) > div:first-child {flex:1 1 22rem; min-width:0}
+.atlas :global(.workflow-editor-header) > .headerActions {margin-top:0; flex:0 1 auto; flex-wrap:wrap; max-width:100%}
+.atlas :global(.workflow-editor-main) {width:100%;max-width:none;margin:0}
+.atlas .columns > :global(.workflow-v306-preview) {grid-row:auto;grid-column:auto;align-self:start}
+.atlas .columns:not(:has(> :nth-child(2))) {grid-template-columns:minmax(0,1fr)}
+@media(max-width:900px){.atlas .columns {grid-template-columns:minmax(0,1fr)}}
+
+.atlas .health {min-width:0; border:1px solid var(--line); background:var(--surface); border-radius:4px}
+.atlas .health > header {padding:.7rem 1rem .35rem; font-weight:600; color:var(--ink)}
+.atlas .health dl {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap:.6rem 1rem; margin:0; padding:.35rem 1rem .85rem; background:transparent}
+.atlas .health dl > div {min-width:0; padding-inline-start:.65rem; border-inline-start:2px solid var(--gold); background:transparent}
+.atlas .health dt {font-size:.85em; color:var(--muted)}
+.atlas .health dd {margin:0; color:var(--ink); font-weight:550}

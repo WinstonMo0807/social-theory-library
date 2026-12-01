@@ -6,7 +6,7 @@ import { withPrivateOwner, PrivateOwnerVerificationError } from "@/lib/api/priva
 
 export type BatchSummary = {id:string;label:string;expected_count:number;completed_count:number;failed_count:number;status:string;version:string;created_at:string};
 type Receipt = {owner_id:string;request_id:string;state:"applied"|"cancelled";batch:BatchSummary|null};
-type Body = {action:"reserve"|"rename";batch_id?:string;expected_version?:string;policy?:Record<string,unknown>;label?:string};
+type Body = {action:"reserve"|"rename";batch_id?:string;expected_version?:string;files?:{token:string;filename:string}[];policy?:Record<string,unknown>;label?:string};
 export function useUploadReservation(owner:string) {
   const key=`stl-upload-reservation:${owner}`,lifetime=useRef<AbortController|null>(null),original=useRef<(Body&{request_id:string})|null>(null),sending=useRef(false);
   const [canRetry,setCanRetry]=useState(false),[ready,setReady]=useState(false),[recovery,setRecovery]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");

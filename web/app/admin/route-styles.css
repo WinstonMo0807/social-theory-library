@@ -18,3 +18,15 @@
 @import "../../styles/features/admin/fixed-page-editor.css";
 @import "../../styles/features/admin/workspace-v307.css";
 @import "../../styles/features/center-layout.css";
+
+.admin-main, .admin-content, .admin-content > main, .admin-content > section {min-width:0}
+.admin-content :is(.admin-page-header,.admin-page-title,.admin-section-heading) {flex-wrap:wrap}
+.admin-content :is(h1,h2,h3,td,.work-library-row > *) {overflow-wrap:anywhere}
+.admin-content :is(.admin-table-wrap,.table-scroll) {min-width:0;max-width:100%;overflow-x:auto}
+.stl-file-picker {min-width:0;padding:1rem;margin-block:1rem;border:1px solid var(--line);background:var(--surface)}
+.stl-file-picker label,.stl-file-picker small {display:block;margin-block:.45rem}
+.stl-file-picker select {width:100%;max-width:100%;display:block;margin-block:.35rem}
+.stl-file-picker p {overflow-wrap:anywhere}
+.stl-file-picker button {margin:4px 8px 4px 0;padding:.35rem .7rem}
+.admin-content [data-upload-session][hidden] {display:none}
+.stl-upload-notice {display:inline-block;margin:1rem 0;padding:.45rem 1rem;background:var(--surface);border:1px solid var(--line)}

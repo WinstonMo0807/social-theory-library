@@ -4549,6 +4549,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ingestion/catalog-files/{edition_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ingestion_catalog_files_retrieve"];
+        put?: never;
+        post: operations["ingestion_catalog_files_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ingestion/catalog-files/options/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ingestion_catalog_files_options_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ingestion/items/{item_id}/confirmation/": {
         parameters: {
             query?: never;
@@ -7251,7 +7283,6 @@ export interface components {
             icon?: string;
             action_label?: string;
             action_href?: string;
-            /** Format: int64 */
             sort_order?: number;
             visible?: boolean;
             configuration?: unknown;
@@ -7268,7 +7299,6 @@ export interface components {
             icon?: string;
             action_label?: string;
             action_href?: string;
-            /** Format: int64 */
             sort_order?: number;
             visible?: boolean;
             configuration?: unknown;
@@ -7370,9 +7400,7 @@ export interface components {
             core_questions?: unknown;
             basic_propositions?: unknown;
             theoretical_boundary?: string;
-            /** Format: int64 */
             start_year?: number | null;
-            /** Format: int64 */
             end_year?: number | null;
             period_label?: string;
             /** Format: uuid */
@@ -7381,7 +7409,6 @@ export interface components {
             primary_discipline?: string | null;
             readonly primary_discipline_data: components["schemas"]["DisciplineCompact"];
             status?: components["schemas"]["KnowledgePublicationStatusEnum"];
-            /** Format: int64 */
             sort_order?: number;
             /** Format: uri */
             cover_asset?: string | null;
@@ -7413,9 +7440,7 @@ export interface components {
             core_questions?: unknown;
             basic_propositions?: unknown;
             theoretical_boundary?: string;
-            /** Format: int64 */
             start_year?: number | null;
-            /** Format: int64 */
             end_year?: number | null;
             period_label?: string;
             /** Format: uuid */
@@ -7423,7 +7448,6 @@ export interface components {
             /** Format: uuid */
             primary_discipline?: string | null;
             status?: components["schemas"]["KnowledgePublicationStatusEnum"];
-            /** Format: int64 */
             sort_order?: number;
             /** Format: binary */
             cover_asset?: string;
@@ -7492,7 +7516,6 @@ export interface components {
             audience?: string;
             difficulty?: components["schemas"]["PathDifficultyEnum"];
             estimated_reading?: string;
-            /** Format: int64 */
             estimated_weeks?: number | null;
             prerequisite?: string;
             topics?: string[];
@@ -7505,7 +7528,6 @@ export interface components {
             readonly cover_url: string;
             readonly cover_media: components["schemas"]["PublicCoverMedia"] | null;
             status?: components["schemas"]["KnowledgePublicationStatusEnum"];
-            /** Format: int64 */
             sort_order?: number;
             readonly stages: components["schemas"]["ReadingPathStage"][];
             items?: components["schemas"]["ReadingPathItem"][];
@@ -7527,7 +7549,6 @@ export interface components {
             audience?: string;
             difficulty?: components["schemas"]["PathDifficultyEnum"];
             estimated_reading?: string;
-            /** Format: int64 */
             estimated_weeks?: number | null;
             prerequisite?: string;
             topics?: string[];
@@ -7538,7 +7559,6 @@ export interface components {
             /** Format: binary */
             cover_asset?: string;
             status?: components["schemas"]["KnowledgePublicationStatusEnum"];
-            /** Format: int64 */
             sort_order?: number;
             items?: components["schemas"]["ReadingPathItemRequest"][];
             /** Format: date-time */
@@ -7628,9 +7648,7 @@ export interface components {
             /** Format: uri */
             image?: string | null;
             event_type: components["schemas"]["EventTypeEnum"];
-            /** Format: int64 */
             start_year?: number | null;
-            /** Format: int64 */
             end_year?: number | null;
             date_label?: string;
             date_precision?: components["schemas"]["DatePrecisionEnum"];
@@ -7638,7 +7656,6 @@ export interface components {
             source?: string;
             /** Format: uuid */
             evidence_asset?: string | null;
-            /** Format: int64 */
             evidence_page?: number | null;
             evidence_printed_label?: string;
             evidence_text?: string;
@@ -7648,7 +7665,6 @@ export interface components {
             readonly reviewed_by: number | null;
             /** Format: date-time */
             readonly reviewed_at: string | null;
-            /** Format: int64 */
             display_order?: number;
             relations?: components["schemas"]["AdminTimelineEventRelation"][];
             readonly evidence_file: components["schemas"]["TimelineAdminEvidenceFile"] | null;
@@ -7680,9 +7696,7 @@ export interface components {
             /** Format: binary */
             image?: string;
             event_type: components["schemas"]["EventTypeEnum"];
-            /** Format: int64 */
             start_year?: number | null;
-            /** Format: int64 */
             end_year?: number | null;
             date_label?: string;
             date_precision?: components["schemas"]["DatePrecisionEnum"];
@@ -7690,14 +7704,12 @@ export interface components {
             source?: string;
             /** Format: uuid */
             evidence_asset?: string | null;
-            /** Format: int64 */
             evidence_page?: number | null;
             evidence_printed_label?: string;
             evidence_text?: string;
             /** Format: double */
             confidence?: number;
             review_status?: components["schemas"]["ReviewStatusEnum"];
-            /** Format: int64 */
             display_order?: number;
             relations?: components["schemas"]["AdminTimelineEventRelationRequest"][];
             /** Format: uuid */
@@ -7726,7 +7738,6 @@ export interface components {
             /** Format: uuid */
             evidence?: string | null;
             description?: string;
-            /** Format: int64 */
             sort_order?: number;
         };
         /**
@@ -7750,7 +7761,6 @@ export interface components {
             /** Format: uuid */
             evidence?: string | null;
             description?: string;
-            /** Format: int64 */
             sort_order?: number;
         };
         AdminTopic: {
@@ -7775,7 +7785,6 @@ export interface components {
             timeline?: unknown;
             /** Format: uri */
             hero_image?: string | null;
-            /** Format: int64 */
             curation_level?: number;
             curation?: unknown;
             readonly normalized_relations: {
@@ -7807,7 +7816,6 @@ export interface components {
             timeline?: unknown;
             /** Format: binary */
             hero_image?: string;
-            /** Format: int64 */
             curation_level?: number;
             curation?: unknown;
             editorial_status?: string;
@@ -7965,7 +7973,6 @@ export interface components {
             kind: components["schemas"]["AssetCompactKindEnum"];
             original_filename?: string;
             mime_type?: string;
-            /** Format: int64 */
             page_count?: number;
             /** Format: int64 */
             byte_size?: number;
@@ -8611,7 +8618,6 @@ export interface components {
             asset?: string | null;
             /** Format: uuid */
             source_record?: string | null;
-            /** Format: int64 */
             page_number?: number | null;
             bbox?: unknown;
             text_quote?: string;
@@ -8664,7 +8670,6 @@ export interface components {
             readonly edition_statement: string;
             /** Format: date */
             publication_date?: string | null;
-            /** Format: int64 */
             publication_year?: number | null;
             publisher?: string;
             readonly publisher_verbatim: string;
@@ -9496,7 +9501,6 @@ export interface components {
             introduction?: string;
             /** Format: uri */
             hero_image?: string | null;
-            /** Format: int64 */
             sort_order?: number;
             readonly theory_count: number;
             readonly subdiscipline_count: number;
@@ -9888,7 +9892,6 @@ export interface components {
             readonly edition_statement: string;
             /** Format: date */
             publication_date?: string | null;
-            /** Format: int64 */
             publication_year?: number | null;
             publisher?: string;
             readonly publisher_verbatim: string;
@@ -10266,9 +10269,7 @@ export interface components {
             /** Format: uuid */
             knowledge_relation?: string | null;
             readonly relation_role: string;
-            /** Format: int64 */
             page_number: number;
-            /** Format: int64 */
             page_end?: number | null;
             printed_page_label?: string;
             quote: string;
@@ -11994,16 +11995,13 @@ export interface components {
             slug: string;
             summary?: string;
             core_questions?: unknown;
-            /** Format: int64 */
             start_year?: number | null;
-            /** Format: int64 */
             end_year?: number | null;
             period_label?: string;
             readonly parent: string | null;
             readonly primary_discipline: components["schemas"]["DisciplineCompact"] | null;
             readonly related_disciplines: components["schemas"]["DisciplineCompact"][];
             status?: components["schemas"]["KnowledgePublicationStatusEnum"];
-            /** Format: int64 */
             sort_order?: number;
             readonly aliases_count: number;
             readonly work_count: number;
@@ -12038,7 +12036,6 @@ export interface components {
             readonly discipline: components["schemas"]["DisciplineCompact"];
             relation_type?: components["schemas"]["KnowledgeNodeDisciplineRelationTypeEnum"];
             discipline_specific_summary?: string;
-            /** Format: int64 */
             sort_order?: number;
             status?: components["schemas"]["KnowledgePublicationStatusEnum"];
         };
@@ -12054,7 +12051,6 @@ export interface components {
             discipline_id: string;
             relation_type?: components["schemas"]["KnowledgeNodeDisciplineRelationTypeEnum"];
             discipline_specific_summary?: string;
-            /** Format: int64 */
             sort_order?: number;
             status?: components["schemas"]["KnowledgePublicationStatusEnum"];
         };
@@ -12067,16 +12063,13 @@ export interface components {
             slug: string;
             summary?: string;
             core_questions?: unknown;
-            /** Format: int64 */
             start_year?: number | null;
-            /** Format: int64 */
             end_year?: number | null;
             period_label?: string;
             readonly parent: string | null;
             readonly primary_discipline: components["schemas"]["DisciplineCompact"] | null;
             readonly related_disciplines: components["schemas"]["DisciplineCompact"][];
             status?: components["schemas"]["KnowledgePublicationStatusEnum"];
-            /** Format: int64 */
             sort_order?: number;
             readonly aliases_count: number;
             readonly work_count: number;
@@ -12094,13 +12087,10 @@ export interface components {
             slug: string;
             summary?: string;
             core_questions?: unknown;
-            /** Format: int64 */
             start_year?: number | null;
-            /** Format: int64 */
             end_year?: number | null;
             period_label?: string;
             status?: components["schemas"]["KnowledgePublicationStatusEnum"];
-            /** Format: int64 */
             sort_order?: number;
         };
         KnowledgeNodeMergeRecord: {
@@ -12129,7 +12119,6 @@ export interface components {
             source?: string;
             /** Format: double */
             confidence?: number;
-            /** Format: int64 */
             sort_order?: number;
             status?: components["schemas"]["KnowledgePublicationStatusEnum"];
         };
@@ -12141,7 +12130,6 @@ export interface components {
             source?: string;
             /** Format: double */
             confidence?: number;
-            /** Format: int64 */
             sort_order?: number;
             status?: components["schemas"]["KnowledgePublicationStatusEnum"];
         };
@@ -12153,7 +12141,6 @@ export interface components {
             source?: string;
             /** Format: double */
             confidence?: number;
-            /** Format: int64 */
             sort_order?: number;
             status?: components["schemas"]["KnowledgePublicationStatusEnum"];
         };
@@ -12164,7 +12151,6 @@ export interface components {
             source?: string;
             /** Format: double */
             confidence?: number;
-            /** Format: int64 */
             sort_order?: number;
             status?: components["schemas"]["KnowledgePublicationStatusEnum"];
         };
@@ -12182,7 +12168,6 @@ export interface components {
         KnowledgeNodeVersion: {
             /** Format: uuid */
             readonly id: string;
-            /** Format: int64 */
             version_number: number;
             snapshot?: unknown;
             change_note?: string;
@@ -12255,7 +12240,6 @@ export interface components {
         KnowledgeRelationVersion: {
             /** Format: uuid */
             readonly id: string;
-            /** Format: int64 */
             version_number: number;
             snapshot?: unknown;
             change_note?: string;
@@ -13009,6 +12993,7 @@ export interface components {
             sources: unknown[];
         };
         ManualCommandRequest: {
+            file_choice?: components["schemas"]["SlotChoiceRequest"];
             /** Format: uuid */
             request_id: string;
             /** Format: uuid */
@@ -13370,9 +13355,7 @@ export interface components {
             license?: string;
             credit?: string;
             alt_text?: string;
-            /** Format: int64 */
             width: number;
-            /** Format: int64 */
             height: number;
             checksum: string;
             /** Format: int64 */
@@ -13405,9 +13388,7 @@ export interface components {
             license?: string;
             credit?: string;
             alt_text?: string;
-            /** Format: int64 */
             width: number;
-            /** Format: int64 */
             height: number;
             checksum: string;
             /** Format: int64 */
@@ -13435,14 +13416,10 @@ export interface components {
             /** Format: uuid */
             readonly id: string;
             kind: string;
-            /** Format: int64 */
             requested_width: number;
-            /** Format: int64 */
             width: number;
-            /** Format: int64 */
             height: number;
             checksum: string;
-            /** Format: int64 */
             byte_size: number;
             readonly url: string;
         };
@@ -13982,13 +13959,10 @@ export interface components {
             start_date?: string | null;
             /** Format: date */
             end_date?: string | null;
-            /** Format: int64 */
             start_year?: number | null;
-            /** Format: int64 */
             end_year?: number | null;
             date_label?: string;
             source?: string;
-            /** Format: int64 */
             evidence_page?: number | null;
             evidence_printed_label?: string;
             evidence_text?: string;
@@ -14021,13 +13995,10 @@ export interface components {
             start_date?: string | null;
             /** Format: date */
             end_date?: string | null;
-            /** Format: int64 */
             start_year?: number | null;
-            /** Format: int64 */
             end_year?: number | null;
             date_label?: string;
             source?: string;
-            /** Format: int64 */
             evidence_page?: number | null;
             evidence_printed_label?: string;
             evidence_text?: string;
@@ -15340,9 +15311,7 @@ export interface components {
             core_questions?: unknown;
             basic_propositions?: unknown;
             theoretical_boundary?: string;
-            /** Format: int64 */
             start_year?: number | null;
-            /** Format: int64 */
             end_year?: number | null;
             period_label?: string;
             /** Format: uuid */
@@ -15350,7 +15319,6 @@ export interface components {
             /** Format: uuid */
             primary_discipline?: string | null;
             status?: components["schemas"]["KnowledgePublicationStatusEnum"];
-            /** Format: int64 */
             sort_order?: number;
             /** Format: binary */
             cover_asset?: string;
@@ -15383,7 +15351,6 @@ export interface components {
             audience?: string;
             difficulty?: components["schemas"]["PathDifficultyEnum"];
             estimated_reading?: string;
-            /** Format: int64 */
             estimated_weeks?: number | null;
             prerequisite?: string;
             topics?: string[];
@@ -15394,7 +15361,6 @@ export interface components {
             /** Format: binary */
             cover_asset?: string;
             status?: components["schemas"]["KnowledgePublicationStatusEnum"];
-            /** Format: int64 */
             sort_order?: number;
             items?: components["schemas"]["ReadingPathItemRequest"][];
             /** Format: date-time */
@@ -15424,9 +15390,7 @@ export interface components {
             /** Format: binary */
             image?: string;
             event_type?: components["schemas"]["EventTypeEnum"];
-            /** Format: int64 */
             start_year?: number | null;
-            /** Format: int64 */
             end_year?: number | null;
             date_label?: string;
             date_precision?: components["schemas"]["DatePrecisionEnum"];
@@ -15434,14 +15398,12 @@ export interface components {
             source?: string;
             /** Format: uuid */
             evidence_asset?: string | null;
-            /** Format: int64 */
             evidence_page?: number | null;
             evidence_printed_label?: string;
             evidence_text?: string;
             /** Format: double */
             confidence?: number;
             review_status?: components["schemas"]["ReviewStatusEnum"];
-            /** Format: int64 */
             display_order?: number;
             relations?: components["schemas"]["AdminTimelineEventRelationRequest"][];
             /** Format: uuid */
@@ -15465,7 +15427,6 @@ export interface components {
             timeline?: unknown;
             /** Format: binary */
             hero_image?: string;
-            /** Format: int64 */
             curation_level?: number;
             curation?: unknown;
             editorial_status?: string;
@@ -15624,7 +15585,6 @@ export interface components {
         PatchedReadingProgressRequest: {
             /** Format: uuid */
             asset?: string;
-            /** Format: int64 */
             current_page?: number;
             /** Format: double */
             progress_ratio?: number;
@@ -16054,6 +16014,12 @@ export interface components {
         PendingSaveStopRequest: {
             action: components["schemas"]["PendingEditorialSaveActionEnum"];
         };
+        PendingTransfer: {
+            token: string;
+            filename: string;
+            received_bytes: number;
+            total_size: number;
+        };
         /**
          * @description * `create` - create
          *     * `update` - update
@@ -16068,9 +16034,7 @@ export interface components {
             original_name?: string;
             readonly aliases: string[];
             authority_status?: components["schemas"]["PersonCompactAuthorityStatusEnum"];
-            /** Format: int64 */
             birth_year?: number | null;
-            /** Format: int64 */
             death_year?: number | null;
             biography?: string;
             readonly portrait: string;
@@ -16222,7 +16186,6 @@ export interface components {
             readonly scholar_slug: string;
             relation_label?: string;
             is_representative?: boolean;
-            /** Format: int64 */
             sort_order?: number;
         };
         /**
@@ -18882,9 +18845,7 @@ export interface components {
             readonly article: unknown;
             readonly work: components["schemas"]["WorkCard"] | null;
             readonly title: string;
-            /** Format: int64 */
             page_index?: number;
-            /** Format: int64 */
             session_seconds?: number;
             /** Format: date-time */
             readonly created_at: string;
@@ -18894,9 +18855,7 @@ export interface components {
             asset?: string | null;
             /** Format: uuid */
             issue?: string | null;
-            /** Format: int64 */
             page_index?: number;
-            /** Format: int64 */
             session_seconds?: number;
         };
         ReadingList: {
@@ -18920,7 +18879,6 @@ export interface components {
             /** Format: uuid */
             work: string;
             readonly title: string;
-            /** Format: int64 */
             order?: number;
             /** Format: date-time */
             readonly created_at: string;
@@ -18950,7 +18908,6 @@ export interface components {
             audience?: string;
             difficulty?: components["schemas"]["PathDifficultyEnum"];
             estimated_reading?: string;
-            /** Format: int64 */
             estimated_weeks?: number | null;
             prerequisite?: string;
             topics?: string[];
@@ -18963,7 +18920,6 @@ export interface components {
             readonly cover_url: string;
             readonly cover_media: components["schemas"]["PublicCoverMedia"] | null;
             status?: components["schemas"]["KnowledgePublicationStatusEnum"];
-            /** Format: int64 */
             sort_order?: number;
             readonly stages: components["schemas"]["ReadingPathStage"][];
             items?: components["schemas"]["ReadingPathItem"][];
@@ -18990,9 +18946,7 @@ export interface components {
             readonly work_data: components["schemas"]["CompactTheoryWork"] | null;
             recommendation_reason?: string;
             prerequisite?: string;
-            /** Format: int64 */
             position?: number;
-            /** Format: int64 */
             reading_order?: number;
             is_required?: boolean;
             editorial_note?: string;
@@ -19004,9 +18958,7 @@ export interface components {
             /** Format: uuid */
             document_revision?: string | null;
             chapter_title?: string;
-            /** Format: int64 */
             page_start?: number | null;
-            /** Format: int64 */
             page_end?: number | null;
             printed_page_label?: string;
             status?: components["schemas"]["ReadingPathItemStatusEnum"];
@@ -19035,9 +18987,7 @@ export interface components {
             work?: string | null;
             recommendation_reason?: string;
             prerequisite?: string;
-            /** Format: int64 */
             position?: number;
-            /** Format: int64 */
             reading_order?: number;
             is_required?: boolean;
             editorial_note?: string;
@@ -19049,9 +18999,7 @@ export interface components {
             /** Format: uuid */
             document_revision?: string | null;
             chapter_title?: string;
-            /** Format: int64 */
             page_start?: number | null;
-            /** Format: int64 */
             page_end?: number | null;
             printed_page_label?: string;
             status?: components["schemas"]["ReadingPathItemStatusEnum"];
@@ -19070,7 +19018,6 @@ export interface components {
             readonly id: string;
             name: string;
             description?: string;
-            /** Format: int64 */
             position?: number;
             estimated_reading?: string;
             learning_questions?: unknown;
@@ -19083,7 +19030,6 @@ export interface components {
         ReadingPathStageRequest: {
             name: string;
             description?: string;
-            /** Format: int64 */
             position?: number;
             estimated_reading?: string;
             learning_questions?: unknown;
@@ -19095,7 +19041,6 @@ export interface components {
             /** Format: uuid */
             asset: string;
             readonly work: components["schemas"]["WorkCard"] | null;
-            /** Format: int64 */
             current_page?: number;
             /** Format: double */
             progress_ratio?: number;
@@ -19106,7 +19051,6 @@ export interface components {
         ReadingProgressRequest: {
             /** Format: uuid */
             asset: string;
-            /** Format: int64 */
             current_page?: number;
             /** Format: double */
             progress_ratio?: number;
@@ -19269,9 +19213,7 @@ export interface components {
             readonly id: string;
             placement: components["schemas"]["PlacementEnum"];
             title: string;
-            /** Format: int64 */
             item_count?: number;
-            /** Format: int64 */
             rotation_days?: number;
             rules?: unknown;
             enabled?: boolean;
@@ -19859,6 +19801,10 @@ export interface components {
                 [key: string]: boolean;
             };
             secret_values_exposed: boolean;
+        };
+        ReservedFileRequest: {
+            token: string;
+            filename: string;
         };
         RestoreHistoryPage: {
             /** Format: date-time */
@@ -21038,6 +20984,24 @@ export interface components {
         SiteStopRequest: {
             action: components["schemas"]["PendingEditorialSaveActionEnum"];
         };
+        SlotChoiceRequest: {
+            /** Format: uuid */
+            batch: string;
+            token: string;
+            /** @default false */
+            remove: boolean;
+        };
+        SlotOption: {
+            /** Format: uuid */
+            batch: string;
+            token: string;
+            filename: string;
+            status: string;
+        };
+        SlotWorkspace: {
+            options: components["schemas"]["SlotOption"][];
+            selected: components["schemas"]["SlotOption"] | null;
+        };
         SourceAdapterInputRequest: {
             key: components["schemas"]["ResearchSourceKeyEnum"];
             enabled?: boolean;
@@ -21840,9 +21804,7 @@ export interface components {
             /** Format: date */
             end_date?: string | null;
             date_precision?: components["schemas"]["DatePrecisionEnum"];
-            /** Format: int64 */
             start_year?: number | null;
-            /** Format: int64 */
             end_year?: number | null;
             date_label?: string;
             orientation?: string;
@@ -21852,7 +21814,6 @@ export interface components {
             readonly subdiscipline: components["schemas"]["TimelineNamedReference"] | null;
             readonly scholar: components["schemas"]["TimelineNamedReference"] | null;
             readonly work: components["schemas"]["TimelineWorkReference"] | null;
-            /** Format: int64 */
             evidence_page?: number | null;
             evidence_printed_label?: string;
             evidence_text?: string;
@@ -22126,9 +22087,7 @@ export interface components {
             readonly id: string;
             title: string;
             event_type: components["schemas"]["EventTypeEnum"];
-            /** Format: int64 */
             start_year?: number | null;
-            /** Format: int64 */
             end_year?: number | null;
             date_label?: string;
             review_status?: components["schemas"]["ReviewStatusEnum"];
@@ -22722,6 +22681,7 @@ export interface components {
             /** Format: uuid */
             batch_id?: string;
             expected_version?: string;
+            files?: components["schemas"]["ReservedFileRequest"][];
             policy?: components["schemas"]["UploadBatchCreateRequest"];
             label?: string;
         };
@@ -22786,11 +22746,8 @@ export interface components {
             duplicate_policy?: components["schemas"]["DuplicatePolicyEnum"];
             external_enrichment_enabled?: boolean;
             ai_suggestions_enabled?: boolean;
-            /** Format: int64 */
             expected_count?: number;
-            /** Format: int64 */
             completed_count?: number;
-            /** Format: int64 */
             failed_count?: number;
             notes?: string;
             readonly items: components["schemas"]["UploadWorkspaceItem"][];
@@ -22798,6 +22755,7 @@ export interface components {
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
+            readonly pending_files: components["schemas"]["PendingTransfer"][];
         };
         /**
          * @description * `received` - 已接收
@@ -22816,13 +22774,11 @@ export interface components {
             /** Format: int64 */
             byte_size?: number;
             status?: components["schemas"]["UploadWorkspaceItemStatusEnum"];
-            /** Format: int64 */
             stage_progress?: number;
             error_code?: string;
             error_message?: string;
             dispatch_status?: components["schemas"]["DispatchStatusEnum"];
             dispatch_task_id?: string;
-            /** Format: int64 */
             dispatch_attempts?: number;
             recognized_metadata?: unknown;
             preflight_summary?: unknown;
@@ -34691,6 +34647,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VerificationHistoryPage"];
+                };
+            };
+        };
+    };
+    ingestion_catalog_files_retrieve: {
+        parameters: {
+            query?: {
+                /** @description 按文件名查找当前账户的收件。 */
+                q?: string;
+            };
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
+            path: {
+                edition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotWorkspace"];
+                };
+            };
+        };
+    };
+    ingestion_catalog_files_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
+            path: {
+                edition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlotChoiceRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SlotChoiceRequest"];
+                "multipart/form-data": components["schemas"]["SlotChoiceRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotOption"];
+                };
+            };
+        };
+    };
+    ingestion_catalog_files_options_retrieve: {
+        parameters: {
+            query?: {
+                /** @description 按文件名查找当前账户的收件。 */
+                q?: string;
+            };
+            header: {
+                /** @description 提交当前登录编辑账户的 ID，以校验请求所属账户。 */
+                "X-Editor-Owner": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotWorkspace"];
                 };
             };
         };

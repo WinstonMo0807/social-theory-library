@@ -24423,6 +24423,175 @@
                 }
             }
         },
+        "/api/ingestion/catalog-files/{edition_id}/": {
+            "get": {
+                "operationId": "ingestion_catalog_files_retrieve",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Editor-Owner",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "提交当前登录编辑账户的 ID，以校验请求所属账户。",
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "edition_id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "按文件名查找当前账户的收件。"
+                    }
+                ],
+                "tags": [
+                    "ingestion"
+                ],
+                "security": [
+                    {
+                        "libraryCookie": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SlotWorkspace"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "ingestion_catalog_files_create",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Editor-Owner",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "提交当前登录编辑账户的 ID，以校验请求所属账户。",
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "edition_id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "ingestion"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SlotChoiceRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SlotChoiceRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SlotChoiceRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "libraryCookie": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SlotOption"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/ingestion/catalog-files/options/": {
+            "get": {
+                "operationId": "ingestion_catalog_files_options_retrieve",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Editor-Owner",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "提交当前登录编辑账户的 ID，以校验请求所属账户。",
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "按文件名查找当前账户的收件。"
+                    }
+                ],
+                "tags": [
+                    "ingestion"
+                ],
+                "security": [
+                    {
+                        "libraryCookie": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SlotWorkspace"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/ingestion/items/{item_id}/confirmation/": {
             "get": {
                 "operationId": "ingestion_items_confirmation_retrieve",
@@ -37875,9 +38044,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 32767,
+                        "minimum": 0
                     },
                     "visible": {
                         "type": "boolean"
@@ -37934,9 +38102,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 32767,
+                        "minimum": 0
                     },
                     "visible": {
                         "type": "boolean"
@@ -38180,16 +38347,14 @@
                     },
                     "start_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "end_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "period_label": {
@@ -38219,9 +38384,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "cover_asset": {
                         "type": "string",
@@ -38357,16 +38521,14 @@
                     },
                     "start_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "end_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "period_label": {
@@ -38388,9 +38550,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "cover_asset": {
                         "type": "string",
@@ -38660,9 +38821,8 @@
                     },
                     "estimated_weeks": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 32767,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "prerequisite": {
@@ -38704,9 +38864,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "stages": {
                         "type": "array",
@@ -38794,9 +38953,8 @@
                     },
                     "estimated_weeks": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 32767,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "prerequisite": {
@@ -38824,9 +38982,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "items": {
                         "type": "array",
@@ -39132,16 +39289,14 @@
                     },
                     "start_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "end_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "date_label": {
@@ -39166,9 +39321,8 @@
                     },
                     "evidence_page": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 2147483647,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "evidence_printed_label": {
@@ -39198,9 +39352,8 @@
                     },
                     "display_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "relations": {
                         "type": "array",
@@ -39315,16 +39468,14 @@
                     },
                     "start_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "end_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "date_label": {
@@ -39350,9 +39501,8 @@
                     },
                     "evidence_page": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 2147483647,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "evidence_printed_label": {
@@ -39371,9 +39521,8 @@
                     },
                     "display_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "relations": {
                         "type": "array",
@@ -39471,9 +39620,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     }
                 },
                 "required": [
@@ -39541,9 +39689,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     }
                 }
             },
@@ -39614,9 +39761,8 @@
                     },
                     "curation_level": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 32767,
+                        "minimum": 0
                     },
                     "curation": {},
                     "normalized_relations": {
@@ -39714,9 +39860,8 @@
                     },
                     "curation_level": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 32767,
+                        "minimum": 0
                     },
                     "curation": {},
                     "editorial_status": {
@@ -40224,9 +40369,8 @@
                     },
                     "page_count": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "byte_size": {
                         "type": "integer",
@@ -42250,9 +42394,8 @@
                     },
                     "page_number": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 2147483647,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "bbox": {},
@@ -42406,9 +42549,8 @@
                     },
                     "publication_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 32767,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "publisher": {
@@ -45113,9 +45255,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 32767,
+                        "minimum": 0
                     },
                     "theory_count": {
                         "type": "integer",
@@ -46339,9 +46480,8 @@
                     },
                     "publication_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 32767,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "publisher": {
@@ -47517,15 +47657,13 @@
                     },
                     "page_number": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "page_end": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 2147483647,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "printed_page_label": {
@@ -53255,16 +53393,14 @@
                     "core_questions": {},
                     "start_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "end_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "period_label": {
@@ -53297,9 +53433,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "aliases_count": {
                         "type": "integer",
@@ -53473,9 +53608,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "status": {
                         "$ref": "#/components/schemas/KnowledgePublicationStatusEnum"
@@ -53511,9 +53645,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "status": {
                         "$ref": "#/components/schemas/KnowledgePublicationStatusEnum"
@@ -53553,16 +53686,14 @@
                     "core_questions": {},
                     "start_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "end_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "period_label": {
@@ -53595,9 +53726,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "aliases_count": {
                         "type": "integer",
@@ -53681,16 +53811,14 @@
                     "core_questions": {},
                     "start_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "end_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "period_label": {
@@ -53702,9 +53830,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     }
                 },
                 "required": [
@@ -53799,9 +53926,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "status": {
                         "$ref": "#/components/schemas/KnowledgePublicationStatusEnum"
@@ -53837,9 +53963,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "status": {
                         "$ref": "#/components/schemas/KnowledgePublicationStatusEnum"
@@ -53879,9 +54004,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "status": {
                         "$ref": "#/components/schemas/KnowledgePublicationStatusEnum"
@@ -53914,9 +54038,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "status": {
                         "$ref": "#/components/schemas/KnowledgePublicationStatusEnum"
@@ -53949,9 +54072,8 @@
                     },
                     "version_number": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "snapshot": {},
                     "change_note": {
@@ -54146,9 +54268,8 @@
                     },
                     "version_number": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "snapshot": {},
                     "change_note": {
@@ -56776,6 +56897,9 @@
             "ManualCommandRequest": {
                 "type": "object",
                 "properties": {
+                    "file_choice": {
+                        "$ref": "#/components/schemas/SlotChoiceRequest"
+                    },
                     "request_id": {
                         "type": "string",
                         "format": "uuid"
@@ -58060,15 +58184,13 @@
                     },
                     "width": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "height": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "checksum": {
                         "type": "string",
@@ -58197,15 +58319,13 @@
                     },
                     "width": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "height": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "checksum": {
                         "type": "string",
@@ -58283,21 +58403,18 @@
                     },
                     "requested_width": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "width": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "height": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "checksum": {
                         "type": "string",
@@ -58305,9 +58422,8 @@
                     },
                     "byte_size": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "url": {
                         "type": "string",
@@ -60209,16 +60325,14 @@
                     },
                     "start_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "end_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "date_label": {
@@ -60231,9 +60345,8 @@
                     },
                     "evidence_page": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 2147483647,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "evidence_printed_label": {
@@ -60407,16 +60520,14 @@
                     },
                     "start_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "end_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "date_label": {
@@ -60429,9 +60540,8 @@
                     },
                     "evidence_page": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 2147483647,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "evidence_printed_label": {
@@ -64315,16 +64425,14 @@
                     },
                     "start_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "end_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "period_label": {
@@ -64346,9 +64454,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "cover_asset": {
                         "type": "string",
@@ -64459,9 +64566,8 @@
                     },
                     "estimated_weeks": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 32767,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "prerequisite": {
@@ -64489,9 +64595,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "items": {
                         "type": "array",
@@ -64574,16 +64679,14 @@
                     },
                     "start_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "end_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "date_label": {
@@ -64609,9 +64712,8 @@
                     },
                     "evidence_page": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 2147483647,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "evidence_printed_label": {
@@ -64630,9 +64732,8 @@
                     },
                     "display_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "relations": {
                         "type": "array",
@@ -64708,9 +64809,8 @@
                     },
                     "curation_level": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 32767,
+                        "minimum": 0
                     },
                     "curation": {},
                     "editorial_status": {
@@ -65208,9 +65308,8 @@
                     },
                     "current_page": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "progress_ratio": {
                         "type": "number",
@@ -66648,6 +66747,29 @@
                     "action"
                 ]
             },
+            "PendingTransfer": {
+                "type": "object",
+                "properties": {
+                    "token": {
+                        "type": "string"
+                    },
+                    "filename": {
+                        "type": "string"
+                    },
+                    "received_bytes": {
+                        "type": "integer"
+                    },
+                    "total_size": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "filename",
+                    "received_bytes",
+                    "token",
+                    "total_size"
+                ]
+            },
             "PersonAuthorityOperationEnum": {
                 "enum": [
                     "create",
@@ -66685,16 +66807,14 @@
                     },
                     "birth_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "death_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "biography": {
@@ -67241,9 +67361,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     }
                 },
                 "required": [
@@ -76116,15 +76235,13 @@
                     },
                     "page_index": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "session_seconds": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "created_at": {
                         "type": "string",
@@ -76155,15 +76272,13 @@
                     },
                     "page_index": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "session_seconds": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     }
                 }
             },
@@ -76250,9 +76365,8 @@
                     },
                     "order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "created_at": {
                         "type": "string",
@@ -76368,9 +76482,8 @@
                     },
                     "estimated_weeks": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 32767,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "prerequisite": {
@@ -76412,9 +76525,8 @@
                     },
                     "sort_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "stages": {
                         "type": "array",
@@ -76521,15 +76633,13 @@
                     },
                     "position": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "reading_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "is_required": {
                         "type": "boolean"
@@ -76561,16 +76671,14 @@
                     },
                     "page_start": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 2147483647,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "page_end": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 2147483647,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "printed_page_label": {
@@ -76641,15 +76749,13 @@
                     },
                     "position": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "reading_order": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "is_required": {
                         "type": "boolean"
@@ -76681,16 +76787,14 @@
                     },
                     "page_start": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 2147483647,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "page_end": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 2147483647,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "printed_page_label": {
@@ -76735,9 +76839,8 @@
                     },
                     "position": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "estimated_reading": {
                         "type": "string",
@@ -76776,9 +76879,8 @@
                     },
                     "position": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "estimated_reading": {
                         "type": "string",
@@ -76814,9 +76916,8 @@
                     },
                     "current_page": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "progress_ratio": {
                         "type": "number",
@@ -76845,9 +76946,8 @@
                     },
                     "current_page": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "progress_ratio": {
                         "type": "number",
@@ -77409,15 +77509,13 @@
                     },
                     "item_count": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 32767,
+                        "minimum": 0
                     },
                     "rotation_days": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 32767,
+                        "minimum": 0
                     },
                     "rules": {},
                     "enabled": {
@@ -79320,6 +79418,25 @@
                     "secret_values_exposed",
                     "summary",
                     "version"
+                ]
+            },
+            "ReservedFileRequest": {
+                "type": "object",
+                "properties": {
+                    "token": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "^[A-Za-z0-9-]{8,80}$"
+                    },
+                    "filename": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 800
+                    }
+                },
+                "required": [
+                    "filename",
+                    "token"
                 ]
             },
             "RestoreHistoryPage": {
@@ -83640,6 +83757,75 @@
                     "action"
                 ]
             },
+            "SlotChoiceRequest": {
+                "type": "object",
+                "properties": {
+                    "batch": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "token": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                    },
+                    "remove": {
+                        "type": "boolean",
+                        "default": false
+                    }
+                },
+                "required": [
+                    "batch",
+                    "token"
+                ]
+            },
+            "SlotOption": {
+                "type": "object",
+                "properties": {
+                    "batch": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "token": {
+                        "type": "string"
+                    },
+                    "filename": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "batch",
+                    "filename",
+                    "status",
+                    "token"
+                ]
+            },
+            "SlotWorkspace": {
+                "type": "object",
+                "properties": {
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SlotOption"
+                        }
+                    },
+                    "selected": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SlotOption"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "options",
+                    "selected"
+                ]
+            },
             "SourceAdapterInputRequest": {
                 "type": "object",
                 "properties": {
@@ -86388,16 +86574,14 @@
                     },
                     "start_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "end_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "date_label": {
@@ -86459,9 +86643,8 @@
                     },
                     "evidence_page": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
+                        "maximum": 2147483647,
                         "minimum": 0,
-                        "format": "int64",
                         "nullable": true
                     },
                     "evidence_printed_label": {
@@ -87410,16 +87593,14 @@
                     },
                     "start_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "end_year": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": -9223372036854775808,
-                        "format": "int64",
+                        "maximum": 32767,
+                        "minimum": -32768,
                         "nullable": true
                     },
                     "date_label": {
@@ -89494,6 +89675,12 @@
                         "type": "string",
                         "minLength": 1
                     },
+                    "files": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReservedFileRequest"
+                        }
+                    },
                     "policy": {
                         "$ref": "#/components/schemas/UploadBatchCreateRequest"
                     },
@@ -89727,21 +89914,18 @@
                     },
                     "expected_count": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "completed_count": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "failed_count": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 2147483647,
+                        "minimum": 0
                     },
                     "notes": {
                         "type": "string"
@@ -89762,12 +89946,20 @@
                         "type": "string",
                         "format": "date-time",
                         "readOnly": true
+                    },
+                    "pending_files": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PendingTransfer"
+                        },
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "created_at",
                     "id",
                     "items",
+                    "pending_files",
                     "updated_at"
                 ]
             },
@@ -89806,9 +89998,8 @@
                     },
                     "stage_progress": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 32767,
+                        "minimum": 0
                     },
                     "error_code": {
                         "type": "string",
@@ -89826,9 +90017,8 @@
                     },
                     "dispatch_attempts": {
                         "type": "integer",
-                        "maximum": 9223372036854775807,
-                        "minimum": 0,
-                        "format": "int64"
+                        "maximum": 32767,
+                        "minimum": 0
                     },
                     "recognized_metadata": {},
                     "preflight_summary": {},

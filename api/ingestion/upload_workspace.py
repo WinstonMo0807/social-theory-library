@@ -11,7 +11,7 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
 from django.utils.crypto import salted_hmac
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, extend_schema_field
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
@@ -71,8 +71,39 @@ class UploadWorkspaceItemSerializer(UploadItemSerializer):
                 "review_progress": edition.review_progress, "ocr_status": edition.ocr_status, "semantic_index_status": edition.semantic_index_status}
 
 
+class PendingTransferSerializer(serializers.Serializer):
+    token = serializers.CharField()
+    filename = serializers.CharField()
+    received_bytes = serializers.IntegerField()
+    total_size = serializers.IntegerField()
+
+
 class UploadWorkspaceBatchSerializer(UploadBatchSerializer):
     items = UploadWorkspaceItemSerializer(many=True, read_only=True)
+    pending_files = serializers.SerializerMethodField()
+
+    class Meta(UploadBatchSerializer.Meta):
+        fields = (*UploadBatchSerializer.Meta.fields, "pending_files")
+
+    @extend_schema_field(PendingTransferSerializer(many=True))
+    def get_pending_files(self, batch):
+        received = {item.processing_token for item in batch.items.all()}
+        rows = []
+        for slot in batch.file_slots.all():
+            if slot.token in received:
+                continue
+            folder = settings.NAS_INCOMING_ROOT / ".upload-chunks" / str(batch.pk) / slot.token
+            size = persisted = 0
+            try:
+                manifest = json.loads((folder / "manifest.json").read_text())
+                size = int(manifest["total_size"])
+                persisted = sum(part.stat().st_size for part in folder.glob("*.part"))
+            except (OSError, ValueError, KeyError, TypeError):
+                # No first part yet, or the final part just completed assembly.
+                pass
+            rows.append({"token": slot.token, "filename": slot.filename,
+                         "total_size": size, "received_bytes": min(size, persisted)})
+        return rows
 
 
 class UploadWorkspaceSerializer(serializers.Serializer):
@@ -90,11 +121,17 @@ class UploadWorkspaceQuerySerializer(serializers.Serializer):
     batch = serializers.UUIDField(required=False)
 
 
+class ReservedFileSerializer(serializers.Serializer):
+    token = serializers.RegexField(r"^[A-Za-z0-9-]{8,80}$")
+    filename = serializers.CharField(max_length=800)
+
+
 class UploadBatchCommandSerializer(serializers.Serializer):
     action = serializers.ChoiceField(choices=["reserve", "rename"])
     request_id = serializers.UUIDField()
     batch_id = serializers.UUIDField(required=False)
     expected_version = serializers.CharField(required=False)
+    files = ReservedFileSerializer(many=True, required=False, max_length=50)
     policy = UploadBatchCreateSerializer(required=False)
     label = serializers.CharField(max_length=240, required=False, allow_blank=True)
 
@@ -139,13 +176,13 @@ class UploadWorkspaceView(EditorialErrorMixin, AdminPrivateResponseMixin, APIVie
         rows = owned_batches(actor)
         from ingestion.services.document_stages import attach_document_stages, with_document_stage_ids
         items = with_document_stage_ids(UploadItem.objects.select_related("edition__work").prefetch_related("metadata_candidates", "edition__contributions__person"))
-        batch = get_object_or_404(rows.prefetch_related(Prefetch("items", queryset=items)), pk=query.validated_data["batch"]) if query.validated_data.get("batch") else None
+        batch = get_object_or_404(rows.prefetch_related(Prefetch("items", queryset=items), "file_slots"), pk=query.validated_data["batch"]) if query.validated_data.get("batch") else None
         if batch:
             attach_document_stages(batch.items.all())
         from ingestion.services.r2_staging import _configured
         return Response({"owner_id": str(actor.pk), "transport": "r2" if _configured() else "local",
                          "max_files": MAX_BATCH_FILES, "max_file_bytes": min(settings.MAX_UPLOAD_BYTES, 200 * 1024 * 1024),
-                         "chunk_bytes": min(settings.MAX_UPLOAD_CHUNK_BYTES, 2 * 1024 * 1024),
+                         "chunk_bytes": min(settings.MAX_UPLOAD_CHUNK_BYTES, 8 * 1024 * 1024),
                          "recent": [batch_summary(row) for row in rows[:10]],
                          "batch": UploadWorkspaceBatchSerializer(batch, context={"request": request}).data if batch else None,
                          "version": batch.updated_at.isoformat() if batch else ""})
@@ -156,7 +193,7 @@ class UploadWorkspaceView(EditorialErrorMixin, AdminPrivateResponseMixin, APIVie
         actor = owner(request, lock=True)
         incoming = UploadBatchCommandSerializer(data=request.data); incoming.is_valid(raise_exception=True)
         data = incoming.validated_data
-        if set(request.data) - {"action", "request_id", "batch_id", "expected_version", "policy", "label"}:
+        if set(request.data) - {"action", "request_id", "batch_id", "expected_version", "policy", "label", "files"}:
             raise ValidationError("上传批次请求包含未知字段。")
         request_id = str(data["request_id"])
         fingerprint = salted_hmac("upload-reservation", json.dumps(request.data, sort_keys=True, ensure_ascii=False)).hexdigest()
@@ -188,6 +225,14 @@ class UploadWorkspaceView(EditorialErrorMixin, AdminPrivateResponseMixin, APIVie
                 batch.expected_count = count; batch.save(update_fields=["expected_count", "updated_at"])
             else:
                 batch = UploadBatch.objects.create(created_by=actor, source="stl4-upload", **policy)
+            files = data.get("files", [])
+            if files:
+                if len(files) != policy["expected_count"] or len({f["token"] for f in files}) != len(files):
+                    raise ValidationError("文件清单须与预留数量一致，上传标识不得重复。")
+                from ingestion.models import CatalogUploadSlot
+                if batch.file_slots.filter(token__in=[f["token"] for f in files]).exists():
+                    raise EditConflict("文件已在此批次预留。")
+                CatalogUploadSlot.objects.bulk_create([CatalogUploadSlot(batch=batch, **f) for f in files])
         event = AuditEvent.objects.create(actor=actor, action="upload_workspace.command", object_type="UploadBatch",
             object_id=str(batch.pk), request_id=request_id, after={"batch_id": str(batch.pk), "fingerprint": fingerprint, "operation": data["action"]})
         return Response(receipt_payload(event))

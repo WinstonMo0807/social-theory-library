@@ -52,7 +52,11 @@ def _run_tracked(task, item_id: str, processor):
         with upload_execution(item_id, task_id) as acquired:
             if not acquired:
                 return {"id": str(item_id), "status": "already_running"}
-            return _run_tracked_locked(task, item_id, processor)
+            result = _run_tracked_locked(task, item_id, processor)
+        # Schedule the selected bibliography after releasing the executor lock.
+        from .catalog_uploads import settle_assignment
+        settle_assignment(item_id)
+        return result
     except UploadExecutionLost:
         return {"id": str(item_id), "status": "superseded"}
 

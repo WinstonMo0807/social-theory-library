@@ -776,3 +776,16 @@ class AuditEvent(UUIDTimeStampedModel):
     after = models.JSONField(default=dict, blank=True)
     request_ip = models.GenericIPAddressField(null=True, blank=True)
     request_id = models.CharField(max_length=120, blank=True, db_index=True)
+
+
+class CatalogUploadSlot(UUIDTimeStampedModel):
+    """One reserved transfer, optionally assigned to a catalog before a PDF arrives."""
+    batch = models.ForeignKey(UploadBatch, on_delete=models.CASCADE, related_name="file_slots")
+    token = models.CharField(max_length=80)
+    filename = models.CharField(max_length=800)
+    edition = models.ForeignKey("catalog.Edition", null=True, on_delete=models.PROTECT, related_name="upload_slots")
+    selected_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    message = models.CharField(max_length=240, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["batch", "token"], name="upload_slot_batch_token")]

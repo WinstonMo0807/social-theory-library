@@ -46,7 +46,11 @@ from .views import (
     WithdrawUploadItemView,
 )
 
+from .catalog_uploads import CatalogUploadOptions, CatalogUploadView
+
 urlpatterns = [
+    path("catalog-files/options/", CatalogUploadOptions.as_view(), name="catalog-upload-options"),
+    path("catalog-files/<uuid:edition_id>/", CatalogUploadView.as_view(), name="catalog-upload-files"),
     path("items/<uuid:item_id>/confirmation/", IntakeConfirmationView.as_view(), name="intake-confirmation"),
     path("items/<uuid:item_id>/confirmation/commands/<uuid:request_id>/", IntakeReceiptView.as_view(), name="intake-confirmation-receipt"),
     path("upload-workspace/", UploadWorkspaceView.as_view(), name="upload-workspace"),

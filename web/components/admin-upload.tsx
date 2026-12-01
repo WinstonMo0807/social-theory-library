@@ -4,7 +4,7 @@
 import { LoadingState } from "@/components/ui/loading-state";
 import { createRequestKey } from "../lib/request-key";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { UploadBatchView, type UploadDisplayRow } from "@/components/admin/workflow/upload-batch-view";
 import { ArrowRight, FileText, LoaderCircle, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -45,7 +45,7 @@ type UploadResponse = {
   rejected: { filename: string; reason: string }[];
   batch: { id: string; status: string };
 };
-type RecentBatch = {id:string;label:string;status:string;expected_count:number;completed_count:number;failed_count:number;created_at:string;items:IngestionItem[];access_policy:AccessPolicy;ocr_strategy:OcrStrategy;duplicate_policy:DuplicatePolicy;external_enrichment_enabled:boolean;ai_suggestions_enabled:boolean};
+type RecentBatch = {id:string;label:string;status:string;expected_count:number;completed_count:number;failed_count:number;created_at:string;items:IngestionItem[];pending_files?:{token:string;filename:string;total_size:number;received_bytes:number}[];access_policy:AccessPolicy;ocr_strategy:OcrStrategy;duplicate_policy:DuplicatePolicy;external_enrichment_enabled:boolean;ai_suggestions_enabled:boolean};
 
 type QueuedFile = {
   file: File;
@@ -324,12 +324,30 @@ function buildMetadataPairings(pdfFiles: QueuedFile[], metadataFiles: File[]) {
 }
 
 type UploadWorkspace = {owner_id:string;transport:"local"|"r2";max_files:number;max_file_bytes:number;chunk_bytes:number;recent:BatchSummary[];batch:RecentBatch|null;version:string};
-export function AdminUpload() {
-  const user=useAdminSession(),batchId=useSearchParams().get("batch")||"",[epoch,setEpoch]=useState(0);
+type TransferState = {batch:string;pending:boolean;count:number};
+export function AdminUpload(){
+  const user=useAdminSession(), path=usePathname(), params=useSearchParams();
+  const [epoch,setEpoch]=useState(0);
   useEffect(()=>subscribeToSessionChanges(()=>setEpoch(value=>value+1)),[]);
-  return user?<AdminUploadBody key={`${user.id}:${epoch}:${batchId}`} owner={String(user.id)} batchId={batchId}/>:<LoadingState>正在核对上传账户…</LoadingState>;
+  return user?<UploadHost key={user.id+":"+epoch} owner={String(user.id)} visible={path==="/admin/uploads"} requested={params.get("batch") || ""}/>:null;
 }
-function AdminUploadBody({owner,batchId}:{owner:string;batchId:string}) {
+
+function UploadHost({owner,visible,requested}:{owner:string;visible:boolean;requested:string}){
+  const [sessions,setSessions]=useState<Record<string,TransferState>>({});
+  const report=useCallback((key:string,state:TransferState)=>setSessions(last=>{
+    const old=last[key];
+    return old?.batch===state.batch && old.pending===state.pending && old.count===state.count ? last : {...last,[key]:state};
+  }),[]);
+  const routeKey=requested ? Object.keys(sessions).find(key=>sessions[key].batch===requested) ?? requested : "";
+  const running=Object.entries(sessions).filter(([,s])=>s.pending);
+  const keys=new Set(Object.keys(sessions).filter(key=>sessions[key].pending || sessions[key].count>0));
+  if(visible)keys.add(routeKey);
+  return <>{!visible && running.length>0 && <Link className="stl-upload-notice" href={"/admin/uploads"+(running[0][1].batch?"?batch="+running[0][1].batch:"")}>返回上传进度（{running.reduce((n,[,s])=>n+s.count,0)} 个文件）</Link>}
+    {[...keys].map(key=><div key={key} data-upload-session hidden={!visible || key!==routeKey}><AdminUploadBody owner={owner} batchId={key} report={report}/></div>)}
+  </>;
+}
+
+function AdminUploadBody({owner,batchId,report}:{owner:string;batchId:string;report:(key:string,state:TransferState)=>void}) {
   const user=useAdminSession();
   const transfer = useRef<AbortController|null>(null), paused=useRef(new Set<string>()), selecting=useRef(false), reservedTokens=useRef<string[]>([]);
   const [activeBatchId,setActiveBatchId]=useState(batchId),[preparing,setPreparing]=useState(false),[invalidFiles,setInvalidFiles]=useState<{id:string;filename:string;size:number;message:string}[]>([]);
@@ -344,6 +362,9 @@ function AdminUploadBody({owner,batchId}:{owner:string;batchId:string}) {
   async function apiUpload<T>(path:string,body:FormData,_credential?:string|null,onProgress?:(progress:UploadProgress)=>void) {
     void _credential;
     const signal=AbortSignal.any([...(transfer.current?[transfer.current.signal]:[]),AbortSignal.timeout(15*60*1000)]);
+    // Each chunk is authenticated and resolved against a batch owned by the
+    // request user. The header also pins that write to the initiating editor.
+    if (path.endsWith("/chunks/")) return rawUpload<T>(path,body,getServerSessionCredential(),onProgress,true,{signal,timeoutMs:15*60*1000,owner});
     return withPrivateOwner(owner,()=>rawUpload<T>(path,body,getServerSessionCredential(),onProgress,false,{signal,timeoutMs:15*60*1000}),signal);
   }
   async function waitForResume(item:QueuedFile) {
@@ -375,6 +396,14 @@ function AdminUploadBody({owner,batchId}:{owner:string;batchId:string}) {
   const externalEnrichmentEnabled = workspace.data?.batch?.external_enrichment_enabled??false;
   const aiSuggestionsEnabled = workspace.data?.batch?.ai_suggestions_enabled??false;
   const [pending, setPending] = useState(false);
+  useEffect(()=>report(batchId,{batch:activeBatchId,pending,count:files.length}),[batchId,activeBatchId,pending,files.length,report]);
+  useEffect(()=>()=>transfer.current?.abort(),[]);
+  useEffect(()=>{
+    if(!pending)return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
+    window.addEventListener("beforeunload",warn);
+    return ()=>window.removeEventListener("beforeunload",warn);
+  },[pending]);
   const [retryingRows,setRetryingRows]=useState(false);
   const retryLoop=useRef(false),retryAlive=useRef(true);
   useEffect(()=>{retryAlive.current=true;return()=>{retryAlive.current=false;};},[]);
@@ -575,7 +604,7 @@ function AdminUploadBody({owner,batchId}:{owner:string;batchId:string}) {
       const shouldUseChunkUpload = (item: QueuedFile) => item.file.size >= 5;
       const freshItems = waiting.filter((item) => !item.sessionId&&!item.resumeBatchId);
       reservedTokens.current=freshItems.map(item=>item.token);
-      const freshBatch = freshItems.length ? await reservation.send({action:"reserve",...(workspace.data.batch?{batch_id:workspace.data.batch.id,expected_version:workspace.data.version}:{}),policy:{expected_count:freshItems.length,label:batchLabel.trim(),access_policy:accessPolicy,ocr_strategy:ocrStrategy,duplicate_policy:duplicatePolicy,external_enrichment_enabled:externalEnrichmentEnabled,ai_suggestions_enabled:aiSuggestionsEnabled}},(requestId,batchId)=>{for(const item of freshItems)saveResumeSession(item,{requestId:batchId?undefined:requestId,batchId:batchId||"",token:item.token,chunkSize:item.chunkSize});}) : null;
+      const freshBatch = freshItems.length ? await reservation.send({action:"reserve",files:freshItems.map(item=>({token:item.token,filename:item.file.name})),...(workspace.data.batch?{batch_id:workspace.data.batch.id,expected_version:workspace.data.version}:{}),policy:{expected_count:freshItems.length,label:batchLabel.trim(),access_policy:accessPolicy,ocr_strategy:ocrStrategy,duplicate_policy:duplicatePolicy,external_enrichment_enabled:externalEnrichmentEnabled,ai_suggestions_enabled:aiSuggestionsEnabled}},(requestId,batchId)=>{for(const item of freshItems)saveResumeSession(item,{requestId:batchId?undefined:requestId,batchId:batchId||"",token:item.token,chunkSize:item.chunkSize});}) : null;
       if(freshItems.length&&!freshBatch)throw Error("批次尚未确认，请先查询原请求。");
       if(freshBatch){for(const item of freshItems){saveResumeSession(item,{batchId:freshBatch.id,token:item.token,chunkSize:item.chunkSize});updateFile(item.token,{resumeBatchId:freshBatch.id});}setActiveBatchId(freshBatch.id);reservedTokens.current=[];}
       const resumedSession = stagingSessions.find(
@@ -754,8 +783,9 @@ function AdminUploadBody({owner,batchId}:{owner:string;batchId:string}) {
             message: `已恢复 ${received.size}/${totalChunks} 个分段`,
           });
         }
-        for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex += 1) {
-          if (received.has(chunkIndex)) continue;
+        const remaining = Array.from({length:totalChunks},(_,index)=>index).filter(index=>!received.has(index));
+        const inflight = new Map<number,number>();
+        async function sendPart(chunkIndex:number) {
           await waitForResume(item);
           const start = chunkIndex * chunkSize;
           const end = Math.min(item.file.size, start + chunkSize);
@@ -781,7 +811,9 @@ function AdminUploadBody({owner,batchId}:{owner:string;batchId:string}) {
                   const now = performance.now();
                   const networkBytes = Math.max(0, loaded - previousLoaded);
                   previousLoaded = Math.max(previousLoaded, loaded);
-                  const metrics = meter.sample(completedBytes + loaded, networkBytes, now);
+                  inflight.set(chunkIndex, Math.min(chunk.size, loaded));
+                  const sent = [...inflight.values()].reduce((sum,bytes)=>sum+bytes,completedBytes);
+                  const metrics = meter.sample(sent, networkBytes, now);
                   const progress = Math.min(99, Math.round((metrics.logicalBytes / item.file.size) * 100));
                   const finalBodySent = chunkIndex === totalChunks - 1 && total > 0 && loaded >= total;
                   const retryLabel = chunkAttempt > 0 ? `，第 ${chunkAttempt + 1} 次尝试` : "";
@@ -804,6 +836,7 @@ function AdminUploadBody({owner,batchId}:{owner:string;batchId:string}) {
             }
           }
           if (!response) throw lastError instanceof Error ? lastError : new Error("文件分段上传失败。");
+          inflight.delete(chunkIndex);
           completedBytes = Math.min(item.file.size, completedBytes + chunk.size);
           const metrics = meter.sample(completedBytes, 0, performance.now());
           updateFile(item.token, {
@@ -816,13 +849,27 @@ function AdminUploadBody({owner,batchId}:{owner:string;batchId:string}) {
               ? "服务器已完成合并和校验"
               : `已完成分段 ${chunkIndex + 1}/${totalChunks}`,
           });
-          finalResponse = response;
+
           saveResumeSession(item, {
             batchId: targetBatchId,
             token: item.token,
             chunkSize,
           });
+          return response;
         }
+        // Keep one missing part as the final assembly request, including on resume.
+        const final = remaining.pop()!;
+        let partCursor=0;
+        let failed=false;
+        async function partWorker() {
+          while(!failed && partCursor<remaining.length){
+            const index=remaining[partCursor++];
+            try {await sendPart(index);} catch(error){failed=true;throw error;}
+          }
+        }
+        const parts=await Promise.allSettled(Array.from({length:Math.min(3,remaining.length)},partWorker));
+        for(const part of parts) if(part.status==="rejected")throw part.reason;
+        finalResponse=await sendPart(final);
         if (!finalResponse?.complete || !finalResponse.item) {
           throw new Error("文件分段已经发送，但服务器尚未完成合并，请重试。");
         }
@@ -1012,6 +1059,15 @@ function AdminUploadBody({owner,batchId}:{owner:string;batchId:string}) {
         : item.error_message || "文件已接收，识别状态来自后台任务。",
       primaryAction:retryAction || catalogAction,
       actions:<>{retryAction}{catalogAction}</>,
+    });
+  }
+  for (const file of workspace.data?.batch?.pending_files || []) {
+    if (files.some(row => row.token === file.token)) continue;
+    displayRows.push({
+      id:file.token, filename:file.filename, size:file.total_size, profile:"待收件", kind:"",
+      progress:file.total_size ? Math.floor(file.received_bytes * 100 / file.total_size) : 0,
+      status:"等待原文件", category:"paused", actions:null,
+      detail:"此批次已预留文件位。用原浏览器重新选择同一 PDF，可继续已保存的分段。",
     });
   }
   for(const item of invalidFiles)displayRows.push({id:item.id,filename:item.filename,size:item.size,profile:"未上传",kind:"",progress:0,status:"无法上传",category:"failed",detail:item.message,select:()=>setPreviewToken(item.id),primaryAction:<button onClick={()=>setInvalidFiles(rows=>rows.filter(row=>row.id!==item.id))}>移除</button>,actions:<button onClick={()=>setInvalidFiles(rows=>rows.filter(row=>row.id!==item.id))}>移除列表项</button>});

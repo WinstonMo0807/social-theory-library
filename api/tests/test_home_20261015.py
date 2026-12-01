@@ -73,7 +73,10 @@ def test_home_rechecks_public_targets_and_uses_published_snapshots(api_client, a
     assert [row["id"] for row in payload["topics"]] == [str(topic.pk)]
     assert [row["id"] for row in payload["scholars"]] == [str(scholar.pk)]
     assert payload["hot_searches"] == ["社会理论"]
-    assert [row["title"] for row in payload["issues"]] == [f"已发布策划{index}" for index in range(4)]
+    titles = [row["title"] for row in payload["issues"]]
+    assert titles[0] == "已发布策划0"
+    assert len(set(titles)) == len(titles) == 4
+    assert set(titles[1:]) <= {f"已发布策划{index}" for index in range(1, 5)}
     assert payload["issue"] == payload["issues"][0]
     assert payload["issue_count"] == 5
     with patch("catalog.home_views.public_layout", side_effect=AssertionError("unused layout")), \

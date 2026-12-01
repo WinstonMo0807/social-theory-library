@@ -235,6 +235,8 @@ def recover_ingestion_dispatches(*, limit: int = 100) -> dict[str, int]:
     A complete Redis snapshot proves absence, not age alone. Replay uses the
     same task identity; a duplicate delivery is excluded by session ownership.
     """
+    from ingestion.catalog_uploads import recover_assignments
+    recover_assignments(limit)
     now = timezone.now()
     stage_cutoff = now - timedelta(seconds=settings.INGESTION_STAGE_STALLED_SECONDS)
     queue_cutoff = now - timedelta(seconds=settings.INGESTION_QUEUE_STALLED_SECONDS)

@@ -24,6 +24,7 @@ from catalog.services.work_editor import save_workflow_section, WorkflowEditErro
 from catalog.workflow_serializers import WorkSectionSerializer, BibliographySectionSerializer
 from common.capabilities import Capability, has_capability
 from common.permissions import CanEditMetadata
+from ingestion.catalog_uploads import SlotChoice, select_file
 from ingestion.models import AuditEvent
 from catalog.manual_catalog_candidates import PrefillSelection, unpack_selections, record_prefills
 
@@ -90,7 +91,10 @@ class ManualFormSerializer(serializers.Serializer):
         return attrs
 
 
+
+
 class ManualCommandSerializer(serializers.Serializer):
+    file_choice = SlotChoice(required=False)
     request_id = serializers.UUIDField()
     session_id = serializers.UUIDField(required=False, allow_null=True)
     expected_version = serializers.CharField(required=False, allow_blank=True)
@@ -251,6 +255,10 @@ class ManualCatalogView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView)
             if len({(row["person_id"], row["role"]) for row in contributors}) != len(contributors): raise ValidationError("同一责任者与角色不能重复。")
             save_workflow_section(edition, "contributors", {"contributors": contributors}, actor=actor, confirm_section=False)
             edition.refresh_from_db(); edition.work.refresh_from_db()
+        if data.get("file_choice"):
+            if data["file_choice"].get("remove"):
+                raise ValidationError("新建书目只能选择关联文件。")
+            select_file(actor, edition.pk, data["file_choice"])
         shared_work = edition.work.editions.exclude(pk=edition.pk).exists()
         assistance = record_prefills(prefills, edition, session, actor, data["request_id"], shared_work=shared_work)
         path = f"/admin/library/works/{edition.work_id}"

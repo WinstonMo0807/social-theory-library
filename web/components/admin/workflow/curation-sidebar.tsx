@@ -2,10 +2,12 @@
 
 import Image from "next/image";
 import Fuse from "fuse.js";
-import Draggable from "react-draggable";
-import { BookOpen, Check, ChevronLeft, Globe2, Grip, Search } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { BookOpen, Check, ChevronLeft, Globe2, ChevronDown, Search } from "lucide-react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useAdminSession } from "@/lib/admin-session";
+import { GuideTools } from "./guide-tools";
+import { AssistantPresence } from "./assistant-presence";
 import { FILL_FIELD_LABELS } from "./field-assistant-control";
 import { useMaterialWorkspace } from "./material-assistant";
 import { suggestNextField } from "./curation-next-field";
@@ -28,13 +30,20 @@ function present(value: unknown) {
 }
 function inside(value: number, max: number) { return Math.min(Math.max(0,value),Math.max(0,max)); }
 
-export function CurationSidebar({step,stepLabel,issues,formContext,dirty,onNavigate,pageAdvice,localContent,children,pendingFills,undoFill}:{
-  pendingFills?:string[]; undoFill?:(field:string)=>void;
+export function CurationSidebar({general=false,step,stepLabel,issues,formContext,dirty,onNavigate,pageAdvice,localContent,children,pendingFills,undoFill}:{
+  general?:boolean; pendingFills?:string[]; undoFill?:(field:string)=>void;
   step:WorkflowStepKey | "manual";onNavigate:(step:WorkflowStepKey, field?:string)=>void;stepLabel:string;issues:string[];formContext:Record<string,unknown>;dirty:boolean;localContent?:ReactNode;children:ReactNode;pageAdvice?:{label:string;reason:string;action?:string;run?:()=>void;fieldLabel?:string;allowWeb?:boolean;scope?:string};
 }) {
+  const user = useAdminSession();
+  const register = useContext(AssistantPresence);
+  useLayoutEffect(()=>{
+    if (general || !register || user?.role !== "admin") return;
+    register(true);
+    return ()=>register(false);
+  },[general,register,user?.role]);
   const workspace = useMaterialWorkspace();
   const [mounted,setMounted] = useState(false);
-  const [open,setOpen] = useState(true);
+  const [open,setOpen] = useState(!general);
   const [expanded,setExpanded] = useState(false);
   const [focused,setFocused] = useState<{key:string} | null>(null);
   const [web,setWeb] = useState(false);
@@ -48,6 +57,7 @@ export function CurationSidebar({step,stepLabel,issues,formContext,dirty,onNavig
   const restoreFocus = useRef(false);
   const right = useRef(true);
   const moved = useRef(false);
+  const drag = useRef<{id:number; dx:number; dy:number} | null>(null);
   const initialized = useRef("");
   const scope = pageAdvice?.scope || step;
   const previousStep = useRef(scope);
@@ -165,23 +175,32 @@ export function CurationSidebar({step,stepLabel,issues,formContext,dirty,onNavig
     setPosition(last=>({...last,x:right.current?Math.max(0,max):0}));
   }
 
-  if (!mounted || !workspace) return null;
+  if (!mounted || !workspace || user?.role !== "admin") return null;
   return createPortal(<div className={styles.frame} ref={frame}>
-    <Draggable nodeRef={panel} bounds="parent" handle="[data-curator-grip]" position={position}
-      onStop={(_,data)=>{moved.current=true;setPosition({x:data.x,y:data.y});}}>
-      <div className={styles.panel} ref={panel} data-open={open || undefined} data-expanded={expanded || undefined}
+      <div className={styles.panel} ref={panel} style={{left:position.x,top:position.y}} data-open={open || undefined} data-expanded={expanded || undefined}
         onKeyDown={event=>{if(event.key==="Escape" && open && !event.defaultPrevented){event.stopPropagation();collapse();}}}>
-        <div className={styles.bar}>
-          <button ref={toggle} className={styles.toggle} type="button" aria-expanded={open}
-            onClick={()=>open?collapse():setOpen(true)}>
-            <Image src="/brand/stl-mark-final-r2.png" alt="" width={36} height={27} unoptimized/>
-            STL 助手
-          </button>
+        <div className={styles.bar} data-curator-grip tabIndex={0} aria-label="移动 STL Intelligent，使用左右方向键靠边"
+          onPointerDown={e=>{
+            if (!e.isPrimary || e.button!==0 || (e.target as Element).closest("button")) return;
+            drag.current={id:e.pointerId,dx:e.clientX-position.x,dy:e.clientY-position.y};
+            e.currentTarget.setPointerCapture(e.pointerId);
+            e.preventDefault();
+          }}
+          onPointerMove={e=>{
+            const start=drag.current, bounds=frame.current, box=panel.current;
+            if (!start || start.id!==e.pointerId || !bounds || !box) return;
+            moved.current=true;
+            setPosition({x:inside(e.clientX-start.dx,bounds.clientWidth-box.offsetWidth),
+                         y:inside(e.clientY-start.dy,bounds.clientHeight-box.offsetHeight)});
+          }}
+          onLostPointerCapture={()=>{drag.current=null;}}
+          onKeyDown={e=>{if(e.target===e.currentTarget && ["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();dockSide(e.key);}}}>
+          <span className={styles.toggle}><Image draggable={false} src="/brand/stl-mark-final-r2.png" alt="" width={36} height={27} unoptimized/>STL Intelligent</span>
           {expanded && <button type="button" className={styles.move} aria-label="返回单项建议" onClick={()=>{
             if (leaveField()) {restoreFocus.current=true;setExpanded(false);setWeb(false);initialized.current="";}
           }}><ChevronLeft size={17}/></button>}
-          <button type="button" className={styles.grip} data-curator-grip title="拖动助手；使用方向键移到另一侧"
-            aria-label="移动助手" onKeyDown={e=>{if (["ArrowLeft","ArrowRight","Enter"," "].includes(e.key)) {e.preventDefault();dockSide(e.key);}}}><Grip size={18}/></button>
+          <button ref={toggle} type="button" className={styles.move} aria-expanded={open} aria-label={open?"收起 STL Intelligent":"打开 STL Intelligent"}
+            onClick={()=>{if(open)collapse();else {setOpen(true);if(general)setExpanded(true);}}}><ChevronDown size={18}/></button>
         </div>
         {open && <aside className={styles.body} aria-label="智能策展建议">
           {!expanded && <section className={styles.quick} aria-label="下一项填写建议">
@@ -202,6 +221,7 @@ export function CurationSidebar({step,stepLabel,issues,formContext,dirty,onNavig
           </section>}
           {web ? children : <>
             {issues.length>0 && <details data-disclosure="collection"><summary>上次保存时发现的问题（{issues.length}）</summary><ul>{issues.map((issue,i)=><li key={i}>{issue}</li>)}</ul></details>}
+            {general && <p>{pageAdvice?.reason}</p>}
             {localContent || (fields.length>0 ? <details data-disclosure="collection" className={styles.picker}><summary>选择栏目</summary><label className={styles.search}><Search size={15} aria-hidden="true"/><input aria-label="想核对哪一项？" type="search" value={query} placeholder="搜索作者、简介等栏目" onChange={event=>setQuery(event.target.value)}/></label>
               <div className={styles.fields}>{results.map(field=><button type="button" key={field.id} aria-pressed={workspace.dock?.id===field.id}
                 disabled={workspace.disabled} onClick={()=>choose(field)}>{field.label}{field.empty?" · 待填":""}</button>)}</div>
@@ -210,17 +230,19 @@ export function CurationSidebar({step,stepLabel,issues,formContext,dirty,onNavig
           </>}
           </>}
           {!web && <div ref={setHost}/>}
+          {expanded && !general && !web && <details data-disclosure="collection"><summary>本页字段与材料清单</summary>
+            <GuideTools terms={stepLabel+" 原文 来源 依据 题名"}/></details>}
           {applied && undoFill && <div className={styles.receipt} key={applied}><Check size={15}/><span role="status">{labels[applied]}已填入草稿</span>
             <button type="button" disabled={workspace.disabled} onClick={()=>undoFill(applied)}>撤销</button></div>}
           {!expanded && <footer className={styles.quickActions}>
             {(!pageAdvice || pageAdvice.allowWeb) && <button type="button" onClick={()=>showTools(true)}><Globe2 size={15}/>联网比对</button>}
             {pageAdvice && selected && pageAdvice.fieldLabel && <button type="button" className={styles.primary} onClick={()=>showTools()}>查看依据</button>}
+            {general && <button type="button" onClick={()=>showTools()}>检查当前页面</button>}
             {pageAdvice ? (!selected || !pageAdvice.fieldLabel) && pageAdvice.run && <button type="button" className={styles.primary} onClick={reviewNext}>{pageAdvice.action}</button> :
               <button type="button" className={styles.primary} onClick={()=>selected || !next ? showTools() : reviewNext()}>{selected || !next ? "查看依据" : "核对" + next.label}</button>}
             <button type="button" onClick={collapse}>稍后</button>
           </footer>}
         </aside>}
       </div>
-    </Draggable>
   </div>,document.body);
 }
