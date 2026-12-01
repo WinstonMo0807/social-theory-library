@@ -225,9 +225,9 @@ server {
             gzip_vary on;
             gzip_proxied any;
         }
-        location ~ ^/api/catalog/discovery-search/[0-9a-f-]+/(?:context/)?$ {
+        location ~ ^/api/catalog/discovery-search/(?:first-page/|[0-9a-f-]+/(?:context/)?)$ {
             proxy_pass http://api:8000;
-            # Compress authorized status and context reads before tunnel transit.
+            # The reader-only first page omits the creation token. Compress it and subsequent reads.
             # Keep the application's private, no-store header.
             gzip on;
             gzip_comp_level 3;

@@ -3784,6 +3784,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/catalog/discovery-search/first-page/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 提交检索并读取首批原文。后台仍在检索时，按 Location 读取进度。 */
+        post: operations["catalog_discovery_search_first_page_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/catalog/evidence-curation/{object_type}/{object_id}/": {
         parameters: {
             query?: never;
@@ -33199,6 +33216,39 @@ export interface operations {
                 "application/json": components["schemas"]["DiscoveryRetryRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["DiscoveryRetryRequest"];
                 "multipart/form-data": components["schemas"]["DiscoveryRetryRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoveryResponse"];
+                };
+            };
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoveryResponse"];
+                };
+            };
+        };
+    };
+    catalog_discovery_search_first_page_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscoveryCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DiscoveryCreateRequest"];
+                "multipart/form-data": components["schemas"]["DiscoveryCreateRequest"];
             };
         };
         responses: {

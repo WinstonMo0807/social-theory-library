@@ -188,13 +188,17 @@ def _check_admission(owner, now):
         raise Throttled(wait=5, detail="请先等待或取消当前检索。")
 
 
-def create_session(request, query: str, filters: dict) -> tuple[DiscoverySearchSession, str]:
-    # Serialize admission across web workers, but never hold an HTTP request in
-    # a wait queue. The shared cache lock expires even if the process is lost.
-    with capacity_slot("discovery-admission", limit=1, timeout=10) as acquired:
-        if not acquired:
-            raise Throttled(wait=1, detail="正在接收其他检索，请稍后重试。")
-        return _create_session(request, query, filters)
+def create_session(request, query: str, filters: dict, *, retry_admission=False) -> tuple[DiscoverySearchSession, str]:
+    # Simultaneous submissions can collide on the short admission lock. Retry
+    # only before creating a session, never an insert or a Celery submission.
+    attempts = 3 if retry_admission else 1
+    for attempt in range(attempts):
+        with capacity_slot("discovery-admission", limit=1, timeout=10) as acquired:
+            if acquired:
+                return _create_session(request, query, filters)
+        if attempt + 1 < attempts:
+            time.sleep(0.035)
+    raise Throttled(wait=1, detail="正在接收其他检索，请稍后重试。")
 
 
 def _create_session(request, query: str, filters: dict) -> tuple[DiscoverySearchSession, str]:
@@ -246,13 +250,13 @@ _first_page_slot = BoundedSemaphore(1)
 _FIRST_PAGE_WAIT = 1.8
 
 
-def first_page_session(request, session):
+def first_page_session(request, session, *, max_wait=_FIRST_PAGE_WAIT):
     if (not request.META.get("wsgi.multithread") or session.status not in ACTIVE or session.expansion_count
             or (session.channels.get("passages") or {}).get("status") not in ("pending", "running")
             or (session.results or {}).get("passages") or not _first_page_slot.acquire(blocking=False)):
         return session
     try:
-        deadline = time.monotonic() + _FIRST_PAGE_WAIT
+        deadline = time.monotonic() + max_wait
         current = DiscoverySearchSession.objects.filter(pk=session.pk, generation=session.generation,
                                                        expires_at__gt=timezone.now())
         while (remaining := deadline - time.monotonic()) > 0:

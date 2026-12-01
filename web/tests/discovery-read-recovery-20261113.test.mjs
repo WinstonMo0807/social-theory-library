@@ -1,7 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ApiRequestError } from "../lib/api.ts";
-import { canRetryDiscoveryRead, readDiscoverySearch } from "../lib/api/discovery.client.ts";
+import { canRetryDiscoveryRead, createDiscoverySearch, readDiscoverySearch } from "../lib/api/discovery.client.ts";
+
+test("the reader submits a query once and accepts original passages with the receipt", async t => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push([new URL(String(url), "https://example.test").pathname, options.method]);
+    return Response.json({ id: "receipt", passages: [{ excerpt: "原文" }] }, { status: 202 });
+  });
+  const result = await createDiscoverySearch("原文材料", {});
+  assert.equal(result.passages[0].excerpt, "原文");
+  assert.equal(calls.length, 1);
+  assert.match(calls[0][0], /\/discovery-search\/first-page\/$/);
+  assert.equal(calls[0][1], "POST");
+});
 
 test("only the first results read asks the origin to wait", async t => {
   const reads = [];

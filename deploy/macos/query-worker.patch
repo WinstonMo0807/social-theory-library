@@ -1,0 +1,5 @@
+--- service.py
++++ service.py
+@@ -121,1 +121,1 @@
+-            args=[py,'-m','celery','-A','config','worker','--loglevel=INFO','--concurrency=1',
++            args=[py,'-m','celery','-A','config','worker','--loglevel=INFO','--concurrency=2' if name=='query' else '--concurrency=1',

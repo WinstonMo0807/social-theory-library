@@ -28,7 +28,7 @@ async function request<T>(path: string, options: RequestInit = {}, accessToken =
   return apiRequest<T>(path, { ...options, headers, signal: AbortSignal.timeout(readOnly ? 45000 : 25000), cache: "no-store" }, getServerSessionCredential(), readOnly);
 }
 export function createDiscoverySearch(q: string, filters: DiscoveryFilters) {
-  return request<DiscoverySearch>(endpoint, { method: "POST", body: JSON.stringify({ q, filters }) });
+  return request<DiscoverySearch>(endpoint + "first-page/", { method: "POST", body: JSON.stringify({ q, filters }) });
 }
 export function readDiscoverySearch(id: string, accessToken: string, options: { cursor?: string; limit?: number; sort?: DiscoverySort; firstPage?: boolean } = {}) {
   const params = new URLSearchParams();

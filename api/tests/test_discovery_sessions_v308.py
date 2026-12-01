@@ -70,6 +70,59 @@ def request(user=None, token=""):
     return SimpleNamespace(user=user or AnonymousUser(), headers={"X-Discovery-Token": token})
 
 
+@pytest.mark.parametrize("first_page", [False, True])
+def test_create_returns_the_owner_session_once_with_normal_source_checks(reader_user, admin_user, first_page, monkeypatch):
+    from rest_framework.test import APIClient
+    from catalog import discovery_views
+
+    _, _, _, docs = fixture_source(7)
+    session = make_session(docs, owner=reader_user)
+    created = []
+
+    def create(request, query, filters, *, retry_admission):
+        assert retry_admission == first_page
+        created.append(request.user.pk)
+        return session, "legacy-token"
+
+    monkeypatch.setattr(discovery_views, "create_session", create)
+    client = APIClient()
+    path = "/api/catalog/discovery-search/" + ("first-page/" if first_page else "")
+    assert client.post(path, {"q": "原文材料"}, format="json").status_code in (401, 403)
+    client.force_authenticate(reader_user)
+    response = client.post(path, {"q": "原文材料"}, format="json")
+    assert response.status_code == (200 if first_page else 202) and created == [reader_user.pk]
+    assert ("access_token" in response.data) is not first_page
+    assert "private" in response["Cache-Control"] and "no-store" in response["Cache-Control"]
+    assert response.data["passages"] == client.get(response["Location"]).data["passages"]
+    assert len(response.data["passages"]) == 6
+    client.force_authenticate(admin_user)
+    assert client.get(response["Location"]).status_code == 404
+
+
+def test_first_page_returns_a_continuation_if_passages_are_still_pending(reader_user, monkeypatch):
+    from rest_framework.test import APIClient
+    from catalog import discovery_views
+
+    session = make_session(owner=reader_user, status="queued")
+    monkeypatch.setattr(discovery_views, "create_session", lambda *a, **kw: (session, "private"))
+    client = APIClient()
+    client.force_authenticate(reader_user)
+    page = client.post("/api/catalog/discovery-search/first-page/", {"q": "原文材料"}, format="json")
+    assert page.status_code == 202 and not page.data["passages"] and "access_token" not in page.data
+    assert page["Location"].endswith(f"/{session.pk}/")
+
+
+def test_admission_rechecks_a_busy_lock_without_resubmitting(monkeypatch):
+    from contextlib import nullcontext
+    slots = iter([False, False, True])
+    inserts = []
+    monkeypatch.setattr(sessions, "capacity_slot", lambda *a, **kw: nullcontext(next(slots)))
+    monkeypatch.setattr(sessions.time, "sleep", lambda delay: None)
+    monkeypatch.setattr(sessions, "_create_session", lambda *args: inserts.append(args) or ("session", "token"))
+    assert sessions.create_session(None, "原文材料", {}, retry_admission=True) == ("session", "token")
+    assert len(inserts) == 1
+
+
 def test_first_read_waits_for_the_same_session_and_checks_access_again(monkeypatch):
     session = make_session(status="running")
     session.channels["passages"]["status"] = "running"

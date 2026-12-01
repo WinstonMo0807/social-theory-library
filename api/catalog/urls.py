@@ -33,7 +33,7 @@ from .curation_decision_views import CurationDecisionView, CurationDecisionRecei
 from .manual_catalog_candidates import ManualCatalogCandidatesView
 from .supporting_material_views import SupportingMaterialsView, SupportingReceiptView
 from .discovery_index_views import DiscoveryIndexView
-from .discovery_views import (DiscoverySearchView, DiscoverySearchDetailView, DiscoverySearchExpandView,
+from .discovery_views import (DiscoverySearchView, DiscoverySearchFirstPageView, DiscoverySearchDetailView, DiscoverySearchExpandView,
     DiscoverySearchCancelView, DiscoverySearchContextView, DiscoverySearchRetryView, DiscoverySearchRemoveDocumentView, LegacyDiscoverySearchView)
 from .curation_queue_views import CurationDraftQueueView
 from .today_work_views import AdminSearchView, TodayWorkView, WorkNoticesView
@@ -986,6 +986,8 @@ urlpatterns = [
     path("semantic-search/", SemanticSearchView.as_view(), name="semantic-search"),
     path("viewpoint-search/", LegacyDiscoverySearchView.as_view(), name="viewpoint-search"),
     path("discovery-search/", DiscoverySearchView.as_view(), name="discovery-search"),
+    path("discovery-search/first-page/", DiscoverySearchFirstPageView.as_view(),
+         name="discovery-search-first-page"),
     path("discovery-search/<uuid:session_id>/", DiscoverySearchDetailView.as_view(), name="discovery-search-detail"),
     path("discovery-search/<uuid:session_id>/expand/", DiscoverySearchExpandView.as_view(), name="discovery-search-expand"),
     path("discovery-search/<uuid:session_id>/cancel/", DiscoverySearchCancelView.as_view(), name="discovery-search-cancel"),

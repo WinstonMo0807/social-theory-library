@@ -65,7 +65,7 @@ VERIFIED_NAMES = {
     "catalog-feedback", "catalog-admin-public-feedback", "catalog-admin-public-feedback-detail",
     "catalog-home", "catalog-welcome", "global-search",
     "admin-discovery-index",
-    "discovery-search", "discovery-search-detail", "discovery-search-expand", "discovery-search-cancel", "discovery-search-retry", "discovery-search-context", "discovery-search-remove-document",
+    "discovery-search", "discovery-search-first-page", "discovery-search-detail", "discovery-search-expand", "discovery-search-cancel", "discovery-search-retry", "discovery-search-context", "discovery-search-remove-document",
     "admin-curation-sources", "admin-evidence-curation", "admin-evidence-curation-publish", "public-evidence-curation",
     "admin-scholar-relation-list", "admin-scholar-relation-detail", "admin-scholar-relation-publish", "admin-scholar-relation-archive", "public-scholar-relation-list",
     "admin-curation-drafts", "admin-today-work", "admin-global-search", "admin-work-notices",

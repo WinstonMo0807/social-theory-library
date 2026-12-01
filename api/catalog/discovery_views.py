@@ -2,7 +2,7 @@ from time import perf_counter
 
 from common.permissions import CanReadLibrary
 from django.utils.cache import patch_vary_headers
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import serializers
 from catalog.media_views import PublicCoverMediaSerializer
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -311,19 +311,44 @@ class DiscoveryView(APIView):
 
 
 class DiscoverySearchView(DiscoveryView):
+    include_first_page = False
+
     @extend_schema(request=DiscoveryCreateSerializer, responses={202: DiscoveryResponseSerializer})
     def post(self, request):
         serializer = DiscoveryCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        session, token = create_session(request, data["q"], normalize_filters(data["filters"]))
+        start = perf_counter()
+        session, token = create_session(request, data["q"], normalize_filters(data["filters"]),
+                                        retry_admission=self.include_first_page)
+        admitted = perf_counter()
+        if self.include_first_page:
+            # Admission and enqueue have already committed. A busy HTTP worker
+            # can return the same session immediately; subsequent GETs resume it.
+            session = first_page_session(request, session, max_wait=2.4)
+        current = perf_counter()
         payload = self.payload(request, session)
-        payload["access_token"] = token
+        if not self.include_first_page:
+            payload["access_token"] = token
         payload["status_url"] = f"/api/catalog/discovery-search/{session.id}/"
         payload["api_version"] = api_version()
         payload["canonical_endpoint"] = CANONICAL_DISCOVERY_ENDPOINT
-        response = Response(payload, status=202, headers={"Location": payload["status_url"]})
+        ready = self.include_first_page and (payload["passages"] or payload["task_progress"]["terminal"])
+        response = Response(payload, status=200 if ready else 202, headers={"Location": payload["status_url"]})
+        response["Server-Timing"] = (
+            f"stl_admit;dur={(admitted - start) * 1000:.1f}, "
+            f"stl_wait;dur={(current - admitted) * 1000:.1f}, "
+            f"stl_materialize;dur={(perf_counter() - current) * 1000:.1f}"
+        )
         return annotate_response(response, canonical_endpoint=CANONICAL_DISCOVERY_ENDPOINT)
+
+
+@extend_schema_view(post=extend_schema(
+    request=DiscoveryCreateSerializer, responses={200: DiscoveryResponseSerializer, 202: DiscoveryResponseSerializer},
+    description="提交检索并读取首批原文。后台仍在检索时，按 Location 读取进度。",
+))
+class DiscoverySearchFirstPageView(DiscoverySearchView):
+    include_first_page = True
 
 
 class DiscoverySearchDetailView(DiscoveryView):
