@@ -109,11 +109,15 @@ img {
   padding: 9px var(--stl-space-admin);
   background: var(--ink);
   color: var(--stl-ink-inverse);
+  clip-path: inset(50%);
+  pointer-events: none;
   transform: translateY(-160%);
   transition: transform var(--stl-motion-navigation) var(--ease-out);
 }
 
 .skip-link:focus {
+  clip-path: none;
+  pointer-events: auto;
   transform: translateY(0);
 }
 
