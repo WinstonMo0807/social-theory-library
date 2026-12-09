@@ -7,7 +7,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from common.capabilities import Capability, has_capability
 from common.recycle import RECYCLE_MODELS
 from catalog.models import RecycleEntry, Edition, Work, Person, ScholarProfile
-from ingestion.models import AuditEvent, UploadItem, ProcessingJob
+from ingestion.models import AuditEvent, CatalogUploadSlot, UploadBatch, UploadItem, ProcessingJob
 
 
 def require_editor(actor):
@@ -62,6 +62,15 @@ def recycle_object(obj, *, actor, kind, name, reason=""):
         raise ValidationError("该对象不支持移入回收站。")
     from catalog.services.curation_projects import protect_related_object
     protect_related_object(obj, actor, lock=True)
+    slot = None
+    if isinstance(obj, UploadItem):
+        from ingestion.catalog_uploads import transfer_token
+        # Selection takes the batch and slot locks before locking the receipt.
+        UploadBatch.all_objects.select_for_update().only("pk").get(pk=obj.batch_id)
+        receipt = UploadItem.all_objects.only("processing_token").get(pk=obj.pk)
+        slot = CatalogUploadSlot.objects.select_for_update().filter(
+            batch_id=obj.batch_id, token=transfer_token(receipt)
+        ).first()
     obj = type(obj).all_objects.select_for_update().get(pk=obj.pk)
     if label == "catalog.theoryschool":
         raise ValidationError("旧理论流派须保留来源身份，删除请通过规范映射迁移处理。")
@@ -121,6 +130,11 @@ def recycle_object(obj, *, actor, kind, name, reason=""):
 
     if isinstance(obj, UploadItem):
         # Removing an intake receipt never withdraws an existing published holding.
+        if slot is not None:
+            before["catalog_file_selection"] = {
+                "token": slot.token, "edition_id": str(slot.edition_id) if slot.edition_id else None,
+            }
+            slot.delete()
         obj.status, obj.workflow_state, obj.processing_token = "deleted", "archived", ""
         obj.save(update_fields=["status", "workflow_state", "processing_token", "updated_at"])
         ProcessingJob.objects.filter(upload_item=obj, status__in=["pending", "running", "paused"]).update(

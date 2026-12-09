@@ -87,7 +87,8 @@ class UploadWorkspaceBatchSerializer(UploadBatchSerializer):
 
     @extend_schema_field(PendingTransferSerializer(many=True))
     def get_pending_files(self, batch):
-        received = {item.processing_token for item in batch.items.all()}
+        from ingestion.catalog_uploads import transfer_token
+        received = {transfer_token(item) for item in batch.items.all()}
         rows = []
         for slot in batch.file_slots.all():
             if slot.token in received:

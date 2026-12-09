@@ -203,6 +203,10 @@ def select_file(actor, edition_id, data):
     if data["remove"]:
         if not slot or slot.edition_id != edition.pk or (item and item.edition_id):
             raise EditConflict("当前关联已变化，请刷新。")
+        if item is not None:
+            # The receipt itself now appears in the picker, including legacy UUID receipts.
+            slot.delete()
+            return choice(batch.pk,token,slot.filename,"已撤回选择")
         slot.edition = None
         slot.selected_by = None
         slot.message = ""
