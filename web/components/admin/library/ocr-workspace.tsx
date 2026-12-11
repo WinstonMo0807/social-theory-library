@@ -65,7 +65,7 @@ function Workspace({ assetId, ownerId, canEdit, canPublish }: { assetId: string;
   const stale = Boolean(draft && state && (draft.expected !== state.expected_revision || draft.source !== detail?.source_fingerprint));
   const edit = canEdit && state?.asset.source_current && detail?.parsed && !busy;
   const row = state?.pages.find(item => item.pdf_page === page);
-  const thumbs = useMappingThumbnails(fileUrl, (state?.pages || []).slice(0, 8).map(item => item.pdf_page).join(","));
+  const thumbs = useMappingThumbnails(fileUrl, (state?.pages || []).slice(0, 8).map(item => item.pdf_page).join(","), true, ownerId ?? undefined);
   const difference = correctionDiff(detail?.original_text ?? "", text);
 
   function change(update: Partial<Draft>) {

@@ -405,14 +405,15 @@ export function PdfContinuousViewer({
     async function loadDocument() {
       setFailure("");
       const pdfjs = await import("pdfjs-dist");
+      if (cancelled) return;
       pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
       loadingTask = pdfjs.getDocument({
         url,
         withCredentials: false,
         disableStream: true,
         disableAutoFetch: true,
-        // Larger bounded ranges avoid hundreds of 64 KiB requests for scanned books.
-        rangeChunkSize: 1024 * 1024,
+        // Bound the bytes needed to open a scanned page over the public tunnel.
+        rangeChunkSize: 256 * 1024,
         enableXfa: true,
         cMapUrl: "/pdfjs/cmaps/",
         cMapPacked: true,

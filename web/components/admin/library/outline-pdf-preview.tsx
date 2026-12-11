@@ -4,7 +4,8 @@
 import { LoadingState } from "@/components/ui/loading-state";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus } from "lucide-react";
-import { apiBlob, getServerSessionCredential, subscribeToSessionChanges } from "@/lib/api";
+import { subscribeToSessionChanges } from "@/lib/api";
+import { apiEndpoint } from "@/lib/runtime-api";
 import { withPrivateOwner } from "@/lib/api/private-owner";
 import { PdfCanvas } from "@/components/pdf-canvas";
 import type { OutlineAsset } from "@/lib/api/curation-workspace.client";
@@ -31,15 +32,31 @@ export function OutlinePdfPreview({ asset, ownerId, page, setPage, navigationTar
   };
   const onLoad = useCallback((count: number) => setActualPages(count), []);
   useEffect(() => {
-    let alive = true, objectUrl = "";
-    const clear = () => { alive = false; if (objectUrl) URL.revokeObjectURL(objectUrl); setFile(null); onFileReady?.(""); };
+    const controller = new AbortController();
+    const clear = () => {
+      controller.abort();
+      setFile(null);
+      onFileReady?.("");
+    };
     const unsubscribe = subscribeToSessionChanges(clear);
-    void withPrivateOwner(ownerId, () => apiBlob(asset.preview_url, getServerSessionCredential())).then(blob => {
-      if (!alive) return;
-      objectUrl = URL.createObjectURL(blob); setFile({ key, url: objectUrl }); setError(""); onFileReady?.(objectUrl);
-    }).catch((reason: unknown) => { if (alive) setError(reason instanceof Error ? reason.message : "阅读文件暂时无法预览。"); });
-    return () => { alive = false; unsubscribe(); if (objectUrl) URL.revokeObjectURL(objectUrl); onFileReady?.(""); };
-  }, [ownerId, asset.preview_url, key, attempt, onFileReady]);
+    const previewUrl = apiEndpoint(`/distribution/admin/assets/${encodeURIComponent(asset.id)}/preview/`);
+    void withPrivateOwner(ownerId, async () => {
+      const response = await fetch(previewUrl, {
+        method: "HEAD", credentials: "include", cache: "no-store",
+        headers: { "X-Editor-Owner": ownerId }, signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(`阅读文件暂时无法预览（${response.status}）。`);
+      return previewUrl;
+    }, controller.signal).then(url => {
+      if (controller.signal.aborted) return;
+      setFile({ key, url });
+      setError("");
+      onFileReady?.(url);
+    }).catch((reason: unknown) => {
+      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "阅读文件暂时无法预览。");
+    });
+    return () => { controller.abort(); unsubscribe(); onFileReady?.(""); };
+  }, [ownerId, asset.id, asset.preview_url, key, attempt, onFileReady]);
   if(loadOnly)return error?<div className={styles.notice} role="alert"><p>{error}</p><button type="button" onClick={()=>{setError("");setAttempt(value=>value+1);}}>重新读取 PDF 缩略图</button></div>:null;
   return <section ref={previewRef} className={styles.preview} data-preview-layout={layout} aria-label="对应页面预览">
     <header><h2>{layout==="ocr"?"页面图像":"对应页面预览"}</h2><span>PDF 第 {page} 页 / 共 {total || "—"} 页</span></header>
@@ -57,7 +74,7 @@ export function OutlinePdfPreview({ asset, ownerId, page, setPage, navigationTar
     {displayError?<p className={styles.caption} role="status">{displayError}</p>:null}
     {error ? <div className={styles.notice} role="alert"><p>{error}</p><button type="button" onClick={() => { setError(""); setAttempt(value => value + 1); }}>重新读取 PDF</button></div> : !url ? <LoadingState role="status" className={styles.notice}>正在读取当前文件……</LoadingState> :
       page > total && total > 0 ? <p role="alert" className={styles.notice}>所选页超出实际 PDF 页数，请校准节点。</p> :
-        <div className={styles.canvas} data-pdf-canvas data-navigation={Boolean(navigationTarget)}><PdfCanvas key={url} url={url} page={page} zoom={zoom} sourceWidth={0} sourceHeight={0} canonicalBlocks={[]} highlights={[]} onDocumentLoad={onLoad} navigationTarget={navigationTarget} /></div>}
+        <div className={styles.canvas} data-pdf-canvas data-navigation={Boolean(navigationTarget)}><PdfCanvas key={url} url={url} withCredentials editorOwner={ownerId} page={page} zoom={zoom} sourceWidth={0} sourceHeight={0} canonicalBlocks={[]} highlights={[]} onDocumentLoad={onLoad} navigationTarget={navigationTarget} /></div>}
     {navigationTarget?<p className={styles.caption}>左侧金色标记对应跳转高度。</p>:null}
   </section>;
 }

@@ -77,8 +77,8 @@ function MappingWorkspace({ assetId, ownerId, canEdit, canPublish, canRetry, can
     && (!query || `${row.pdf_page} ${row.labels.join(" ")} ${row.note}`.includes(query))), [data, section, onlyUnconfirmed, duplicateFilter, query]);
   const totalPages = Math.max(1, Math.ceil(filtered.length / 8)), visiblePage = Math.min(tablePage, totalPages);
   const visible = filtered.slice((visiblePage - 1) * 8, visiblePage * 8);
-  const thumbs = useMappingThumbnails(fileUrl, visible.map(row => row.pdf_page).join(","));
-  const duplicateThumbs=useMappingThumbnails(fileUrl,modal==="duplicate"?duplicateDraft.map(row=>row.pdf_page).join(","):"");
+  const thumbs = useMappingThumbnails(fileUrl, visible.map(row => row.pdf_page).join(","), true, ownerId ?? undefined);
+  const duplicateThumbs=useMappingThumbnails(fileUrl,modal==="duplicate"?duplicateDraft.map(row=>row.pdf_page).join(","):"", true, ownerId ?? undefined);
   const dirty = draft !== null;
   const formDirty = (modal === "segment" || modal === "missing" || modal === "duplicate") && formBaseline !== JSON.stringify(modal === "segment" ? segment : modal === "missing" ? missing : [duplicateDraft,duplicateMode,duplicateNote]);
   useUnsavedForm(dirty || formDirty, false);

@@ -47,6 +47,7 @@ export function PdfCanvas({
   onDocumentLoad,
   navigationTarget,
   withCredentials = false,
+  editorOwner,
 }: {
   url: string;
   page: number;
@@ -58,6 +59,7 @@ export function PdfCanvas({
   onDocumentLoad: (pages: number) => void;
   navigationTarget?: [number, number];
   withCredentials?: boolean;
+  editorOwner?: string;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -106,10 +108,13 @@ export function PdfCanvas({
       setFailure("");
       setStatus("正在载入 PDF……");
       const pdfjs = await import("pdfjs-dist");
+      if (cancelled) return;
       pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
       loadingTask = pdfjs.getDocument({
         url,
         withCredentials,
+        httpHeaders: editorOwner ? { "X-Editor-Owner": editorOwner } : undefined,
+        rangeChunkSize: 256 * 1024,
         disableStream: true,
         disableAutoFetch: true,
         enableXfa: true,
@@ -139,7 +144,7 @@ export function PdfCanvas({
         void loadedDocument.destroy();
       }
     };
-  }, [onDocumentLoad, url, withCredentials]);
+  }, [onDocumentLoad, url, withCredentials, editorOwner]);
 
   useEffect(() => {
     if (!document || !canvasRef.current) return;

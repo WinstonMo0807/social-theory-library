@@ -47,7 +47,10 @@ type UploadResponse = {
 };
 type RecentBatch = {id:string;label:string;status:string;expected_count:number;completed_count:number;failed_count:number;created_at:string;items:IngestionItem[];pending_files?:{token:string;filename:string;total_size:number;received_bytes:number}[];access_policy:AccessPolicy;ocr_strategy:OcrStrategy;duplicate_policy:DuplicatePolicy;external_enrichment_enabled:boolean;ai_suggestions_enabled:boolean};
 
+type UploadTransport = "local" | "r2";
+
 type QueuedFile = {
+  transport?: UploadTransport;
   file: File;
   token: string;
   status: "waiting" | "uploading" | "accepted" | "failed" | "paused";
@@ -237,7 +240,7 @@ function fileFingerprint(file: File) {
   return `${file.name}:${file.size}:${file.lastModified}`;
 }
 
-type ResumeSession = {requestId?:string;batchId:string;token:string;updatedAt:number;chunkSize:number};
+type ResumeSession = {transport?:UploadTransport;requestId?:string;batchId:string;token:string;updatedAt:number;chunkSize:number};
 // Persist only an owner-scoped content digest and opaque resume identifiers.
 // The previous unscoped store is deliberately not imported into any account.
 function loadResumeSessions(owner:string):Record<string,ResumeSession> {
@@ -253,7 +256,7 @@ function persistResume(owner:string,fingerprint:string|undefined,session:Omit<Re
 }
 function reconcileReservation(owner:string,requestId:string,batchId:string|null){
   const sessions=loadResumeSessions(owner);
-  for(const [fingerprint,session] of Object.entries(sessions))if(session.requestId===requestId){if(batchId)persistResume(owner,fingerprint,{batchId,token:session.token,chunkSize:session.chunkSize});else persistResume(owner,fingerprint,null);}
+  for(const [fingerprint,session] of Object.entries(sessions))if(session.requestId===requestId){if(batchId)persistResume(owner,fingerprint,{batchId,token:session.token,chunkSize:session.chunkSize,transport:session.transport});else persistResume(owner,fingerprint,null);}
 }
 async function contentFingerprint(owner:string,file:File) {
   if(!globalThis.crypto?.subtle)return undefined;
@@ -371,7 +374,7 @@ function AdminUploadBody({owner,batchId,report}:{owner:string;batchId:string;rep
     transfer.current?.signal.throwIfAborted();
     while(paused.current.has(item.token)){updateFile(item.token,{status:"paused",message:"上传已暂停，已确认分段保留"});await new Promise<void>(resolve=>setTimeout(resolve,200));transfer.current?.signal.throwIfAborted();}
   }
-  function pauseFile(item:QueuedFile,pause=true){if(pause)paused.current.add(item.token);else paused.current.delete(item.token);if(workspace.data?.transport==="r2")r2MultipartUploadManager.pause(uploadSnapshots.find(row=>row.taskId===item.token||Boolean(item.sessionId)&&row.sessionId===item.sessionId)?.taskId||item.token,pause);updateFile(item.token,{status:pause?"paused":"uploading",message:pause?"完成当前分段后暂停":"继续上传"});}
+  function pauseFile(item:QueuedFile,pause=true){if(pause)paused.current.add(item.token);else paused.current.delete(item.token);if(fileTransport(item)==="r2")r2MultipartUploadManager.pause(uploadSnapshots.find(row=>row.taskId===item.token||Boolean(item.sessionId)&&row.sessionId===item.sessionId)?.taskId||item.token,pause);updateFile(item.token,{status:pause?"paused":"uploading",message:pause?"完成当前分段后暂停":"继续上传"});}
 
   const { startAction, finishAction } = useActionGuard();
   const [files, setFiles] = useState<QueuedFile[]>([]);
@@ -436,6 +439,11 @@ function AdminUploadBody({owner,batchId,report}:{owner:string;batchId:string;rep
   );
 
   const configuredTransport=workspace.data?.transport;
+  const [relayNewFiles, setRelayNewFiles] = useState(false);
+  function fileTransport(item: QueuedFile): UploadTransport {
+    if (item.sessionId) return "r2";
+    return item.transport ?? (relayNewFiles ? "local" : configuredTransport ?? "local");
+  }
   const refreshStagingSessions = useCallback(async () => {
     const token = getServerSessionCredential();
     if (!token) return;
@@ -501,21 +509,30 @@ function AdminUploadBody({owner,batchId,report}:{owner:string;batchId:string;rep
     const controller=new AbortController(),unsubscribe=subscribeToSessionChanges(()=>controller.abort());
     try{
       const additions:QueuedFile[]=[],sessions=loadResumeSessions(owner);
+      // A file can be chosen before the first background poll has returned.
+      const serverSessions = workspace.data.transport === "r2" && valid.length
+        ? await loadR2StagingSessions(owner, controller.signal) : [];
+      controller.signal.throwIfAborted();
       for(const file of valid){
         controller.signal.throwIfAborted();
         const fingerprint=await contentFingerprint(owner,file);controller.signal.throwIfAborted();
         const local=fingerprint?sessions[fingerprint]:undefined;
         // R2 sessions are matched by the content-derived token, never by filename alone.
-        const token=local?.token||`${uploadToken().slice(0,16)}-${fingerprint?.slice(0,32)||uploadToken()}`;
-        const resume=stagingSessions.find(session=>session.staging_status==="uploading"&&session.source_filename===file.name&&session.file_size===file.size&&session.client_token===token);
-        additions.push({file,token,status:"waiting",fingerprint,message:local||resume?"已匹配当前账户恢复记录，开始时核对服务端分段。":"",progress:0,uploadedBytes:0,speedBps:0,averageSpeedBps:0,etaSeconds:null,sessionId:resume?.upload_session_id,resumeBatchId:local?.batchId,chunkSize:local?.chunkSize||workspace.data.chunk_bytes});
+        const matches = serverSessions.filter(session => session.staging_status === "uploading"
+          && session.source_filename === file.name && session.file_size === file.size
+          && (local ? session.client_token === local.token : fingerprint && session.client_token.endsWith(`-${fingerprint.slice(0,32)}`)));
+        const resume = matches.find(session => session.batch_id === activeBatchId)
+          ?? (matches.length === 1 ? matches[0] : undefined);
+        if (matches.length > 1 && !resume) throw new Error(`「${file.name}」有多个未完成的上传，请打开对应批次后重新选择文件。`);
+        const token = local?.token ?? resume?.client_token ?? `${uploadToken().slice(0,16)}-${fingerprint?.slice(0,32)||uploadToken()}`;
+        additions.push({file,token,transport:resume ? "r2" : local ? local.transport ?? "local" : undefined,status:"waiting",fingerprint,message:local||resume?"已匹配当前账户恢复记录，开始时核对服务端分段。":"",progress:0,uploadedBytes:0,speedBps:0,averageSpeedBps:0,etaSeconds:null,sessionId:resume?.upload_session_id,resumeBatchId:local?.batchId || resume?.batch_id,chunkSize:local?.chunkSize ?? (workspace.data.transport === "r2" ? Math.min(2 * 1024 * 1024, workspace.data.chunk_bytes) : workspace.data.chunk_bytes)});
       }
       controller.signal.throwIfAborted();setFiles(current=>{const seen=new Set(current.map(item=>fileFingerprint(item.file)));return current.concat(additions.filter(item=>!seen.has(fileFingerprint(item.file))));});
     }catch(reason){if(!controller.signal.aborted)setError(reason instanceof Error?reason.message:"无法准备文件，请重新选择。");}finally{unsubscribe();selecting.current=false;setPreparing(false);}
   }
-  function saveResumeSession(item:QueuedFile,session:Omit<ResumeSession,"updatedAt">|null){persistResume(owner,item.fingerprint,session);}
+  function saveResumeSession(item:QueuedFile,session:Omit<ResumeSession,"updatedAt">|null){persistResume(owner,item.fingerprint,session && {...session,transport:fileTransport(item)});}
   async function renameBatch(){if(!workspace.data?.batch)return;const result=await reservation.send({action:"rename",batch_id:workspace.data.batch.id,expected_version:workspace.data.version,label:batchLabel});if(result){setBatchLabel(result.label);workspace.reload();}}
-  async function recoverReservation(cancel=false){const receipt=await reservation.lookup(cancel);if(receipt)reconcileReservation(owner,receipt.request_id,receipt.state==="applied"?receipt.batch?.id||null:null);if(receipt?.batch){const batch=receipt.batch;setFiles(rows=>rows.map(row=>{if(!reservedTokens.current.includes(row.token))return row;saveResumeSession(row,{batchId:batch.id,token:row.token,chunkSize:row.chunkSize});return {...row,resumeBatchId:batch.id};}));setActiveBatchId(batch.id);workspace.reload();}if(receipt)reservedTokens.current=[];}
+  async function recoverReservation(cancel=false){const receipt=await reservation.lookup(cancel);if(receipt)reconcileReservation(owner,receipt.request_id,receipt.state==="applied"?receipt.batch?.id||null:null);if(receipt?.batch){const batch=receipt.batch;setFiles(rows=>rows.map(row=>{if(!reservedTokens.current.includes(row.token))return row;saveResumeSession(row,{batchId:batch.id,token:row.token,chunkSize:row.chunkSize});return {...row,resumeBatchId:batch.id,transport:fileTransport(row)};}));setActiveBatchId(batch.id);workspace.reload();}if(receipt)reservedTokens.current=[];}
 
   function updateFile(token: string, patch: Partial<QueuedFile>) {
     setFiles((current) => current.map(
@@ -559,7 +576,7 @@ function AdminUploadBody({owner,batchId,report}:{owner:string;batchId:string;rep
     setStagingError("");
     try {
       await r2MultipartUploadManager.abort(sessionId,owner);
-      for(const item of files.filter(row=>row.sessionId===sessionId)){saveResumeSession(item,null);updateFile(item.token,{token:uploadToken(),sessionId:undefined,resumeBatchId:undefined,status:"waiting",message:"原上传已取消。再次上传将申请新的文件位。",progress:0,uploadedBytes:0});}
+      for(const item of files.filter(row=>row.sessionId===sessionId)){saveResumeSession(item,null);updateFile(item.token,{token:uploadToken(),sessionId:undefined,resumeBatchId:undefined,transport:undefined,status:"waiting",message:"原上传已取消。再次上传将申请新的文件位。",progress:0,uploadedBytes:0});}
       await refreshStagingSessions();
     } catch (reason) {
       setStagingError(reason instanceof Error ? reason.message : "取消上传失败。");
@@ -606,7 +623,7 @@ function AdminUploadBody({owner,batchId,report}:{owner:string;batchId:string;rep
       reservedTokens.current=freshItems.map(item=>item.token);
       const freshBatch = freshItems.length ? await reservation.send({action:"reserve",files:freshItems.map(item=>({token:item.token,filename:item.file.name})),...(workspace.data.batch?{batch_id:workspace.data.batch.id,expected_version:workspace.data.version}:{}),policy:{expected_count:freshItems.length,label:batchLabel.trim(),access_policy:accessPolicy,ocr_strategy:ocrStrategy,duplicate_policy:duplicatePolicy,external_enrichment_enabled:externalEnrichmentEnabled,ai_suggestions_enabled:aiSuggestionsEnabled}},(requestId,batchId)=>{for(const item of freshItems)saveResumeSession(item,{requestId:batchId?undefined:requestId,batchId:batchId||"",token:item.token,chunkSize:item.chunkSize});}) : null;
       if(freshItems.length&&!freshBatch)throw Error("批次尚未确认，请先查询原请求。");
-      if(freshBatch){for(const item of freshItems){saveResumeSession(item,{batchId:freshBatch.id,token:item.token,chunkSize:item.chunkSize});updateFile(item.token,{resumeBatchId:freshBatch.id});}setActiveBatchId(freshBatch.id);reservedTokens.current=[];}
+      if(freshBatch){for(const item of freshItems){saveResumeSession(item,{batchId:freshBatch.id,token:item.token,chunkSize:item.chunkSize});updateFile(item.token,{resumeBatchId:freshBatch.id,transport:fileTransport(item)});}setActiveBatchId(freshBatch.id);reservedTokens.current=[];}
       const resumedSession = stagingSessions.find(
         (session) => session.upload_session_id === waiting[0].sessionId,
       );
@@ -669,66 +686,46 @@ function AdminUploadBody({owner,batchId,report}:{owner:string;batchId:string;rep
         }
       }
 
-      // Use the configured service; both transports share the existing intake pipeline.
-      if (workspace.data.transport === "r2" || waiting.some(item=>item.sessionId)) {
-        async function sendR2File(item: QueuedFile) {
+      async function sendR2File(item: QueuedFile) {
+        updateFile(item.token, {
+          status: "uploading",
+          message: item.sessionId ? "正在恢复公网直传" : "正在建立公网直传",
+          progress: 0,
+          uploadedBytes: 0,
+          speedBps: 0,
+          averageSpeedBps: 0,
+          etaSeconds: null,
+        });
+        try {
+          await waitForResume(item);
+          const targetBatch = item.resumeBatchId || freshBatch?.id;
+          if (!targetBatch) throw new Error("没有可用的上传批次，请重新选择 PDF。");
+          const session = item.sessionId
+            ? await r2MultipartUploadManager.resume(item.file, {
+              batch_id: targetBatch, client_token: item.token, upload_session_id: item.sessionId,
+            }, owner)
+            : await r2MultipartUploadManager.start(item.file, targetBatch, item.token, owner);
+          saveResumeSession(item, null);
+          if(!accepted.includes(session.upload_session_id))accepted.push(session.upload_session_id);
+          setResult({accepted:[...accepted],rejected:[...rejected],batch:displayBatch});
+          const metadataMessage = await importMatchedMetadata(session.upload_session_id, item);
           updateFile(item.token, {
-            status: "uploading",
-            message: item.sessionId ? "正在恢复 R2 multipart upload" : "正在建立 R2 multipart upload",
-            progress: 0,
-            uploadedBytes: 0,
+            sessionId: session.upload_session_id,
+            itemId: session.upload_session_id,
+            status: "accepted",
+            message: metadataMessage.includes("元数据")
+              ? `浏览器上传完成，正在导入书库存储；${metadataMessage.replace(/^上传完成[；，]?/, "")}`
+              : "浏览器上传完成，正在导入书库存储",
+            progress: 100,
+            uploadedBytes: item.file.size,
             speedBps: 0,
-            averageSpeedBps: 0,
-            etaSeconds: null,
+            etaSeconds: 0,
           });
-          try {
-            await waitForResume(item);
-            const existing = item.sessionId
-              ? stagingSessions.find((session) => session.upload_session_id === item.sessionId)
-              : undefined;
-            if (!existing && !freshBatch && !item.resumeBatchId) {
-              throw new Error("没有可用的上传批次，请重新选择 PDF。")
-            }
-            const session = existing
-              ? await r2MultipartUploadManager.resume(item.file, existing, owner)
-              : await r2MultipartUploadManager.start(item.file, item.resumeBatchId||freshBatch!.id, item.token, owner);
-            if(!accepted.includes(session.upload_session_id))accepted.push(session.upload_session_id);
-            setResult({accepted:[...accepted],rejected:[...rejected],batch:displayBatch});
-            const metadataMessage = await importMatchedMetadata(session.upload_session_id, item);
-            updateFile(item.token, {
-              sessionId: session.upload_session_id,
-              itemId: session.upload_session_id,
-              status: "accepted",
-              message: metadataMessage.includes("元数据")
-                ? `浏览器上传完成，正在导入书库存储；${metadataMessage.replace(/^上传完成[；，]?/, "")}`
-                : "浏览器上传完成，正在导入书库存储",
-              progress: 100,
-              uploadedBytes: item.file.size,
-              speedBps: 0,
-              etaSeconds: 0,
-            });
-          } catch (reason) {
-            const message = reason instanceof Error ? reason.message : "上传中断";
-            rejected.push({ filename: item.file.name, reason: message });
-            updateFile(item.token, { status: "failed", message, speedBps: 0, etaSeconds: null });
-          }
+        } catch (reason) {
+          const message = reason instanceof Error ? reason.message : "上传中断";
+          rejected.push({ filename: item.file.name, reason: message });
+          updateFile(item.token, { status: "failed", message, speedBps: 0, etaSeconds: null });
         }
-
-        async function r2Worker() {
-          while (cursor < waiting.length) {
-          controller.signal.throwIfAborted();
-            const item = waiting[cursor];
-            cursor += 1;
-            await sendR2File(item);
-          }
-        }
-
-        await Promise.all(
-          Array.from({ length: Math.min(2, waiting.length) }, () => r2Worker()),
-        );
-        setResult({ accepted, rejected, batch: displayBatch });
-        await refreshStagingSessions();
-        return accepted.length > 0 && rejected.length === 0;
       }
 
       async function sendChunks(item: QueuedFile, targetBatchId: string) {
@@ -867,7 +864,7 @@ function AdminUploadBody({owner,batchId,report}:{owner:string;batchId:string;rep
             try {await sendPart(index);} catch(error){failed=true;throw error;}
           }
         }
-        const parts=await Promise.allSettled(Array.from({length:Math.min(3,remaining.length)},partWorker));
+        const parts=await Promise.allSettled(Array.from({length:Math.min(configuredTransport === "r2" ? 1 : 3, remaining.length)},partWorker));
         for(const part of parts) if(part.status==="rejected")throw part.reason;
         finalResponse=await sendPart(final);
         if (!finalResponse?.complete || !finalResponse.item) {
@@ -1000,7 +997,8 @@ function AdminUploadBody({owner,batchId,report}:{owner:string;batchId:string;rep
           controller.signal.throwIfAborted();
           const item = waiting[cursor];
           cursor += 1;
-          await sendFile(item);
+          if (fileTransport(item) === "r2") await sendR2File(item);
+          else await sendFile(item);
         }
       }
 
@@ -1011,6 +1009,7 @@ function AdminUploadBody({owner,batchId,report}:{owner:string;batchId:string;rep
         ),
       );
       setResult({ accepted, rejected, batch: displayBatch });
+      if (waiting.some(item => fileTransport(item) === "r2")) await refreshStagingSessions();
       return accepted.length > 0 && rejected.length === 0;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "上传失败。");
@@ -1082,6 +1081,13 @@ function AdminUploadBody({owner,batchId,report}:{owner:string;batchId:string;rep
   return <UploadBatchView batchFirst={Boolean(activeBatchId)} processingHref={workspace.data?.batch&&hasAdminCapability(user,"can_view_system_status")?`/admin/processing?batch_id=${workspace.data.batch.id}`:undefined} rows={displayRows} label={batchLabel} onLabel={setBatchLabel} saveLabel={workspace.data?.batch?()=>void renameBatch():undefined} addFiles={list=>void addFiles(list)} locked={preparing||retryingRows||!workspace.data||!reservation.ready||Boolean(reservation.recovery)||reservation.busy} pending={pending} canStart={files.some(row=>row.status==="waiting")} start={()=>void upload()} pauseAll={ids=>files.filter(row=>(!ids||ids.includes(row.token))&&["waiting","uploading"].includes(row.status)).forEach(row=>pauseFile(row))} resumeAll={ids=>files.filter(row=>(!ids||ids.includes(row.token))&&row.status==="paused").forEach(row=>pauseFile(row,false))} retryAll={ids=>void retryDisplayRows(ids)} clear={()=>{setActiveBatchId("");setBatchLabel(null);paused.current.clear();setInvalidFiles([]);setFiles([]);setMetadataFiles([]);setResult(null);setIngestionItems([]);}} maxFiles={workspace.data?.max_files} maxBytes={workspace.data?.max_file_bytes} title={activeBatchId?"批次详情与上传恢复":"批量收件与上传"}
     policy={<div className="upload-policy-panel admin-panel">
         <h3 id="upload-policy-title">本批处理方式与访问权限</h3>
+        {configuredTransport === "r2" && <label>新文件传输方式
+          <select value={relayNewFiles ? "local" : "r2"} disabled={pending || reservation.busy || Boolean(reservation.recovery)}
+            onChange={event => setRelayNewFiles(event.target.value === "local")}>
+            <option value="r2">公网高速直传（推荐）</option>
+            <option value="local">书库中转（直传受限时使用）</option>
+          </select>
+        </label>}
         <header>
           <div>
             <p>这些选项只作用于本次新建批次，之后仍可在审校和发布阶段调整馆藏内容。</p>

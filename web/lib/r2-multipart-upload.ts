@@ -168,7 +168,16 @@ export class R2MultipartUploadManager {
       await this.checkpoint(task);
       const signal = AbortSignal.any([task.controller.signal, AbortSignal.timeout(60000)]);
       try {
-        return await withPrivateOwner(task.owner, () => apiRequest<T>(path, {...options,signal,headers:{...options.headers,"X-Editor-Owner":task.owner}}, getServerSessionCredential(), false), signal);
+        // CanUpload checks the editor header against the cookie on each request.
+        const request = () => apiRequest<T>(path, {
+          ...options, signal, headers: { ...options.headers, "X-Editor-Owner": task.owner },
+        }, getServerSessionCredential());
+        const result = path.includes("/parts/")
+          ? await request()
+          : await withPrivateOwner(task.owner, request, signal);
+        task.controller.signal.throwIfAborted();
+        if (task.owner !== this.owner) throw Error("账户已变化，请重新读取上传记录。");
+        return result;
       } catch (reason) {
         if (task.controller.signal.aborted || attempt >= 3 || !(reason instanceof ApiRequestError) || ![429, 503].includes(reason.status)) throw reason;
         task.status = "connection_waiting";
@@ -227,13 +236,13 @@ export class R2MultipartUploadManager {
     }
   }
 
-  async start(file: File, batchId: string, token: string, owner: string) {
+  async start(file: File, batchId: string, token: string, owner: string, sessionId?: string) {
     this.bindOwner(owner);
     const existing = this.tasks.get(token);
     if (existing && this.running.has(existing.taskId)) {
       return this.running.get(existing.taskId) as Promise<R2StagingSession>;
     }
-    const task = this.newTask(file, batchId, token, existing?.sessionId || "");
+    const task = this.newTask(file, batchId, token, sessionId || existing?.sessionId || "");
     this.tasks.set(task.taskId, task);
     const promise = this.run(task);
     this.running.set(task.taskId, promise);
@@ -245,21 +254,11 @@ export class R2MultipartUploadManager {
     return promise;
   }
 
-  async resume(file: File, session: R2StagingSession, owner: string) {
+  async resume(file: File, session: Pick<R2StagingSession, "batch_id" | "client_token" | "upload_session_id">, owner: string) {
     this.bindOwner(owner);
     const existing=Array.from(this.tasks.values()).find(task=>task.sessionId===session.upload_session_id&&this.running.has(task.taskId));
     if(existing)return this.running.get(existing.taskId)!;
-    const task = this.newTask(file, session.batch_id, session.upload_session_id, session.upload_session_id);
-    this.applySession(task, session);
-    this.tasks.set(task.taskId, task);
-    const promise = this.run(task, session);
-    this.running.set(task.taskId, promise);
-    this.ensureTicker();
-    promise.finally(() => {
-      this.running.delete(task.taskId);
-      this.stopTickerIfIdle();
-    }).catch(() => undefined);
-    return promise;
+    return this.start(file, session.batch_id, session.client_token, owner, session.upload_session_id);
   }
 
   async abort(sessionId: string, owner: string) {
@@ -336,11 +335,13 @@ export class R2MultipartUploadManager {
       : "上传会话已恢复";
   }
 
-  private async run(task: InternalTask, existingSession?: R2StagingSession) {
+  private async run(task: InternalTask) {
     try {
       await this.checkpoint(task);
       const token = getServerSessionCredential();
-      const session = existingSession || await this.request<R2StagingSession>(task,
+      const session = task.sessionId ? await this.request<R2StagingSession>(task,
+        `/ingestion/uploads/r2/${task.sessionId}/`,
+      ) : await this.request<R2StagingSession>(task,
         "/ingestion/uploads/r2/init/",
         {
           method: "POST",
@@ -651,13 +652,13 @@ export class R2MultipartUploadManager {
 
 export const r2MultipartUploadManager = new R2MultipartUploadManager();
 
-export async function loadR2StagingSessions(owner?: string) {
+export async function loadR2StagingSessions(owner?: string, signal?: AbortSignal) {
   const load = () => apiRequest<{ results: R2StagingSession[] }>(
     "/ingestion/uploads/r2/",
-    {},
+    { cache: "no-store", signal, headers: owner ? { "X-Editor-Owner": owner } : {} },
     getServerSessionCredential(),
   );
-  const response = owner ? await withPrivateOwner(owner, load) : await load();
+  const response = owner ? await withPrivateOwner(owner, load, signal) : await load();
   return response.results;
 }
 
