@@ -94,6 +94,9 @@ def test_interactive_ingestion_tasks_have_a_dedicated_queue(settings):
         "queue": "ingestion",
     }
     assert settings.CELERY_TASK_ROUTES["ingestion.tasks.process_ocr_job"] == {"queue": "ingestion"}
+    assert settings.CELERY_TASK_ROUTES["ingestion.tasks.process_r2_staging_job"] == {
+        "queue": settings.R2_STAGING_TASK_QUEUE,
+    }
 
 
 def test_intelligence_tasks_use_routes_instead_of_deprecated_task_queue(settings):

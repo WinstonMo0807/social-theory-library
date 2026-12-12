@@ -394,6 +394,7 @@ CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TASK_TIME_LIMIT = 60 * 60
 CELERY_IMPORTS = ("distribution.storage_tasks", "catalog.intelligence_tasks")
 INGESTION_TASK_QUEUE = os.getenv("INGESTION_TASK_QUEUE", "ingestion").strip() or "ingestion"
+R2_STAGING_TASK_QUEUE = os.getenv("R2_STAGING_TASK_QUEUE", "").strip() or INGESTION_TASK_QUEUE
 SEARCH_EVALUATION_TASK_QUEUE = os.getenv("SEARCH_EVALUATION_TASK_QUEUE", "celery").strip() or "celery"
 QUERY_LEXICON_TASK_QUEUE = os.getenv("QUERY_LEXICON_TASK_QUEUE", "celery").strip() or "celery"
 DISCOVERY_ENABLED = env_bool("DISCOVERY_ENABLED", False)
@@ -428,7 +429,7 @@ CELERY_TASK_ROUTES = {
     "ingestion.tasks.process_query_lexicon_candidate_job": {
         "queue": INGESTION_TASK_QUEUE
     },
-    "ingestion.tasks.process_r2_staging_job": {"queue": INGESTION_TASK_QUEUE},
+    "ingestion.tasks.process_r2_staging_job": {"queue": R2_STAGING_TASK_QUEUE},
     "catalog.tasks.run_search_evaluation": {"queue": SEARCH_EVALUATION_TASK_QUEUE},
     "catalog.tasks.process_query_lexicon_events": {"queue": QUERY_LEXICON_TASK_QUEUE},
     "catalog.tasks.recover_query_lexicon_events": {"queue": QUERY_LEXICON_TASK_QUEUE},

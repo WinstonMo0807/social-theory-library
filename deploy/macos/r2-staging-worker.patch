@@ -1,0 +1,21 @@
+--- service.py
++++ service.py
+@@ -14,2 +14,3 @@
+     e=source(role)
++    e["R2_STAGING_TASK_QUEUE"]="r2_staging"
+     for k in ['PATH','HOSTNAME','HOME','PYTHON_VERSION','PYTHON_PIP_VERSION','GPG_KEY','LD_LIBRARY_PATH','PYTHONPATH']:
+@@ -105,5 +106,5 @@
+               '--host','127.0.0.1','--port','58913','--workers','1','searx.webapp:app']
+-    elif name in ('worker','index','query','ingestion','beat','beat-lan','worker-lan'):
++    elif name in ('worker','index','query','ingestion','r2-staging','beat','beat-lan','worker-lan'):
+         mounted()
+-        role={'worker-lan':'worker','beat-lan':'beat'}.get(name,name)
++        role={'worker-lan':'worker','beat-lan':'beat','r2-staging':'ingestion'}.get(name,name)
+         env.update(webenv(role))
+@@ -119,4 +120,4 @@
+             queues={'worker':'celery,intelligence,structure','worker-lan':'native_validation','index':'discovery_index',
+-                    'query':'discovery_query','ingestion':'ingestion,discovery_index'}
+-            args=[py,'-m','celery','-A','config','worker','--loglevel=INFO','--concurrency=2' if name=='query' else '--concurrency=1',
++                    'query':'discovery_query','ingestion':'ingestion,discovery_index','r2-staging':env['R2_STAGING_TASK_QUEUE']}
++            args=[py,'-m','celery','-A','config','worker','--loglevel=INFO','--concurrency=2' if name in ('query','r2-staging') else '--concurrency=1',
+                   '--prefetch-multiplier=1','--queues',queues[name],'--hostname',name+'-mac@%h']
