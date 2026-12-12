@@ -122,6 +122,8 @@ def test_full_reextract_never_deletes_missing_page_reader_identity(reader_user):
     persist_pages(asset, [extracted(1, "第一页"), extracted(2, "第二页")])
     missing_page = asset.pages.get(index=2)
     missing_page_id = missing_page.id
+    block_id = missing_page.blocks.get().pk
+    passage_id = missing_page.passages.get().pk
     Annotation.objects.create(
         user=reader_user,
         asset=asset,
@@ -137,11 +139,11 @@ def test_full_reextract_never_deletes_missing_page_reader_identity(reader_user):
 
     missing_page.refresh_from_db()
     assert missing_page.id == missing_page_id
-    assert missing_page.text == ""
-    assert missing_page.normalized_text == ""
-    assert missing_page.text_source == Page.TextSource.NONE
-    assert not missing_page.blocks.exists()
-    assert not missing_page.passages.exists()
+    assert missing_page.text == "第二页"
+    assert missing_page.normalized_text == "第二页"
+    assert missing_page.text_source == Page.TextSource.EMBEDDED
+    assert missing_page.blocks.get().pk == block_id
+    assert missing_page.passages.get().pk == passage_id
     assert Annotation.objects.filter(page_id=missing_page_id).exists()
     assert Bookmark.objects.filter(page_id=missing_page_id).exists()
 

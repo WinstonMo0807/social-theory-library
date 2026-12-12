@@ -363,3 +363,15 @@ def test_missing_ocr_page_keeps_existing_passage_and_text(text_asset):
     persist_pages(text_asset, [extracted(2)])
     first.refresh_from_db()
     assert first.text == "合成原文1" and first.passages.get().pk == saved
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("kind", [Page.TextSource.NONE, Page.TextSource.EMBEDDED])
+def test_full_import_cannot_replace_text_with_empty_extraction(text_asset, kind):
+    from ingestion.services.extract import OCRTextRegression
+
+    result = extracted(1)
+    result.source, result.text = kind, ""
+    with pytest.raises(OCRTextRegression):
+        persist_pages(text_asset, [result])
+    assert text_asset.pages.get(index=1).text == "合成原文1"

@@ -3,7 +3,6 @@ from pathlib import Path
 import re
 
 from django.db import transaction
-from django.utils import timezone
 
 from catalog.models import Asset, Edition, Page, Passage, TextBlock
 from catalog.services.text import clean_page_label, normalize_search_text, sanitize_unicode
@@ -411,10 +410,9 @@ def persist_pages(
     # pages and their stable blocks/passages. Adoption owns explicit changes.
     protected = set(asset.pages.filter(is_text_manual=True).values_list("index", flat=True))
     protected.update(asset.pages.filter(manual_text_revision__isnull=False).values_list("index", flat=True))
-    # A page absent from the provider response is not a confirmed blank page.
+    # Full document imports also preserve review-only confirmations.
+    # The batch path handles an explicit request to recheck them.
     if replace_missing:
-        returned = {page.index for page in pages}
-        protected.update(asset.pages.exclude(index__in=returned).exclude(text="").values_list("index", flat=True))
         protected.update(asset.pages.filter(reviewed_text_revision__isnull=False).values_list("index", flat=True))
     pages = [page for page in pages if page.index not in protected]
     page_indexes = {page.index for page in pages}
@@ -426,7 +424,7 @@ def persist_pages(
         for block in extracted.blocks:
             block.text = sanitize_unicode(block.text)
         existing = Page.objects.filter(asset=asset, index=extracted.index).first()
-        if existing and (not replace_missing or extracted.source in {Page.TextSource.OCR, Page.TextSource.HYBRID}):
+        if existing:
             old_length = len("".join(existing.text.split()))
             new_length = len("".join(extracted.text.split()))
             if new_length * 2 < old_length:
@@ -469,25 +467,10 @@ def persist_pages(
             },
         )
         persisted[extracted.index] = page
-    if replace_missing:
-        # Page is a stable reader identity. A shorter or partially failed
-        # extraction must not cascade-delete annotations and bookmarks. Keep
-        # the row and clear only derived text for pages absent from this run.
-        asset.pages.exclude(index__in=page_indexes | protected).update(
-            chapter_title="",
-            text="",
-            normalized_text="",
-            text_source=Page.TextSource.NONE,
-            confidence=0,
-            geometry={},
-            reviewed_text_revision=None,
-            updated_at=timezone.now(),
-        )
-        TextBlock.objects.filter(page__asset=asset).exclude(page__index__in=protected).delete()
-        Passage.objects.filter(page__asset=asset).exclude(page__index__in=protected).delete()
-    else:
-        TextBlock.objects.filter(page__asset=asset, page__index__in=page_indexes).delete()
-        Passage.objects.filter(page__asset=asset, page__index__in=page_indexes).delete()
+    # A missing page is not a confirmed blank. Only replace derived rows for
+    # the pages that actually passed validation, including on full re-import.
+    TextBlock.objects.filter(page__asset=asset, page__index__in=page_indexes).delete()
+    Passage.objects.filter(page__asset=asset, page__index__in=page_indexes).delete()
     block_rows = []
     passage_rows = []
     for extracted in pages:
