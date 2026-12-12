@@ -3130,7 +3130,9 @@ def _dashboard_processing_attention(limit=12):
         text_capability = capabilities.get("text", {})
         viewpoint_capability = capabilities.get("viewpoint", {})
         needs_ocr = edition.ocr_status in ocr_attention
-        semantic_pending = edition.semantic_index_status in index_attention
+        receipt = viewpoint_capability.get("source", {}).get("discovery")
+        semantic_status = receipt["status"] if receipt else edition.semantic_index_status
+        semantic_pending = semantic_status in index_attention
         public_viewpoint_pending = (
             edition.state == PublicationState.PUBLISHED
             and viewpoint_capability.get("status") != "ready"
@@ -3150,17 +3152,17 @@ def _dashboard_processing_attention(limit=12):
             ocr_detail = text_capability.get("detail") or ""
 
         if edition.state != PublicationState.PUBLISHED and semantic_pending:
-            index_status = edition.semantic_index_status
+            index_status = semantic_status
             index_label = index_labels.get(index_status, index_status)
             index_detail = "馆藏尚未发布；公开观点索引需在发布后追踪。"
         elif public_viewpoint_pending:
-            index_status = viewpoint_capability.get("status") or edition.semantic_index_status
+            index_status = viewpoint_capability.get("status") or semantic_status
             index_label = "观点索引" + ("未完成" if index_status != "ready" else "已就绪")
             index_detail = viewpoint_capability.get("detail") or "当前公开正文尚未进入观点索引。"
         else:
-            index_status = edition.semantic_index_status
+            index_status = semantic_status
             index_label = index_labels.get(index_status, index_status)
-            index_detail = "语义索引任务可在处理中心查看或重试。"
+            index_detail = receipt["detail"] if receipt else "语义索引任务可在处理中心查看或重试。"
 
         rows.append(
             {
@@ -3182,7 +3184,7 @@ def _dashboard_processing_attention(limit=12):
                     "status": index_status,
                     "label": index_label,
                     "detail": index_detail,
-                    "semantic_status": edition.semantic_index_status,
+                    "semantic_status": semantic_status,
                     "viewpoint_status": viewpoint_capability.get("status"),
                 },
             }

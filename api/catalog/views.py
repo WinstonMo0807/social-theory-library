@@ -3073,7 +3073,7 @@ class PublicAssetManifestView(APIView):
                 "page_count": asset.page_count,
                 "publication_status": asset.edition.state,
                 "ocr_status": asset.edition.ocr_status,
-                "semantic_index_status": asset.edition.semantic_index_status,
+                "semantic_index_status": asset.edition.current_index_status,
                 "page_label_status": asset.edition.page_label_status,
                 "reader_rendition_policy": asset.edition.reader_rendition_policy,
                 "work": work_data,

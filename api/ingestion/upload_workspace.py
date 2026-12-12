@@ -68,7 +68,7 @@ class UploadWorkspaceItemSerializer(UploadItemSerializer):
         return {"title": edition.work.title, "document_type": edition.work.document_type, "language": edition.work.language,
                 "authors": authors, "publication_year": edition.publication_year, "publisher": edition.publisher,
                 "publication_place": edition.publication_place, "publication": catalog_publication_state(edition),
-                "review_progress": edition.review_progress, "ocr_status": edition.ocr_status, "semantic_index_status": edition.semantic_index_status}
+                "review_progress": edition.review_progress, "ocr_status": edition.ocr_status, "semantic_index_status": self.index_status(edition)}
 
 
 class PendingTransferSerializer(serializers.Serializer):

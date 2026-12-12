@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from catalog.contracts.fields import FIELD_CONTRACTS
-from catalog.models import Edition, EditorialRevision, KnowledgePublicationEvent
+from catalog.models import SemanticIndexStatus, Edition, EditorialRevision, KnowledgePublicationEvent
 from catalog.services.publication_commands import PublicationCommandError, catalog_publication_state, prepare_revision
 
 
@@ -80,7 +80,7 @@ def review_details(edition, preparation):
         {"key": "file", "title": "PDF 文件", "state": "notice" if bibliography else "ready" if asset and asset.validation_status == Asset.ValidationStatus.VALID else "warning", "detail": "仅公开书目，无阅读或下载文件" if bibliography else f"已关联阅读文件，共 {asset.page_count} 页" if asset else "阅读文件尚未就绪", "href": file_href},
         {"key": "ocr", "title": "OCR 识别", "state": "notice" if bibliography else "ready" if edition.ocr_status in {"not_required", "succeeded"} else "warning", "detail": "书目发布不依赖 OCR" if bibliography else edition.get_ocr_status_display(), "href": file_href},
         {"key": "pages", "title": "页面定位", "state": "notice" if bibliography else "ready" if edition.page_label_status == "ready" else "warning", "detail": "仅书目，无原文页定位" if bibliography else edition.get_page_label_status_display(), "href": work_href + "#reader"},
-        {"key": "index", "title": "关联与索引", "state": "notice", "detail": "发布后按正式修订异步更新；当前全文" + ("已就绪" if public["fulltext_ready"] else "未就绪") + "，智能检索" + edition.get_semantic_index_status_display(), "href": work_href + "#publication"},
+        {"key": "index", "title": "关联与索引", "state": "notice", "detail": "发布后按正式修订异步更新；当前全文" + ("已就绪" if public["fulltext_ready"] else "未就绪") + "，智能检索" + SemanticIndexStatus(edition.current_index_status).label, "href": work_href + "#publication"},
         {"key": "rights", "title": "权限与公开范围", "state": "notice", "detail": ("仅公开书目信息" if bibliography else f"阅读文件：{asset.get_access_status_display()}" if asset else "阅读文件尚未关联") + "；发布者须确认本次公开授权", "href": file_href.replace("tab=files", "tab=rights")},
     ]
     return {"current": revision_row(current, edition) if current else None, "saved_at": draft.updated_at if draft else max(edition.updated_at, edition.work.updated_at),

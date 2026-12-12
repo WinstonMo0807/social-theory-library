@@ -90,3 +90,30 @@ def test_projection_cannot_borrow_another_edition_or_a_late_old_source():
     same=SimpleNamespace(**{**vars(wrong),"edition_id":active.edition_id})
     result=_projection_result("fulltext",active,document,{"revisions":{active.pk:same},"events":{}})
     assert result[0]=="unknown"
+
+
+@pytest.mark.parametrize("change,expected", [
+    ({}, "ready"), ({"vector_count": 1}, "pending"), ({"source_revision": "old"}, "pending"),
+    ({"indexed_text_checksum": "stale"}, "pending"), ({"indexed_access_status": "private"}, "pending"),
+    ({"coverage_verified_at": None}, "pending"), ({"error": "fixture"}, "failed"),
+])
+def test_current_discovery_receipts_are_scoped_and_do_not_write_legacy_status(change, expected):
+    from catalog.discovery_index_models import DiscoverySourceState
+    from catalog.services.retrieval.coverage import receipt_values
+    from tests.test_discovery_sessions_v308 import fixture_source
+
+    edition, _, _, docs = fixture_source(count=2)
+    edition.semantic_index_status = "failed"
+    edition.save(update_fields=["semantic_index_status"])
+    assert edition.current_index_status == "pending"
+    doc = docs[0]
+    receipt = receipt_values(edition, doc.generation, doc.source_revision)
+    receipt.update(source_revision=doc.source_revision, indexed_at=timezone.now(), expected_count=2, completed_count=2)
+    receipt.update(change)
+    DiscoverySourceState.objects.create(generation=doc.generation, source_type="edition", source_id=edition.pk, **receipt)
+    assert edition.current_index_status == expected
+    capabilities = rows(edition)
+    assert capabilities["viewpoint"]["status"] == capabilities["semantic"]["status"] == expected
+    assert capabilities["viewpoint"]["runtime_verified"] is False
+    edition.refresh_from_db()
+    assert edition.semantic_index_status == "failed"

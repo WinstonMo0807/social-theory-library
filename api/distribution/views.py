@@ -115,7 +115,7 @@ def _access_metadata(anchor: Asset, served: Asset, fallback_reason: str) -> dict
             and Asset.objects.filter(active_document_q(asset_prefix=""), pk=anchor.pk).exists()
         ),
         "page_label_status": edition.page_label_status,
-        "semantic_index_status": edition.semantic_index_status,
+        "semantic_index_status": edition.current_index_status,
     }
 
 

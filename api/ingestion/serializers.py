@@ -246,7 +246,25 @@ class ReviewTaskActionSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=1000, required=False, allow_blank=True)
 
 
+class UploadItemListSerializer(serializers.ListSerializer):
+    def to_representation(self, data):
+        from catalog.services.retrieval.coverage import discovery_receipts
+        items = list(data.all() if hasattr(data, "all") else data)
+        self.child.index_receipts = discovery_receipts(item.edition for item in items if item.edition_id)
+        try:
+            return super().to_representation(items)
+        finally:
+            self.child.index_receipts = None
+
+
 class UploadItemSerializer(serializers.ModelSerializer):
+    index_receipts = None
+
+    def index_status(self, edition):
+        if self.index_receipts is None:
+            return edition.current_index_status
+        return self.index_receipts.get(edition.pk, {}).get("status", edition.semantic_index_status)
+
     attempts = ProcessingAttemptSerializer(many=True, read_only=True)
     metadata_candidates = MetadataCandidateSerializer(many=True, read_only=True)
     entity_resolution_candidates = EntityResolutionCandidateSerializer(many=True, read_only=True)
@@ -266,6 +284,7 @@ class UploadItemSerializer(serializers.ModelSerializer):
     document_stages = serializers.SerializerMethodField()
 
     class Meta:
+        list_serializer_class = UploadItemListSerializer
         model = UploadItem
         fields = (
             "id",
@@ -368,7 +387,7 @@ class UploadItemSerializer(serializers.ModelSerializer):
             "editorial_state": edition.state,
             "publication": publication,
             "ocr_status": edition.ocr_status,
-            "semantic_index_status": edition.semantic_index_status,
+            "semantic_index_status": self.index_status(edition),
             "page_label_status": edition.page_label_status,
             "review_status": edition.review_status,
             "review_progress": edition.review_progress,

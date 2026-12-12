@@ -1,0 +1,43 @@
+--- a/nginx.conf
++++ b/nginx.conf
+@@ -16,2 +16,6 @@
+ limit_req_zone $binary_remote_addr zone=general_api:10m rate=2r/s;
++limit_req_zone $binary_remote_addr zone=reader_media:5m rate=12r/s;
++limit_req_zone $binary_remote_addr zone=session_info:2m rate=4r/s;
++limit_req_zone $binary_remote_addr zone=discovery_start:5m rate=1r/s;
++limit_req_zone $binary_remote_addr zone=discovery_poll:5m rate=6r/s;
+ limit_req_zone $binary_remote_addr zone=ingestion_api:10m rate=2r/s;
+@@ -318,3 +322,17 @@
+         }
+-        location ~ ^/api/catalog/discovery-search/(?:first-page/|[0-9a-f-]+/(?:context/)?)$ {
++        limit_req_status 429;
++        location = /api/auth/me/ {
++            limit_req zone=session_info burst=16 nodelay;
++            proxy_pass http://127.0.0.1:58401;
++        }
++        location ~ ^/api/catalog/(?:works/[0-9a-fA-F-]+/cover|people/[0-9a-fA-F-]+/portrait|recommendation-issues/[-a-zA-Z0-9_]+/items/[0-9a-fA-F-]+/cover)/$ {
++            limit_req zone=reader_media burst=96 nodelay;
++            proxy_pass http://127.0.0.1:58401;
++        }
++        location ~ ^/api/catalog/discovery-search/(?:[0-9a-fA-F-]+/(?:retry|expand)/)?$ {
++            limit_req zone=discovery_start burst=8 nodelay;
++            proxy_pass http://127.0.0.1:58401;
++        }
++        location = /api/catalog/discovery-search/first-page/ {
++            limit_req zone=discovery_start burst=8 nodelay;
+             proxy_pass http://127.0.0.1:58401;
+@@ -329,2 +347,14 @@
+         }
++        location ~ ^/api/catalog/discovery-search/[0-9a-fA-F-]+/(?:context/)?$ {
++            limit_req zone=discovery_poll burst=32 nodelay;
++            proxy_pass http://127.0.0.1:58401;
++            # The reader-only first page omits the creation token. Compress it and subsequent reads.
++            # Keep the application's private, no-store header.
++            gzip on;
++            gzip_comp_level 3;
++            gzip_min_length 1024;
++            gzip_types application/json;
++            gzip_vary on;
++            gzip_proxied any;
++        }
+         limit_req zone=general_api burst=40 nodelay;

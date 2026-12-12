@@ -468,7 +468,7 @@ def projection_status(*, target_type: str, target_id: str) -> dict[str, Any]:
             "label": target.work.title,
             "publication": target.state,
             "ocr": target.ocr_status,
-            "semantic_index": target.semantic_index_status,
+            "semantic_index": target.current_index_status,
             "assets": assets.count(),
             "pages": sum(_safe_count(asset.pages.all()) for asset in assets[:50]),
             "semantic_chunks": chunks.count(),
@@ -485,7 +485,7 @@ def projection_status(*, target_type: str, target_id: str) -> dict[str, Any]:
             "pages": target.pages.count(),
             "semantic_chunks": chunks.count(),
             "semantic_chunks_ready": chunks.filter(index_status=SemanticChunk.IndexStatus.READY).count(),
-            "semantic_index": target.edition.semantic_index_status,
+            "semantic_index": target.edition.current_index_status,
             "pending_candidates": QueryLexiconEntry.objects.none().count(),
         })
     elif target_type == "person":

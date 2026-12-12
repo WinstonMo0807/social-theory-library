@@ -341,3 +341,25 @@ def test_formerly_public_draft_adoption_activates_only_the_new_normalized_file(t
     result.applied_asset.refresh_from_db()
     assert result.applied_asset.is_current and not text_asset.is_current
     assert text_asset.pages.get(index=1).text == "合成原文1"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("new_text", ["", " \n ", "短"])
+def test_suspect_ocr_rolls_back_entire_batch_and_keeps_passages(text_asset, new_text):
+    from ingestion.services.extract import OCRTextRegression, persist_page_batch
+
+    before = list(text_asset.pages.order_by("index").values_list("text", "passages__id", "geometry"))
+    bad = extracted(2)
+    bad.text = new_text
+    with pytest.raises(OCRTextRegression, match="PDF 第 2 页"):
+        persist_page_batch(text_asset, [extracted(1), bad])
+    assert list(text_asset.pages.order_by("index").values_list("text", "passages__id", "geometry")) == before
+
+
+@pytest.mark.django_db
+def test_missing_ocr_page_keeps_existing_passage_and_text(text_asset):
+    first = text_asset.pages.get(index=1)
+    saved = first.passages.get().pk
+    persist_pages(text_asset, [extracted(2)])
+    first.refresh_from_db()
+    assert first.text == "合成原文1" and first.passages.get().pk == saved

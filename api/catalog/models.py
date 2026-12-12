@@ -248,6 +248,11 @@ class Edition(UUIDTimeStampedModel):
         default=OcrStatus.PENDING,
         db_index=True,
     )
+    @property
+    def current_index_status(self):
+        from catalog.services.retrieval.coverage import discovery_receipts
+        return discovery_receipts([self]).get(self.pk, {}).get("status", self.semantic_index_status)
+
     semantic_index_status = models.CharField(
         max_length=20,
         choices=SemanticIndexStatus.choices,

@@ -228,7 +228,7 @@ def step_fingerprint(edition: Edition, step_key: str) -> str:
                 "reader_rendition_policy": edition.reader_rendition_policy,
                 "ocr_status": edition.ocr_status,
                 "page_label_status": edition.page_label_status,
-                "semantic_index_status": edition.semantic_index_status,
+                "semantic_index_status": edition.current_index_status,
                 "search_indexed_at": edition.search_indexed_at,
             },
             "assets": list(
@@ -800,8 +800,8 @@ def _reader_step(edition: Edition, catalog_state: dict[str, Any]) -> dict[str, A
         issues.append(_issue("ocr_failed", "全文文字层生成失败，当前仍可使用原始 PDF 阅读。", "reader"))
     if edition.page_label_status != "ready":
         issues.append(_issue("page_labels_pending", "引用页码尚未完成校对。", "reader"))
-    if edition.semantic_index_status != "ready":
-        issues.append(_issue("semantic_index_pending", "观点检索尚未就绪，将使用关键词降级。", "reader"))
+    if edition.current_index_status != "ready":
+        issues.append(_issue("semantic_index_pending", "当前修订的观点索引尚未核验完整，请查看处理记录。", "reader"))
     summary = f"阅读文件 {'已就绪' if normalized else '待处理'} · {edition.get_reader_rendition_policy_display()}"
     return _confirmed_step(
         "reader",

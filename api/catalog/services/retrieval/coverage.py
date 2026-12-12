@@ -108,3 +108,45 @@ def backfill_receipts(*, after=None, batch_size=100, apply=False):
             updated += 1
     return {"visited": len(batch), "updated" if apply else "eligible": updated, "skipped": skipped,
         "after": str(batch[-1].pk) if batch else after, "applied": apply}
+
+
+def discovery_receipts(editions):
+    """Current published revisions only. Missing receipts cannot inherit legacy success."""
+    from catalog.services.discovery_projection import active_generation
+
+    ids = {e.pk: e.active_catalog_revision_id for e in editions
+           if e.state == "published" and e.active_catalog_revision_id}
+    generation = active_generation() if ids else None
+    if not generation:
+        return {}
+    eligible = source_queryset("edition").filter(pk__in=ids).values_list(
+        "pk", "active_catalog_revision_id", "active_catalog_revision__document_revision_id",
+        "active_catalog_revision__document_revision__text_checksum",
+        "active_catalog_revision__reader_asset__access_status")
+    states = {s.source_id: s for s in DiscoverySourceState.objects.filter(
+        generation=generation, source_type="edition", source_id__in=ids)}
+    results = {pk: {"status": "pending", "detail": "Discovery · 当前修订暂无可供检索的公开正文。",
+                    "generation": str(generation.pk), "verified_at": None} for pk in ids}
+    for pk, revision, document, checksum, access in eligible:
+        row = states.get(pk)
+        status, detail = "pending", "当前修订尚无索引覆盖回执。"
+        if ids[pk] != revision:
+            detail = "公开修订已变化，请刷新。"
+        elif row:
+            if (row.source_revision != edition_revision(revision, document, checksum, access)
+                    or row.catalog_revision_id != revision or row.document_revision_id != document
+                    or row.indexed_text_checksum != checksum or row.indexed_access_status != access):
+                detail = "索引回执与当前版本、正文或权限不一致，请核实。"
+            elif row.error:
+                status, detail = "failed", "当前修订的索引记录有错误，请查看处理任务。"
+            elif not row.coverage_verified_at or not row.indexed_at:
+                detail = "索引尚未核验覆盖范围。"
+            else:
+                detail = (f"当前修订预计 {row.expected_count} 段，完成 {row.completed_count} 段，"
+                          f"关键词 {row.keyword_count} 段，向量 {row.vector_count} 段。")
+                if (row.expected_count > 0 and row.completed_count == row.expected_count
+                        and row.keyword_count >= row.expected_count and row.vector_count == row.keyword_count):
+                    status = "ready"
+        results[pk] = {"status": status, "detail": "Discovery · " + detail,
+                       "generation": str(generation.pk), "verified_at": row.coverage_verified_at if row else None}
+    return results

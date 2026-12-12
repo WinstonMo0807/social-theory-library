@@ -72,7 +72,8 @@ def batch_catalog_availability(editions):
                                                "status": row.status if fresh else "unknown",
                                                "functional": row.functional if fresh else None,
                                                "reachable": row.reachable if fresh else None}
-    context = {"revisions": revisions, "events": events, "projections": projections, "documents": documents,
+    from catalog.services.retrieval.coverage import discovery_receipts
+    context = {"discovery": discovery_receipts(editions), "revisions": revisions, "events": events, "projections": projections, "documents": documents,
                "semantic_jobs": semantic_jobs, "now": now, "qa_runtime": qa_runtime, "observations": observations,
                "ocr_paused": ocr_paused, "document_by_id": document_by_id}
     return {edition.pk: _edition_availability(edition, context) for edition in editions}
@@ -141,13 +142,14 @@ def _edition_availability(edition, context):
                               "current_source": bool(current_source), "updated_at": job.updated_at,
                               "url": f"/admin/library/works/{edition.work_id}?edition={edition.pk}#file"})
         if key == "semantic" and reader:
-            task_rows.extend({"id": str(job.pk), "status": job.status, "label": "语义索引", "current_source": not (job.stats or {}).get("document_revision_id") or str((job.stats or {}).get("document_revision_id")) == str(document.pk if document else ""),
+            task_rows.extend({"id": str(job.pk), "status": job.status, "label": "旧版语义索引" if edition.pk in context["discovery"] else "语义索引", "current_source": not (job.stats or {}).get("document_revision_id") or str((job.stats or {}).get("document_revision_id")) == str(document.pk if document else ""),
                               "updated_at": job.updated_at, "url": f"/admin/library/works/{edition.work_id}?edition={edition.pk}#reader"}
                              for job in context["semantic_jobs"].get(reader.pk, [])[:10])
         task_rows.sort(key=lambda row: (row["updated_at"], row["id"]), reverse=True)
         matching = [row for row in task_rows if row["current_source"]]
         task = matching[0] if matching else None
         state, detail, event, trace = "unknown", "尚无足够的当前来源记录。", None, []
+        receipt = None
         if not applicable:
             state, detail = "not_applicable", "纯书目没有文档文件，本项原文能力不适用，也不阻断书目公开。"
         elif key == "pdf":
@@ -171,6 +173,11 @@ def _edition_availability(edition, context):
                 state, detail = "paused", "OCR全局暂停且本文件暂无可核验正文；PDF与书目不因此失效。"
             else:
                 state, detail = "pending" if task else "unknown", "尚无带来源版本及文本覆盖记录的文档解释；未执行不等于失败。"
+        elif (key in {"viewpoint", "semantic"} and edition.pk in context["discovery"]
+              and active and active.fulltext_ready and document_matches and serving_reader and file_ready):
+            receipt = context["discovery"][edition.pk]
+            state, detail = receipt["status"], receipt["detail"]
+            detail += " 此处只核对索引记录，实时检索另行检测。"
         elif key == "semantic" and not settings.SEMANTIC_SEARCH_ENABLED:
             state, detail = "disabled", "语义检索未启用，全文和PDF能力分别判断。"
         elif key == "qa" and context["qa_runtime"].get("enabled") is False:
@@ -191,7 +198,7 @@ def _edition_availability(edition, context):
         rows.append({"key": key, "label": label, "applicable": applicable, "status": state, "detail": detail,
                      "public_ready": bool(active and state == "ready" and (serving_reader and reader.access_status == "public" if key == "pdf" else active.fulltext_ready and document_matches)),
                      "runtime_verified": False if key == "qa" else bool(observation.get("fresh") and observation.get("functional") is True),
-                     "source": {"catalog_revision_id": str(event.catalog_revision_id) if event else str(active.pk) if active else None,
+                     "source": {"discovery": receipt, "catalog_revision_id": str(event.catalog_revision_id) if event else str(active.pk) if active else None,
                                 "document_revision_id": str(document.pk) if document else None, "asset_id": str(reader.pk) if reader else None,
                                 "canonical_revision": event.domain_event.canonical_revision if event and event.domain_event else None,
                                 "evaluated_at": context["now"], "record_updated_at": event.updated_at if event else document.updated_at if document else reader.updated_at if reader else edition.updated_at,

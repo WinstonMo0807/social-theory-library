@@ -232,7 +232,7 @@ def publication_preflight(edition: Edition) -> dict[str, Any]:
     if edition.page_label_status != PageLabelStatus.READY:
         warnings.append("引用页码尚未完成校对")
         background_tasks.append("页码识别")
-    if edition.semantic_index_status != SemanticIndexStatus.READY:
+    if edition.current_index_status != SemanticIndexStatus.READY:
         warnings.append("正文智能检索尚未就绪，作品仍可正常阅读")
         background_tasks.append("正文智能检索")
     if edition.search_indexed_at is None:

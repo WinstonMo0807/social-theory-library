@@ -1029,6 +1029,8 @@ def run_query_lexicon_candidate_job(
 
 def ocr_page_selection(asset: Asset, job: ProcessingJob | None = None) -> tuple[int, list[int], list[int]]:
     protected = set(asset.pages.filter(is_text_manual=True).values_list("index", flat=True))
+    if not job or ((job.stats or {}).get("task_options") or {}).get("skip_reviewed", True):
+        protected.update(asset.pages.filter(reviewed_text_revision__isnull=False).values_list("index", flat=True))
     if job and (job.stats or {}).get("requested_mode") in {"all_pages", "selected_pages"}:
         count = int(job.stats.get("total_pages") or asset.page_count)
         completed = set(job.stats.get("completed_page_indexes") or [])
@@ -1128,6 +1130,11 @@ def _persist_claimed_ocr_pages(job, pages, claim_task_id):
         for index in old_indexes:
             page_models[str(index)] = {"provider": current.stats.get("engine") or job.asset.extraction_method,
                 "model": current.stats.get("last_ocr_model", ""), "legacy": True}
+    # Rechecking a reviewed (unchanged) page requires an explicit opt-in.
+    # A manual correction is always protected by persist_pages, even then.
+    if (current.stats.get("task_options") or {}).get("skip_reviewed", True):
+        if job.asset.pages.filter(index__in=[p.index for p in pages], reviewed_text_revision__isnull=False).exists():
+            raise ValueError("本批包含人工核验页，已保留原文。请刷新并重新选择识别范围。")
     persist_page_batch(job.asset, pages)
     protected = set(job.asset.pages.filter(is_text_manual=True).values_list("index", flat=True))
     page_models.update({str(page.index): page.ocr_metadata for page in pages

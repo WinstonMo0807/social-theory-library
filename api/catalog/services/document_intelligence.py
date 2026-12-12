@@ -114,7 +114,7 @@ def stage_document_asset(asset: Asset, *, stage_key: str, reset_ocr: bool = Fals
         pages = staged.pages.all()
         if isinstance(targets, list):
             pages = pages.filter(index__in=targets)
-        pages.exclude(is_text_manual=True).update(text_source=Page.TextSource.NONE, updated_at=timezone.now())
+        pages.filter(is_text_manual=False, manual_text_revision__isnull=True, reviewed_text_revision__isnull=True).update(text_source=Page.TextSource.NONE, updated_at=timezone.now())
     return staged
 
 

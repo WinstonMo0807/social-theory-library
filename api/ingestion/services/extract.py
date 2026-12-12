@@ -16,6 +16,10 @@ from .ocr_provider import (
 )
 
 
+class OCRTextRegression(ValueError):
+    """Stop a batch before replacing a usable transcription with a suspect one."""
+
+
 class OCRRequired(RuntimeError):
     pass
 
@@ -406,6 +410,12 @@ def persist_pages(
     # All import/OCR callers preserve confirmed human text, including missing
     # pages and their stable blocks/passages. Adoption owns explicit changes.
     protected = set(asset.pages.filter(is_text_manual=True).values_list("index", flat=True))
+    protected.update(asset.pages.filter(manual_text_revision__isnull=False).values_list("index", flat=True))
+    # A page absent from the provider response is not a confirmed blank page.
+    if replace_missing:
+        returned = {page.index for page in pages}
+        protected.update(asset.pages.exclude(index__in=returned).exclude(text="").values_list("index", flat=True))
+        protected.update(asset.pages.filter(reviewed_text_revision__isnull=False).values_list("index", flat=True))
     pages = [page for page in pages if page.index not in protected]
     page_indexes = {page.index for page in pages}
     persisted = {}
@@ -416,6 +426,14 @@ def persist_pages(
         for block in extracted.blocks:
             block.text = sanitize_unicode(block.text)
         existing = Page.objects.filter(asset=asset, index=extracted.index).first()
+        if existing and (not replace_missing or extracted.source in {Page.TextSource.OCR, Page.TextSource.HYBRID}):
+            old_length = len("".join(existing.text.split()))
+            new_length = len("".join(extracted.text.split()))
+            if new_length * 2 < old_length:
+                raise OCRTextRegression(
+                    f"PDF 第 {extracted.index} 页识别文字骤减（{old_length} → {new_length} 字）。"
+                    "已保留本批原文和定位，请核对原页及识别范围。"
+                )
         preserve_label = bool(
             existing
             and (
@@ -465,8 +483,8 @@ def persist_pages(
             reviewed_text_revision=None,
             updated_at=timezone.now(),
         )
-        TextBlock.objects.filter(page__asset=asset).exclude(page__is_text_manual=True).delete()
-        Passage.objects.filter(page__asset=asset).exclude(page__is_text_manual=True).delete()
+        TextBlock.objects.filter(page__asset=asset).exclude(page__index__in=protected).delete()
+        Passage.objects.filter(page__asset=asset).exclude(page__index__in=protected).delete()
     else:
         TextBlock.objects.filter(page__asset=asset, page__index__in=page_indexes).delete()
         Passage.objects.filter(page__asset=asset, page__index__in=page_indexes).delete()

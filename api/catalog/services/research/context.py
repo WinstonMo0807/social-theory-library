@@ -312,7 +312,7 @@ def _pdf_signals(edition: Edition) -> dict[str, Any]:
         ).count(),
         "ocr_status": edition.ocr_status,
         "page_label_status": edition.page_label_status,
-        "semantic_index_status": edition.semantic_index_status,
+        "semantic_index_status": edition.current_index_status,
     }
 
 
