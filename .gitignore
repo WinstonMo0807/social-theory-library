@@ -190,3 +190,10 @@ Desktop.ini
 web/public/assets/performance/
 web/styles/tokens/type-fonts.generated.css
 web/lib/preferences-bootstrap.generated.ts
+
+# Native Mac private budget and Worker integration
+/.stl-edge
+
+# Deployment-local NAS address and patch. Only the example files belong in Git.
+/deploy/macos/stl_storage.py
+/deploy/macos/stl-storage.patch

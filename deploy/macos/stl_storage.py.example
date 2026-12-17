@@ -1,0 +1,67 @@
+"""Serialize the Mac's five production NFS mounts across all launchd jobs."""
+import fcntl
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+VOLUMES = ("incoming", "public", "private", "archive", "backups")
+SOURCE = "nas.example.invalid:/example/storage/"
+
+
+def mounts():
+    result = subprocess.check_output(["/sbin/mount"], text=True, timeout=8)
+    table = {}
+    for line in result.splitlines():
+        match = re.fullmatch(r"(.+) on (.+) \(([^,)]+).*\)", line)
+        if match:
+            source, target, fs = match.groups()
+            table[target] = (source, fs)
+    return table
+
+
+def missing(root=ROOT):
+    table = mounts()
+    pending = []
+    for volume in VOLUMES:
+        dest = root / "storage" / volume
+        entry = table.get(str(dest))
+        if entry is None:
+            pending.append(volume)
+        elif entry != (SOURCE + volume, "nfs"):
+            raise RuntimeError("unexpected filesystem at " + volume)
+    return pending
+
+
+def mount_one(root, volume):
+    dest = root / "storage" / volume
+    if dest.is_symlink() or not dest.is_dir() or dest.resolve() != dest:
+        raise RuntimeError("unsafe mount path: " + volume)
+    # Never hide local files left behind by a previous storage outage.
+    with os.scandir(dest) as entries:
+        if next(entries, None) is not None:
+            raise RuntimeError("occupied mount path: " + volume)
+    subprocess.run(["/sbin/mount_nfs", "-o", "vers=3,tcp,noresvport,nosuid,nodev",
+                    SOURCE + volume, str(dest)], check=True, timeout=20)
+
+
+def mounted(root=ROOT):
+    # Local lock, independent of NAS availability. Only its owner retries.
+    with (root / "run" / "storage.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        delay = 2
+        while True:
+            try:
+                for volume in missing(root):
+                    mount_one(root, volume)
+                if missing(root):
+                    raise OSError("mount verification failed")
+                return
+            except (OSError, subprocess.SubprocessError) as exc:
+                print("STL NFS retry", type(exc).__name__, "in", delay, "seconds",
+                      file=sys.stderr, flush=True)
+                time.sleep(delay)
+                delay = min(delay * 2, 30)

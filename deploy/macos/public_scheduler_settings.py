@@ -2,6 +2,8 @@
 from config.settings import *  # noqa: F403
 
 PUBLIC_PERIODIC_TASKS = {
+    "catalog.intelligent_queue.tick",
+    "distribution.tasks.rotate_private_copies",
     "ingestion.tasks.record_ingestion_worker_heartbeat",
     "catalog.tasks.aggregate_anonymous_searches",
     "catalog.tasks.heartbeat_claim_executor",
