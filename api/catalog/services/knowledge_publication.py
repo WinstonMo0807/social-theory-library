@@ -1223,6 +1223,44 @@ def create_catalog_publication_event(
     return event
 
 
+# Both attempt fields are PositiveSmallIntegerField. A long wait must still
+# allow the final delivery to be recorded, even at the PostgreSQL limit.
+_MAX_RECEIPT_ATTEMPTS = 32767
+
+
+def _retire_replaced_publication(event, now) -> bool:
+    """Only retire a superseded snapshot with a different serving revision."""
+    if not event.catalog_revision_id or event.event_type not in {
+        KnowledgePublicationEvent.EventType.CATALOG_PUBLISHED,
+        KnowledgePublicationEvent.EventType.CATALOG_UPDATED,
+    }:
+        return False
+    # The event is locked by _claim_event. Lock the snapshot too, so a
+    # concurrent restore cannot switch it back to active during this decision.
+    replaced = CatalogPublicationRevision.objects.select_for_update(of=("self",)).filter(
+        pk=event.catalog_revision_id,
+        status=CatalogPublicationRevision.Status.SUPERSEDED,
+        edition__active_catalog_revision__edition_id=F("edition_id"),
+        edition__active_catalog_revision__status=CatalogPublicationRevision.Status.ACTIVE,
+    ).exclude(edition__active_catalog_revision_id=F("pk"))
+    if not replaced.exists():
+        return False
+    reason = "该公开修订已由其他修订替代，停止自动投递，保留原处理记录。"
+    event.deliveries.filter(status__in=["pending", "processing"]).update(
+        status=KnowledgeProjectionDelivery.Status.SKIPPED, last_error_code="publication_superseded",
+        last_error_message=reason, lease_token=None, lease_expires_at=None, updated_at=now,
+    )
+    # Keep this off the success path: it must not activate, enroll or refresh
+    # the edition, nor manufacture successful semantic or RAG receipts.
+    event.status = KnowledgePublicationEvent.Status.DEAD_LETTER
+    event.last_error_code = "publication_superseded"
+    event.last_error_message = reason
+    event.next_attempt_at = event.lease_token = event.lease_expires_at = None
+    event.save(update_fields=["status", "last_error_code", "last_error_message",
+                              "next_attempt_at", "lease_token", "lease_expires_at", "updated_at"])
+    return True
+
+
 def _claim_event(event_id) -> tuple[KnowledgePublicationEvent | None, uuid.UUID | None]:
     now = timezone.now()
     with transaction.atomic():
@@ -1238,9 +1276,11 @@ def _claim_event(event_id) -> tuple[KnowledgePublicationEvent | None, uuid.UUID 
             return event, None
         if event.lease_expires_at and event.lease_expires_at > now:
             return event, None
+        if _retire_replaced_publication(event, now):
+            return event, None
         token = uuid.uuid4()
         event.status = KnowledgePublicationEvent.Status.PROCESSING
-        event.attempts += 1
+        event.attempts = min(event.attempts + 1, _MAX_RECEIPT_ATTEMPTS)
         event.lease_token = token
         event.lease_expires_at = now + timedelta(
             seconds=max(30, int(getattr(settings, "KNOWLEDGE_EVENT_LEASE_SECONDS", 300)))
@@ -1709,7 +1749,7 @@ def process_knowledge_event(event_id) -> KnowledgePublicationEvent | None:
             state is not None and state.projected_revision >= delivery.source_revision
             for state in required_states
         )
-        delivery.attempts += 1
+        delivery.attempts = min(delivery.attempts + 1, _MAX_RECEIPT_ATTEMPTS)
         delivery.lease_token = token
         delivery.lease_expires_at = event.lease_expires_at
         if complete or not requirements:

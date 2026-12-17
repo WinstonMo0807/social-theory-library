@@ -59,7 +59,9 @@ class AdminKnowledgePublicationStatusView(PublicationReadView):
         edition = None
         if edition_id:
             edition = get_object_or_404(Edition, pk=edition_id)
-            events = KnowledgePublicationEvent.objects.filter(catalog_revision__edition_id=edition_id)
+            events = KnowledgePublicationEvent.objects.filter(catalog_revision__edition_id=edition_id).exclude(
+                status="dead_letter", last_error_code="publication_superseded",
+            )
         else:
             query = PublicationStatusQuery(data=request.query_params)
             query.is_valid(raise_exception=True)

@@ -1,4 +1,5 @@
 "use client";
+import {PageAssistant} from "./admin/workflow/workspace-guide";
 import { SourceText } from "@/components/source-text";
 
 import { LoadingState } from "@/components/ui/loading-state";
@@ -793,7 +794,7 @@ function TheoryNodesEditor({ initialNodeId, initialLegacyId }: { initialNodeId: 
           <EditorListPages data={nodes.data} page={nodePage} pageKey="page" label="理论与概念分页" ordering="按排序值、名称及编号稳定排序" busy={nodes.loading} href={(updates) => theoryLocation.href({ node_type: nodeType, status: statusFilter, discipline: disciplineFilter, q: query, ...updates })} />
         </section>
 
-        <KnowledgeVisualEditor onRelationGuardChange={value=>{relationGuard.current=value;}} objectType={knowledgeStudioNodeType(editing?.node_type || draft.node_type)} objectId={editing?.id} savedRecord={editing} onPublished={() => {nodes.refresh();allNodes.refresh();requestedNode.refresh();setEditConflict(true);setMessage("发布操作已提交，请打开最新资料后继续编辑。");}} draft={{...draft,preview_labels:{...entityLabels,...Object.fromEntries((disciplines.data?.results || []).map(row=>[row.id,row.name]))}}} dirty={nodeDirty} refreshKey={`${editing?.updated_at}:${imageRevision}`}>
+        <KnowledgeVisualEditor assistantDraft={{label:"概念说明",value:draft.summary,change:text=>changeNodeProse("summary",text,{text,text_style:"paragraph",text_marks:[]})}} onRelationGuardChange={value=>{relationGuard.current=value;}} objectType={knowledgeStudioNodeType(editing?.node_type || draft.node_type)} objectId={editing?.id} savedRecord={editing} onPublished={() => {nodes.refresh();allNodes.refresh();requestedNode.refresh();setEditConflict(true);setMessage("发布操作已提交，请打开最新资料后继续编辑。");}} draft={{...draft,preview_labels:{...entityLabels,...Object.fromEntries((disciplines.data?.results || []).map(row=>[row.id,row.name]))}}} dirty={nodeDirty} refreshKey={`${editing?.updated_at}:${imageRevision}`}>
         {openingNode ? <div role="status"><LoadingState>正在读取指定理论或概念，载入后即可编辑。</LoadingState><ErrorNotice message={requestedNode.error || nodes.error} retry={requestedNodeId ? requestedNode.refresh : nodes.refresh} /></div> : null}
         <form className="admin-panel theory-node-editor" onSubmit={(event) => void saveNode(event, true)} inert={openingNode} aria-busy={openingNode}>
           <p data-editor-section="publication">保存本页名称、说明、分类和关联，不跳转。已有公开内容的修改需另行发布。时间线在当前理论的次级页面维护。</p>
@@ -1235,6 +1236,11 @@ function TheoryRelationsEditor({ requestedId, embedded }: { requestedId: string;
   const relationDisciplineName = (id: string) => disciplines.data?.results.find((item) => item.id === id)?.name || entityLabels[id] || "已选择学科";
   return (
     <AdminFrame eyebrow="知识与关联" title="理论关系" description="先核对系统建议，或在下方手工编辑理论之间的关系。保存修改后，确认发布才会更新读者页面。">
+      {!embedded&&<PageAssistant label="学术关系" reason="核对起点、对象和出处，区分引用、批评和比较。"
+        disabled={!!pendingAction||ime}
+        guide={{section:"node",prefer:"relation",scope:[relationDraft.source_node,relationDraft.target_node,relationDraft.direction].join(":"),
+          object:relationDraft.source_node?{kind:"node",id:relationDraft.source_node}:undefined,
+          refs:relationDraft.target_node?[{kind:"node",id:relationDraft.target_node}]:[]}}/>}
       {command.recovery||knownSavedId||command.error?<section className="admin-panel" aria-label="关系保存恢复"><h2>核对原保存</h2><p>未知结果先查询；已完成但未读取的关系保留原编号，不能据此新建。</p>{command.error?<p role="alert">{command.error}</p>:null}{message?<p role="status">{message}</p>:null}{command.recovery?<><button type="button" disabled={Boolean(pendingAction)||ime} onClick={()=>void recoverRelation("lookup")}>查询原请求</button><button type="button" disabled={Boolean(pendingAction)||ime} onClick={()=>void recoverRelation("stop")}>停止未执行的保存</button>{command.canRetry?<button type="button" disabled={Boolean(pendingAction)||ime} onClick={()=>void recoverRelation("retry")}>重试同一请求</button>:null}</>:null}{knownSavedId?<button type="button" disabled={Boolean(pendingAction)||ime} onClick={()=>void recoverRelation("read")}>重新读取原关系</button>:null}</section>:null}
       {reviewCommand.recovery||knownReviewId||reviewCommand.error||reviewConflict?<section className="admin-panel" aria-label="核对原审核决定"><h2>核对原审核决定</h2><p>原操作未确认前，保留输入并暂停新的审核、删除和切换。</p>{reviewCommand.error?<p role="alert">{reviewCommand.error}</p>:null}{message?<p role="status">{message}</p>:null}
         {reviewCommand.recovery?<><button type="button" disabled={Boolean(pendingAction)||ime} onClick={()=>void recoverReview("lookup")}>查询原操作</button>{reviewCommand.canRetry?<button type="button" disabled={Boolean(pendingAction)||ime} onClick={()=>void recoverReview("retry")}>重试同一请求</button>:null}<button type="button" disabled={Boolean(pendingAction)||ime} onClick={async ()=>{if((await confirmAction("停止尚未执行的原审核请求？已完成操作会返回原结果。")))void recoverReview("stop");}}>停止未执行请求</button></>:null}
@@ -1835,6 +1841,10 @@ function TimelineEditor({ requestedId, nodeId = "", embedded }: { requestedId: s
 
   return (
     <div data-scholar-timeline={Boolean(embedded)} onCompositionStartCapture={()=>{composing.current=true;setIme(true);}} onCompositionEndCapture={()=>{composing.current=false;setIme(false);}}><AdminFrame eyebrow={`页面编排 › ${previewScholar.data?.preferred_name || selectedNode.data?.canonical_name_zh || "时间线"} › 时间线事件编辑`} title="时间线事件编辑" description="出版、翻译与上传时间请分别填写。">
+      {!embedded&&<PageAssistant label="核对事件" reason="把事件和原始日期放在一起核对。只知道年代时，请保留原来的精度。"
+        disabled={Boolean(wrongNode)} guide={{section:"timeline",event:editing?.id,scope:editing?.id,object:nodeId?{kind:"node",id:nodeId}:undefined,
+          hints:[{kind:"name" as const,value:draft.title},{kind:"year" as const,value:String(draft.date_label||draft.start_year||"")}]
+            .filter(h=>h.value&&h.value.length<=80)}}/>}
       {!embedded?<nav aria-label="时间线返回位置"><Link href={safeAdminHref(location.search.get("returnTo"), nodeId ? `/admin/theories/${nodeId}` : "/admin/theories")}>返回{selectedNode.data?.canonical_name_zh || "理论管理"}</Link>{nodeId ? <> · <Link href="/admin/theories/timeline">查看全部理论事件</Link></> : null}</nav>:null}
       <ErrorNotice message={selectedNode.error} retry={selectedNode.refresh} />
       {nodeId && !selectedNode.data ? <p>所选理论加载失败，请刷新后再新建事件。</p> : null}

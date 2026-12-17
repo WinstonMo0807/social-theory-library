@@ -124,14 +124,14 @@ function ExcerptDraft(){
     update(target,draft);invalidate();setMessage("已填入编辑栏，尚未保存。");
   }
   return <details data-disclosure="collection"><summary>用当前材料整理摘录草稿</summary>
-    <label>材料用途<select value={role} onChange={e=>setRole(e.target.value)}>{roles.map(label=><option key={label}>{label}</option>)}</select></label>
+    <label>材料用途<select data-stl-select value={role} onChange={e=>setRole(e.target.value)}>{roles.map(label=><option key={label}>{label}</option>)}</select></label>
     <label>材料出处<input value={reference} maxLength={240} onChange={e=>setReference(e.target.value)} placeholder="书名、版本与页码，或可回查的资料名称"/></label>
     <p>先选择用途、填写已核对的出处，再在本页选中文字。</p>
     <button type="button" disabled={excerpts.length>=8} onMouseDown={e=>e.preventDefault()} onClick={collect}>加入选中文字</button>
     {excerpts.map((row,i)=><blockquote key={i}><strong>{row.role}</strong><p>{row.text}</p>{row.reference && <cite>{row.reference}</cite>}<button type="button" onClick={()=>{invalidate();setExcerpts(current=>current.filter((_,j)=>i!==j));}}>移除</button></blockquote>)}
     {excerpts.length>0&&<button type="button" onClick={assemble}>整理为草稿</button>}
     {draft!==""&&<><label>摘录草稿<textarea rows={4} value={draft} onChange={e=>setDraft(e.target.value)}/></label>
-      {fields.length>0&&<><label>填入空栏<select value={fields.indexOf(target!)} onChange={e=>setTarget(fields[Number(e.target.value)])}>
+      {fields.length>0&&<><label>填入空栏<select data-stl-select value={fields.indexOf(target!)} onChange={e=>setTarget(fields[Number(e.target.value)])}>
         {fields.map((f,i)=><option key={i} value={i}>{fieldLabel(f)}</option>)}</select></label><p>仅填入所选空栏，保存前可核对并撤销。</p><button type="button" onClick={insert}>填入当前草稿</button></>}
       <button type="button" onClick={()=>void (navigator.clipboard?.writeText(draft) || Promise.reject()).then(()=>setMessage("已复制摘录。"),()=>setMessage("请选中草稿文字复制。"))}>复制摘录</button></>}
     {applied&&<button type="button" onClick={undo}>撤销填入 · {applied.label}</button>}

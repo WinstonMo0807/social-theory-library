@@ -20,6 +20,16 @@ from .backup_snapshot import capture_backup_snapshot
 from .services import sync_asset_to_cloud
 
 
+@shared_task(ignore_result=True, soft_time_limit=360, time_limit=420)
+def rotate_private_copies():
+    if settings.STL_EDGE_PDF:
+        from .edge import reconcile
+        try:
+            return reconcile(apply=True)
+        except BlockingIOError:
+            return {"busy": True}
+
+
 class BackupDeliveryClosed(Exception):
     """A closed delivery must not overwrite the administrator's decision."""
 

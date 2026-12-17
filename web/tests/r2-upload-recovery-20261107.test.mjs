@@ -79,3 +79,60 @@ test('resume signs only missing parts from the original cloud session', async ()
   assert.equal(result.upload_session_id, session.upload_session_id);
   assert.deepEqual(requests, [endpoint, endpoint + 'parts/sign/', endpoint + 'complete/']);
 });
+
+test('ten parts share one signature request and refill open slots before a slow part finishes', async () => {
+  const manager = new R2MultipartUploadManager();
+  const file = new File(['x'.repeat(49)], 'parallel.pdf');
+  const session = {upload_session_id:'s',batch_id:'b',client_token:'t',source_filename:file.name,
+    file_size:file.size,part_size:5,total_parts:10,sign_part_batch_size:12,completed_parts:[],staging_status:'uploading'};
+  let outstanding=0,peak=0,signs=0;
+  let release;
+  const slow=new Promise(resolve=>{release=resolve;});
+  const done=[];
+  manager.request=async (_task,path,opts)=>{
+    if(path.endsWith('/s/'))return session;
+    if(path.endsWith('/parts/sign/')){
+      signs++;
+      const ns=JSON.parse(opts.body).part_numbers;
+      return {parts:ns.map(n=>({part_number:n,size:n===10?4:5,url:"signed-"+n,expires_in:900}))};
+    }
+    assert.ok(path.endsWith('/complete/'));
+    assert.deepEqual(JSON.parse(opts.body).parts.map(p=>p.part_number),[1,2,3,4,5,6,7,8,9,10]);
+    assert.equal(done.length,10);
+    return {...session,staging_status:'uploaded'};
+  };
+  manager.uploadPart=async (_task,p,url)=>{
+    assert.equal(url,'signed-'+p.partNumber);
+    outstanding++;peak=Math.max(peak,outstanding);
+    if(p.partNumber===1)await slow;
+    else await Promise.resolve();
+    done.push(p.partNumber);
+    if(p.partNumber===4)release();
+    outstanding--;p.etag='e'+p.partNumber;p.status='completed';
+  };
+  await manager.resume(file,session,'1');
+  assert.equal(peak,3);
+  assert.equal(signs,1);
+  assert.ok(done.indexOf(4)<done.indexOf(1));
+});
+
+test('retrying a lost receipt does not send a successful part twice', async t=>{
+  const manager=new R2MultipartUploadManager();
+  const file=new File(['abcde'],'receipt.pdf');
+  manager.bindOwner('1');
+  const task=manager.newTask(file,'batch','token','s');
+  manager.applySession(task,{total_parts:1,file_size:5,part_size:5,completed_parts:[],batch_id:'batch',upload_session_id:'s'});
+  let puts=0,confirms=0;
+  const original=globalThis.setTimeout;
+  globalThis.setTimeout=(fn,delay,...args)=>original(fn,delay===750?0:delay,...args);
+  t.after(()=>{globalThis.setTimeout=original});
+  manager.putPart=async ()=>{puts++;return 'receipt';};
+  manager.reportPartFailure=async()=>{};
+  manager.request=async(_t,path,opts)=>{
+    assert.ok(path.endsWith('parts/confirm/'));
+    assert.equal(JSON.parse(opts.body).etag,'receipt');
+    if(++confirms===1)throw Error("missing confirmation");
+  };
+  await manager.uploadPart(task,task.parts[0],'signed-part');
+  assert.equal(puts,1);assert.equal(confirms,2);assert.equal(task.parts[0].status,'completed');
+});

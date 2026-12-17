@@ -1,0 +1,14 @@
+/* Keep the released base styles stable. Apply these on both wide and narrow screens. */
+.skip-link {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+.skip-link:focus {
+  clip-path: none;
+  pointer-events: auto;
+}
+
+.stl4-home .stl4-scholar-card .scholar-portrait {
+  aspect-ratio: 4 / 5;
+}

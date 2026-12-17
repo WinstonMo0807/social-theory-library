@@ -285,7 +285,7 @@ export function DisciplinesAdmin() {
           ))}
           <AdminListPages data={resource.data} paging={paging} loading={resource.loading} />
         </section>
-        <KnowledgeVisualEditor objectType="discipline" objectId={editing?.id} savedRecord={editing} onPublished={() => {requested.refresh();setEditConflict(true);setMessage("发布操作已提交，请重新打开最新资料后继续编辑。");}} draft={draft} mediaFile={image} dirty={dirty || Boolean(image)} refreshKey={message}>
+        <KnowledgeVisualEditor assistantDraft={{label:"学科说明",value:draft.description,change:description=>setDraft(current=>({...current,description}))}} objectType="discipline" objectId={editing?.id} savedRecord={editing} onPublished={() => {requested.refresh();setEditConflict(true);setMessage("发布操作已提交，请重新打开最新资料后继续编辑。");}} draft={draft} mediaFile={image} dirty={dirty || Boolean(image)} refreshKey={message}>
         <form ref={editorRef} className="admin-panel knowledge-admin-editor knowledge-wide-editor" onSubmit={(event) => void save(event, true)}>
           <Notice>{requested.error}</Notice>
           <fieldset disabled={Boolean(pendingAction) || Boolean(requestedId && openedId !== requestedId)} style={{ display: "contents" }}>
@@ -539,7 +539,7 @@ export function SubdisciplinesAdmin() {
     <Frame eyebrow="知识管理" title="子学科" description="子学科属于学科，但不作为理论传统的上下级。理论与子学科通过经过审核的关系表连接。">
       <div className="knowledge-admin-layout knowledge-admin-workspace">
         <section className="admin-panel knowledge-admin-list"><header><h2>子学科列表</h2><button type="button" onClick={() => start()}><Plus size={15} />新增子学科</button></header><Notice>{rows.error}</Notice>{rows.data?.results.map((row) => <article key={row.id}><div className="knowledge-admin-thumb">{row.name.slice(0, 2)}</div><div><strong>{row.name}</strong><small>{disciplineName(row.discipline)}</small><p>{row.research_object || row.description || "研究对象待编辑"}</p></div><button type="button" onClick={() => start(row)}><Pencil size={14} />编辑</button></article>)}<AdminListPages data={rows.data} paging={paging} loading={rows.loading} /></section>
-        <KnowledgeVisualEditor objectType="subdiscipline" objectId={editing?.id} savedRecord={editing} onPublished={() => {requested.refresh();setEditConflict(true);setMessage("发布操作已提交，请重新打开最新资料后继续编辑。");}} draft={{...draft,preview_labels:{...entityLabels}}} mediaFile={image} dirty={dirty || Boolean(image)} refreshKey={message}>
+        <KnowledgeVisualEditor assistantDraft={{label:"子学科说明",value:draft.description,change:description=>setDraft(current=>({...current,description}))}} objectType="subdiscipline" objectId={editing?.id} savedRecord={editing} onPublished={() => {requested.refresh();setEditConflict(true);setMessage("发布操作已提交，请重新打开最新资料后继续编辑。");}} draft={{...draft,preview_labels:{...entityLabels}}} mediaFile={image} dirty={dirty || Boolean(image)} refreshKey={message}>
         <form ref={editorRef} className="admin-panel knowledge-admin-editor knowledge-wide-editor" onSubmit={(event) => void save(event, true)}>
           <header><div><h2>{editing ? `编辑 ${editing.name}` : "新增子学科"}</h2><p>保存本页名称、说明和所属学科，不跳转。与理论的关联在关系管理中维护。已有公开内容的修改需另行发布。</p></div></header>
           <EditorialPrefillNotice state={prefills} />

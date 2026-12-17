@@ -90,6 +90,17 @@ def record_prefills(rows, edition, session, actor, request_id, *, shared_work):
     return result
 
 
+def signed_prefill(row, owner, fields=PREFILL_FIELDS):
+    """Use the same actor-bound receipt for both prefill entry points."""
+    allowed = {k: v for k, v in row["fields"].items() if k in PREFILL_FIELDS and k in fields}
+    if not allowed:
+        return None
+    result = {**row, "fields": allowed}
+    result.pop("field_actions", None)
+    result["token"] = signing.dumps({**result, "owner_id": str(owner)}, salt=SALT, compress=True)
+    return result
+
+
 class ManualCatalogCandidatesView(AdminPrivateResponseMixin, APIView):
     editor_owner_methods = ("POST",)
 
@@ -105,9 +116,7 @@ class ManualCatalogCandidatesView(AdminPrivateResponseMixin, APIView):
         for values, state in lookup_sources(context, title):
             sources.append(state)
             for row in _group_candidates(values):
-                row["fields"] = {key: value for key, value in row["fields"].items() if key in PREFILL_FIELDS}
-                row.pop("field_actions", None)
-                if not row["fields"]: continue
-                row["token"] = signing.dumps({**row, "owner_id": str(request.user.pk)}, salt=SALT, compress=True)
-                results.append(row)
+                candidate = signed_prefill(row, request.user.pk)
+                if candidate:
+                    results.append(candidate)
         return Response({"owner_id": str(request.user.pk), "results": results, "sources": sources})

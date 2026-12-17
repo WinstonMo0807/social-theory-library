@@ -1,4 +1,5 @@
 "use client";
+import { PageAssistant } from "../workflow/workspace-guide";
 
 import { confirmAction } from "@/lib/ui-dialog";
 
@@ -88,6 +89,11 @@ function PersonEditor({ actor, original, refresh, target = "", canMerge = false 
   function addIdentifier() { const key = identifier.trim(); if (!/^[A-Za-z][A-Za-z0-9_-]{0,40}$/.test(key) || key.includes("__") || !identifierValue.trim()) { setNotice("请填写标识类别和完整值。"); return; } if (Object.hasOwn(values.external_ids, key)) { setNotice("此类别已存在，请编辑原标识。"); return; } set("external_ids", { ...values.external_ids, [key]: identifierValue.trim() }); setIdentifier(""); setIdentifierValue(""); setNotice(""); }
   const tabs = [["basic", "基本信息"], ["works", "作品与贡献"], ["similar", "相似人物与核对"], ["history", "操作历史"]];
   return <><header className={styles.heading}><div><h1>{target ? "合并候选比较" : "人物资料库与身份核对"}</h1></div><div className={styles.save}><span><i/>{dirty?"有未保存修改":original?"正式记录已保存":"新人物 · 尚未保存"}</span>{original?<small>最后保存：{stamp(original.updated_at)} · {status[original.values.authority_status]||"待核对"}</small>:null}<div>{original?.public_url ? <Link href={original.public_url} target="_blank" rel="noreferrer">查看公开学者页 <ExternalLink size={13} /></Link> : null}<button className={styles.primary} type="submit" form="person-authority-form" disabled={readOnly || Boolean(input) || Boolean(activeContribution) || tab !== "basic"}>保存条目信息</button><details data-action-menu className={styles.more} inert={Boolean(activeContribution)}><summary aria-label="更多人物操作"><MoreHorizontal size={16}/></summary><div data-menu-panel><Link href={personPage()}>返回人物库</Link><button type="button" onClick={()=>setTab("history")}>操作历史</button><button type="button" onClick={()=>setTab("similar")}>相似人物核对</button><div className={styles.mobileLanguages}><label>标准名称语言<input maxLength={24} value={values.preferred_language} disabled={readOnly||Boolean(input)} onChange={event=>set("preferred_language",event.target.value)}/></label><label>原文名语言<input maxLength={24} value={values.original_language} disabled={readOnly||Boolean(input)} onChange={event=>set("original_language",event.target.value)}/></label></div></div></details></div></div></header>
+    <PageAssistant label="核对人物" reason="先核对姓名、生卒年和作品署名。同名人物可以分别保留。"
+      disabled={Boolean(activeContribution)||Boolean(input)}
+      guide={{section:"person",person:original?.id,scope:[original?.id,original?.version,tab].join(":"),
+        hints:[values.preferred_name,values.original_name].filter(v=>v&&v.length<=80).map(value=>({kind:"name" as const,value})),
+        jump:original&&tab!=="similar"?{label:"对照相似人物",run:()=>setTab("similar")}:undefined}}/>
     <Recovery actor={actor} />
     {activeContribution?<p className={styles.notice}>正在编辑作品职责。请先保存职责草稿或取消编辑，再修改人物资料。</p>:contributionNotice?<p role="status">{contributionNotice}</p>:null}
     <nav className={styles.tabs} aria-label="人物资料">{tabs.map(([value, label]) => <button key={value} type="button" disabled={Boolean(activeContribution)} aria-current={tab === value ? "page" : undefined} onClick={() => setTab(value)}>{label}</button>)}</nav>

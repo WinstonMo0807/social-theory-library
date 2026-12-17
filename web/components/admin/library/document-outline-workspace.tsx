@@ -1,11 +1,12 @@
 "use client";
+import {PageAssistant} from "../workflow/workspace-guide";
 
 
 import { LoadingState } from "@/components/ui/loading-state";
 import { createRequestKey } from "../../../lib/request-key";
 import Link from "next/link";
 import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Plus, RefreshCw, Search, Trash2, GripVertical } from "lucide-react";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useAdminSession, hasAdminCapability } from "@/lib/admin-session";
 import { useUnsavedForm } from "@/lib/use-unsaved-form";
 import { normalizePublicResourceUrl } from "@/lib/api";
@@ -44,7 +45,7 @@ function OutlineWorkspace({ assetId, ownerId, canEdit: editAllowed, canRebuild: 
   const dragNode=useRef("");
   const [limit, setLimit] = useState(100);
   const [pane, setPane] = useState<"tree" | "edit" | "preview">("tree");
-  const [previewPage, setPreviewPage] = useState(1);
+  const [manualPage,setManualPage]=useState<{entry:string;page:number}|null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [message, setMessage] = useState("");
   const [reading, setReading] = useState(false);
@@ -59,9 +60,9 @@ function OutlineWorkspace({ assetId, ownerId, canEdit: editAllowed, canRebuild: 
   useUnsavedForm(dirty, false);
   const currentNode = nodes.find(node => node.id === selectedId) || nodes[0];
   const currentId = currentNode?.id || "";
-  useEffect(() => {
-    setPreviewPage(currentNode?.pdf_page || currentNode?.contents_page || 1);
-  }, [currentId, currentNode?.pdf_page, currentNode?.contents_page]);
+  const entry=JSON.stringify([currentId,currentNode?.pdf_page,currentNode?.contents_page]);
+  const previewPage=manualPage?.entry===entry?manualPage.page:currentNode?.pdf_page||currentNode?.contents_page||1;
+  const setPreviewPage=useCallback((page:number)=>setManualPage({entry,page}),[entry]);
   const stale = Boolean(draft && data && draft.expected !== data.expected_revision);
   const busy = resource.pending || reading;
   const sourceUnavailable = data?.asset?.source_current === false;
@@ -96,7 +97,7 @@ function OutlineWorkspace({ assetId, ownerId, canEdit: editAllowed, canRebuild: 
   function patchNode(patch: Partial<EditableOutlineNode>) {
     changeNodes(nodes.map(node => node.id === currentId ? { ...node, ...patch, calibration_status: "unverified" } : node));
   }
-  function selectNode(node: EditableOutlineNode) { setSelectedId(node.id); if (node.pdf_page) setPreviewPage(node.pdf_page); setPane("edit"); }
+  function selectNode(node: EditableOutlineNode) { setSelectedId(node.id); setManualPage(null); setPane("edit"); }
   function inspectNode(node: EditableOutlineNode) {
     selectNode(node);
     requestAnimationFrame(() => { if (alive.current) editorRef.current?.focus(); });
@@ -118,13 +119,13 @@ function OutlineWorkspace({ assetId, ownerId, canEdit: editAllowed, canRebuild: 
     const node: EditableOutlineNode = { id, title: "新目录节点", chapter_title: "", index: 0, level: 1, parent_id: parent, pdf_page: null, printed_label: "", source: "manual", calibration_status: "needs_review" };
     const position = currentNode ? nodes.findLastIndex(row => descendants.has(row.id)) + 1 : nodes.length;
     changeNodes([...nodes.slice(0, position), node, ...nodes.slice(position)]);
-    setSelectedId(id); setPane("edit");
+    setSelectedId(id); setManualPage(null); setPane("edit");
     if (parent) setCollapsed(previous => new Set([...previous].filter(value => value !== parent)));
   }
   function loadRevision(next: OutlineRevision | null) {
     if (!data) return;
     setDraft({ revision: next, expected: data.expected_revision, nodes: editableOutline(next?.nodes || []) });
-    setSelectedId(next?.nodes?.[0]?.id || ""); setMessage("");
+    setManualPage(null); setSelectedId(next?.nodes?.[0]?.id || ""); setMessage("");
   }
   async function command(fingerprint: string, action: (state: OutlineState, requestId: string) => Promise<OutlineState>, success: string, clearDraft = false) {
     try {
@@ -145,7 +146,7 @@ function OutlineWorkspace({ assetId, ownerId, canEdit: editAllowed, canRebuild: 
     if (confirmation.kind === "delete") {
       const target = nodes.find(node => node.id === confirmation.id);
       changeNodes(nodes.filter(node => node.id !== confirmation.id).map(node => node.parent_id === confirmation.id ? { ...node, parent_id: target?.parent_id || null, calibration_status: "unverified" } : node));
-      setSelectedId(""); setConfirmation(null); return;
+      setManualPage(null); setSelectedId(""); setConfirmation(null); return;
     }
     if (confirmation.kind === "resave") {
       const body = { expected_revision: confirmation.expected, ...(revision ? { base_revision_id: revision.id } : {}), nodes: outlineCommandNodes(nodes) };
@@ -162,6 +163,10 @@ function OutlineWorkspace({ assetId, ownerId, canEdit: editAllowed, canRebuild: 
   const position=currentNode?.normalized_position||[];
   const positionValue=position.length?(position[0]===0&&position[1]===.5?"middle":position[0]===0&&position[1]===.75?"lower":"custom"):currentNode?.pdf_position?.length||currentNode?.source_locator?.bbox?"source":"page";
   return <div className={styles.workspace} aria-busy={busy}>
+    <PageAssistant label="目录校准" disabled={!!busy} reason="核对所选条目和原页，确认标题、层级和跳转位置。"
+      guide={{section:"outline",asset:assetId,page:previewPage,scope:currentId+":"+currentNode?.title,
+        hints:currentNode?.title&&currentNode.title.length<=80?[{kind:"heading",value:currentNode.title}]:[],
+        jump:currentNode?{label:"编辑这一项",run:()=>selectNode(currentNode)}:undefined}}/>
     <div className={styles.topline}><nav className={styles.breadcrumb} aria-label="目录校准位置"><Link href="/admin/processing">文件与处理</Link><ChevronRight size={12}/><span>目录校准</span>{asset?.title?<><ChevronRight size={12}/><span>{asset.title}</span></>:null}</nav><div className={styles.actions}><span className={styles.saveState}>{dirty?"有未保存改动":revision?"已保存":"尚无目录"}{revision?.is_active?" · 已生效":""}</span><button type="button" className={styles.primary} disabled={!canEdit||busy||!dirty||stale} onClick={()=>void save()}>保存修正</button></div></div>
     {onlySamePage?<header className={styles.heading}><div><h1>目录校准</h1></div></header>:<h1 className={styles.srOnly}>目录校准</h1>}
     <section className={styles.book} aria-label="当前文件">

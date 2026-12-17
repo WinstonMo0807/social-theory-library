@@ -1,4 +1,5 @@
 "use client";
+import {PageAssistant} from "../workflow/workspace-guide";
 
 import { confirmAction } from "@/lib/ui-dialog";
 
@@ -142,6 +143,9 @@ function LibraryEditor({ owner, mediaId, canEdit, initial, onDirtyChange, onBloc
     setMessage("历史资料已填入对应字段，尚未保存。没有记录的字段保持本次填写。");
   }
   return <>
+    <PageAssistant label="图片说明" disabled={locked||conflict||!canEdit} reason="先核对原图、来源和署名，再补充图片说明。"
+      guide={{section:"media",media:mediaId,version:base,scope:mediaId+base,hints:[{kind:"goal",value:"写一条简短的图片说明"}],
+        destination:{label:"图片说明",value:draft.alt_text||"",change:v=>update("alt_text",v)}}}/>
     <section className={styles.previewArea}><h2>当前原图</h2><div className={`${frame.currentImage} ${styles.original}`}><PrivateMediaImage key={imageAttempt} owner={owner} path={`/catalog/admin/media/${mediaId}/source/`} alt={data.media.alt_text || "原始图片"} /></div><button type="button" onClick={() => setImageAttempt(value => value + 1)}>重新读取图片</button>
       <p className={frame.note}>{data.media.width} × {data.media.height} · {(data.media.byte_size / 1024 / 1024).toFixed(2)} MB<br />上传于 {dateLabel(data.media.created_at)}<br />资料更新于 {dateLabel(data.media.updated_at)}</p>
       <section className={styles.references}><h3>图片使用位置</h3><p>{data.references.scope}</p>{data.references.results.map(row => <article key={row.id}><strong>{row.label}</strong><small>{referenceLabels[row.kind] || "已有引用"} · {row.detail}</small>{row.editor_url ? <Link href={row.editor_url}>进入使用对象调整裁切与用途 →</Link> : null}</article>)}{!data.references.count ? <p>当前可见范围内没有已登记的使用关系。请从相应对象的选图入口选择此素材；素材上传本身不会发布图片。</p> : null}</section>

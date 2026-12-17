@@ -70,6 +70,7 @@ import {
   type WorkflowPayload,
   type WorkflowStep,
 } from "./workflow-types";
+import { hintsFor } from "./guide-context";
 import { useAdminSession } from "@/lib/admin-session";
 import { withPrivateOwner, PrivateOwnerVerificationError } from "@/lib/api/private-owner";
 import { CatalogEditDiff } from "./catalog-edit-diff";
@@ -80,6 +81,9 @@ import { CatalogFieldLocksProvider, CatalogFieldLockButton, type CatalogLockFiel
 import { WorkflowLivePreview } from "./workflow-live-preview";
 import { CurationWebSearch } from "./curation-web-search";
 import { CurationSidebar } from "./curation-sidebar";
+import { FieldHint, FieldHints, IntelligentDesk, type Hints } from "./intelligent-desk";
+import { context as reviewContext } from "./intelligent-state";
+import { IntelligentIntake } from "./intelligent-intake";
 import { BibliographicCandidatePanel } from "./bibliographic-candidate-panel";
 import { FieldAssistantControl, ASSISTED_WORK_FIELDS, ASSISTED_BIBLIOGRAPHY_FIELDS, FILL_FIELD_LABELS, type AssistantFieldName, type AssistedFieldFill } from "./field-assistant-control";
 import { PublicationRetryControl } from "./publication-retry-control";
@@ -396,6 +400,7 @@ function WorkBody(props: BodyProps) {
   );
   const render = (name: keyof typeof ASSISTED_WORK_FIELDS, label: string = ASSISTED_WORK_FIELDS[name], options: Partial<Parameters<typeof CanonicalField>[0]> = {}) => <div className="workflow-assistable-field" key={name}>
     <CanonicalField name={name} label={label} value={fieldValue(draft, name)} onChange={(next) => value(name, next)} disabled={!canEdit} error={errorFor(errors, name)} {...options} />
+    <FieldHint name={name} value={fieldValue(draft,name)}/>
     <WorkflowFieldAssistant {...props} fieldName={name} />
   </div>;
   return <>
@@ -420,6 +425,7 @@ function BibliographyBody(props: BodyProps) {
   const fields = new Set(bibliographyFields(documentType));
   const render = (name: keyof typeof ASSISTED_BIBLIOGRAPHY_FIELDS, label: string, options: Partial<Parameters<typeof CanonicalField>[0]> = {}) => fields.has(name) ? <div className="workflow-assistable-field" key={name}>
     <CanonicalField name={name} label={label} value={fieldValue(draft, name)} onChange={(next) => value(name, next)} disabled={!canEdit} error={errorFor(errors, name)} {...options} />
+    <FieldHint name={name} value={fieldValue(draft,name)}/>
     <WorkflowFieldAssistant {...props} fieldName={name} />
   </div> : null;
   const issue = documentType === "journal_issue";
@@ -591,9 +597,9 @@ type EditorProps={mode:EditorMode;itemId?:string;workId?:string;editionId?:strin
 export function WorkflowEditor(props:EditorProps){
   const user=useAdminSession(),[epoch,setEpoch]=useState(0);
   useEffect(()=>subscribeToSessionChanges(()=>setEpoch(value=>value+1)),[]);
-  return user?<OwnedWorkflowEditor key={`${user.id}:${props.mode}:${props.workId}:${props.itemId}:${props.editionId}:${epoch}`} {...props} owner={String(user.id)}/>:<LoadingState variant="screen" role="status">正在核对编目账户…</LoadingState>;
+  return user?<OwnedWorkflowEditor key={`${user.id}:${props.mode}:${props.workId}:${props.itemId}:${props.editionId}:${epoch}`} {...props} owner={String(user.id)} intakeAdmin={["admin","superadmin"].includes(user.access_level ?? user.role)}/>:<LoadingState variant="screen" role="status">正在核对编目账户…</LoadingState>;
 }
-function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEditionId, owner, initialAssistant=false }: EditorProps & {owner:string}) {
+function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEditionId, owner, intakeAdmin, initialAssistant=false }: EditorProps & {owner:string;intakeAdmin:boolean}) {
   const lifetime=useRef<AbortController|null>(null);
   useEffect(()=>{const controller=new AbortController();lifetime.current=controller;return()=>controller.abort();},[]);
   const ownerRequest=useMemo(()=>async function request<T>(path:string, options:RequestInit={},credential?:string|null):Promise<T>{
@@ -611,6 +617,8 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
   const [payload, setPayload] = useState<WorkflowPayload | null>(null);
   const [drafts, setDrafts] = useState<WorkflowDrafts | null>(null);
   const [dirty, setDirty] = useState<DirtyFields>({});
+  const [hints,setHints]=useState<Hints|null>(null);
+  const [focusedSection,setFocusedSection]=useState<WorkflowStepKey>("work");
   const [active, setActive] = useState<WorkflowStepKey>(mode === "maintenance" ? "work" : "file");
   const [validation, setValidation] = useState<Partial<Record<WorkflowStepKey, ValidationIssue[]>>>({});
   const [loading, setLoading] = useState(true);
@@ -836,6 +844,7 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
   }, [ownerRequest]);
 
   const goToStep = useCallback((step: WorkflowStepKey, focusField?: string) => {
+    setFocusedSection(step);
     setActive(step);
     window.history.replaceState(null, "", workflowHashUrl(window.location.href, step));
     window.requestAnimationFrame(() => {
@@ -1423,6 +1432,8 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
     .map((issue) => [JSON.stringify([issue.code || issue.message, issue.field || "", issue.action_target || ""]), { ...issue, step: issue.step || step.key }] as const))).values()];
   const pdfAvailable = Boolean(payload.context.pdf_preview_url || payload.context.preview_url || itemId);
   const primaryDiscipline = entities(drafts.classification.primary_disciplines)[0]?.name;
+  const guideSection=active==="work"&&["contributors","bibliography"].includes(focusedSection)?focusedSection:active;
+  const summaryLock=((payload.editing?.field_locks||[]) as CatalogLockFields).find(f=>f.name==="abstract");
   const firstBlocker = requiredActions[0];
   const pageAdvice = {
     classification: {label: primaryDiscipline ? "子学科" : "主要学科",
@@ -1430,14 +1441,15 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
       action: primaryDiscipline ? "查看子学科" : "选择学科",
       run: () => goToStep("classification",primaryDiscipline ? "subdisciplines" : "primary_disciplines")},
     file: {label:"版本与文件", reason: asString(drafts.file.error_message) || (pdfAvailable ? "可打开当前版本的文件，核对扉页和版权页。" : "这一版还没有可预览的文件。可在文件栏查看现有记录。"),
-      action:pdfAvailable ? "打开文件" : undefined, run:pdfAvailable ? inspectPdf : undefined},
+      action:pdfAvailable ? "打开文件" : undefined, run:pdfAvailable ? ()=>inspectPdf() : undefined},
     reader: {label:"阅读与页码", reason:pdfAvailable ? "抽查一个目录标题，核对跳转的原页和印刷页码。" : "这一版还没有可核对页码的阅读文件。",
-      action:pdfAvailable ? "查看阅读文件" : undefined, run:pdfAvailable ? inspectPdf : undefined},
+      action:pdfAvailable ? "查看阅读文件" : undefined, run:pdfAvailable ? ()=>inspectPdf() : undefined},
     publication: {label:firstBlocker ? "上架前待处理" : "发布前预览",reason:firstBlocker?.message || "查看读者将看到的书目、版本和关联知识。",action:firstBlocker ? "定位问题" : "打开预览",
-      run:firstBlocker ? () => goToIssue(firstBlocker) : openPreview},
+      run:firstBlocker ? () => goToIssue(firstBlocker) : ()=>openPreview()},
   };
   return (
     <AssistantCommandsProvider key={`${owner}:${payload.context.edition_id}`} owner={owner} editionId={asString(payload.context.edition_id)} version={asString(payload.editing?.edit_version)} onGuard={changeAssistantGuard} onRecovered={() => refresh(true)}><CatalogFieldLocksProvider key={`${owner}:${payload.context.edition_id}`} owner={owner} workId={asString(payload.context.work_id)} editionId={asString(payload.context.edition_id)} version={asString(payload.editing?.edit_version)} fields={(payload.editing?.field_locks || []) as CatalogLockFields} disabled={!baseCanEdit || Boolean(busy) || currentDirtyCount>0 || assistantGuard} onChanged={() => refresh(true)} onGuard={changeFieldLockGuard}><MaterialAssistantProvider dirty={currentDirtyCount>0} disabled={Boolean(busy)||!canEdit} save={saveAllDirty} preview={<WorkflowLivePreview owner={owner} drafts={drafts} context={payload.context} token={token} savedAt={savedAt} dirty={currentDirtyCount>0} returnHref={previewReturnHref} onLocate={goToStep}/>}><ResearchSuggestionCapabilityContext.Provider value={canRunResearch}>
+    <FieldHints.Provider value={hints?.key===JSON.stringify([editionId,asString(payload.editing?.edit_version),reviewContext(assistantFormContext)]) ? hints.entries : []}>
     <ResearchWorkspaceContext.Provider value={researchWorkspace}>
     <div className={`workflow-editor workflow-v307-editor ${atlas.atlas}`} data-workflow-mode={payload.mode}>
 
@@ -1461,12 +1473,34 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
           const localErrors = validation[step.key] ?? [];
           const sectionDirty = Boolean(dirty[step.key]?.length);
           const sectionCanEdit = canEdit && !busy;
-          return <section className={`workflow-section presentation-${presentation} status-${step.status}`} id={`workflow-section-${step.key}`} key={step.key} data-step={step.key}><button className="workflow-section-heading" type="button" aria-expanded={expanded} onClick={() => goToStep(step.key)}><span>{step.status === "complete" || step.status === "skipped" ? <Check size={15} /> : expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</span><div><small>{statusLabel(step.status)}</small><h2>{({work:"作品信息",contributors:"贡献者",bibliography:"出版信息",knowledge:"关联知识",curation:"策划"} as Record<string,string>)[step.key] || step.label}</h2>{presentation === "summary" ? <p>{typeof step.summary === "string" ? step.summary : summaryFor(step.key, drafts[step.key])}</p> : presentation === "preview" ? <p>{step.next_action || "可直接进入编辑，也可稍后处理。"}</p> : null}</div><b>{step.issues.length ? `${step.issues.length} 项` : ""}</b></button>{expanded ? <div className="workflow-section-content">{step.key !== "publication" ? <div className="workflow-backend-issues">{step.issues.map((issue) => <QualityIssue key={issue.code || issue.message} message={sectionDirty ? `上次保存检查：${issue.message} 本次修改尚未保存。` : issue.message} tone={sectionDirty ? "info" : issue.severity === "blocker" ? "blocker" : issue.severity === "info" ? "info" : "warning"} onActivate={() => goToIssue(issue)} />)}</div> : null}<WorkflowSectionBody editVersion={asString(payload.editing?.edit_version)} step={step.key} draft={drafts[step.key]} documentType={documentType} candidates={allCandidates} canEdit={sectionCanEdit} context={payload.context} permissions={payload.permissions} errors={localErrors} update={update} inspectField={inspectField} inspectPdf={inspectPdf} fileAction={fileAction} curationConfirm={() => saveStep("curation", true)} curationSkip={() => skipCuration()} refresh={() => refresh(true)} message={setMessage} goToIssue={goToIssue} saveDraft={() => void saveAllDirty()} beforeFieldAction={async () => { if (currentDirtyCount) { setMessage("请先保存本页，再执行此操作。"); return false; } return true; }} knowledgeDraft={drafts.knowledge} confirmKnowledge={() => saveStep("knowledge", true)} assistantContextKey={assistantContextKey} assistantFormContext={assistantFormContext} fillSuggestion={fillSuggestion} pendingFillFields={pendingFillFields} undoFill={undoFill} preview={openPreview} preflight={() => void runPublicationPreflight()} preparation={currentDirtyCount ? null : publicationPreview} publish={(intent) => void performPublish(intent, false)} withdraw={() => void performWithdraw()} publishing={busy === "publish"} busy={busy} research={{ mode, itemId, workId, token, suggestions: allCandidates, onInspect: inspectSuggestions, onUpdated: refreshAfterMutation, onMessage: setMessage }} />{step.key !== "publication" && step.key !== "curation" && step.key !== "file" ? <footer className="workflow-section-actions"><ActionButton className="button" state={busy === `save-${step.key}` ? "pending" : "idle"} pendingLabel="正在确认" disabled={Boolean(busy) || !sectionCanEdit} onClick={() => void saveStep(step.key, true)}><FileCheck2 size={14} />确认本节内容</ActionButton></footer> : null}</div> : null}</section>;
+          return <section className={`workflow-section presentation-${presentation} status-${step.status}`} id={`workflow-section-${step.key}`} key={step.key} data-step={step.key} onFocusCapture={()=>setFocusedSection(step.key)}><button className="workflow-section-heading" type="button" aria-expanded={expanded} onClick={() => goToStep(step.key)}><span>{step.status === "complete" || step.status === "skipped" ? <Check size={15} /> : expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</span><div><small>{statusLabel(step.status)}</small><h2>{({work:"作品信息",contributors:"贡献者",bibliography:"出版信息",knowledge:"关联知识",curation:"策划"} as Record<string,string>)[step.key] || step.label}</h2>{presentation === "summary" ? <p>{typeof step.summary === "string" ? step.summary : summaryFor(step.key, drafts[step.key])}</p> : presentation === "preview" ? <p>{step.next_action || "可直接进入编辑，也可稍后处理。"}</p> : null}</div><b>{step.issues.length ? `${step.issues.length} 项` : ""}</b></button>{expanded ? <div className="workflow-section-content">{step.key !== "publication" ? <div className="workflow-backend-issues">{step.issues.map((issue) => <QualityIssue key={issue.code || issue.message} message={sectionDirty ? `上次保存检查：${issue.message} 本次修改尚未保存。` : issue.message} tone={sectionDirty ? "info" : issue.severity === "blocker" ? "blocker" : issue.severity === "info" ? "info" : "warning"} onActivate={() => goToIssue(issue)} />)}</div> : null}<WorkflowSectionBody editVersion={asString(payload.editing?.edit_version)} step={step.key} draft={drafts[step.key]} documentType={documentType} candidates={allCandidates} canEdit={sectionCanEdit} context={payload.context} permissions={payload.permissions} errors={localErrors} update={update} inspectField={inspectField} inspectPdf={inspectPdf} fileAction={fileAction} curationConfirm={() => saveStep("curation", true)} curationSkip={() => skipCuration()} refresh={() => refresh(true)} message={setMessage} goToIssue={goToIssue} saveDraft={() => void saveAllDirty()} beforeFieldAction={async () => { if (currentDirtyCount) { setMessage("请先保存本页，再执行此操作。"); return false; } return true; }} knowledgeDraft={drafts.knowledge} confirmKnowledge={() => saveStep("knowledge", true)} assistantContextKey={assistantContextKey} assistantFormContext={assistantFormContext} fillSuggestion={fillSuggestion} pendingFillFields={pendingFillFields} undoFill={undoFill} preview={openPreview} preflight={() => void runPublicationPreflight()} preparation={currentDirtyCount ? null : publicationPreview} publish={(intent) => void performPublish(intent, false)} withdraw={() => void performWithdraw()} publishing={busy === "publish"} busy={busy} research={{ mode, itemId, workId, token, suggestions: allCandidates, onInspect: inspectSuggestions, onUpdated: refreshAfterMutation, onMessage: setMessage }} />{step.key !== "publication" && step.key !== "curation" && step.key !== "file" ? <footer className="workflow-section-actions"><ActionButton className="button" state={busy === `save-${step.key}` ? "pending" : "idle"} pendingLabel="正在确认" disabled={Boolean(busy) || !sectionCanEdit} onClick={() => void saveStep(step.key, true)}><FileCheck2 size={14} />确认本节内容</ActionButton></footer> : null}</div> : null}</section>;
         })}</div>
         {editionId && owner && payload.permissions.can_edit !== false && <CurationSidebar
+          intakeTools={intakeAdmin && canRunResearch &&
+            <IntelligentDesk kind="catalog" key={JSON.stringify([owner,editionId,payload.editing?.edit_version])}
+              owner={owner} edition={editionId} version={asString(payload.editing?.edit_version)} values={assistantFormContext}
+              section={payload.workflow.steps.find(s=>s.key===guideSection)?.label}
+              guide={{section:guideSection,edition:editionId,version:asString(payload.editing?.edit_version),
+                hints:hintsFor(guideSection,assistantFormContext),
+                jump:guideSection==="publication"?{label:pageAdvice.publication.action,run:pageAdvice.publication.run}:
+                  guideSection==="classification"?{label:pageAdvice.classification.action,run:pageAdvice.classification.run}:
+                  ["reader","file","bibliography"].includes(guideSection)&&pdfAvailable?{label:"对照原页",run:()=>inspectPdf()}:undefined,
+                destination:guideSection==="work"&&summaryLock?.can_edit&&!summaryLock.locks.length?
+                  {label:"简介",value:asString(drafts.work.abstract),change:v=>update("work","abstract",v)}:undefined}}
+              object={{kind:"work",id:asString(payload.context.work_id),edition_id:editionId}} publication={active==="publication"} onHints={setHints}
+              edited={[...dirty.work??[],...dirty.bibliography??[],...pendingFillFields,...(drafts.bibliography.publisher_authority_id?["publisher"]:[])]}
+              fields={[...Object.keys(ASSISTED_WORK_FIELDS),...bibliographyFields(documentType)]}
+              disabled={!canEdit || Boolean(busy) || Boolean(assistantGuard || fieldLockGuard)}
+              onLocate={field=>goToStep(field in ASSISTED_WORK_FIELDS?"work":["authors","translators"].includes(field)?"contributors":field==="topics"?"knowledge":"bibliography",field)}
+              apply={edits=>edits.forEach(({field,value})=>update(field in ASSISTED_WORK_FIELDS?"work":"bibliography",field,value))}/>}
+          manualTools={intakeAdmin && canRunResearch && ["work","bibliography","contributors"].includes(active) && <IntelligentIntake
+              key={"manual"+JSON.stringify([owner,editionId,payload.editing?.edit_version])} owner={owner} edition={editionId}
+              version={asString(payload.editing?.edit_version)} token={token} values={assistantFormContext}
+              disabled={!canEdit || Boolean(busy) || Boolean(drafts.bibliography.publisher_authority_id && !assistantFormContext.publisher)}
+              update={update} />}
           key={JSON.stringify([owner,editionId])} step={active} stepLabel={payload.workflow.steps.find(step=>step.key===active)?.label || active}
           issues={payload.workflow.steps.find(step=>step.key===active)?.issues.map(issue=>issue.message) || []}
-          pageAdvice={active in pageAdvice ? pageAdvice[active as keyof typeof pageAdvice] : undefined}
+          pageAdvice={pageAdvice[active as keyof typeof pageAdvice]}
           formContext={assistantFormContext} onNavigate={goToStep} dirty={currentDirtyCount>0} pendingFills={pendingFillFields} undoFill={undoFill}>
           {canRunResearch && <CurationWebSearch owner={owner} editionId={editionId} token={token} title={asString(assistantFormContext.title)} abstract={asString(assistantFormContext.abstract)} context={assistantFormContext} step={active}/>}
           {["work","bibliography","contributors"].includes(active) && <details data-disclosure="collection" data-version-tools><summary>核对整条书目与版本</summary><BibliographicCandidatePanel editionId={editionId} token={token} formContext={assistantFormContext} disabled={!canEdit || Boolean(busy)} canLookupExternal={canRunResearch} onFill={fillSuggestion} onUndo={undoFill} pendingFields={pendingFillFields}/></details>}
@@ -1504,7 +1538,7 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
       {busy === "skip-curation" ? <span className="sr-only" aria-live="polite">正在保存暂不策展决定</span> : null}
       <span className="sr-only" aria-live="polite">{currentDirtyCount ? `${currentDirtyCount} 项未保存` : "所有修改已保存"}</span>
     </div>
-    </ResearchWorkspaceContext.Provider>
+    </ResearchWorkspaceContext.Provider></FieldHints.Provider>
     </ResearchSuggestionCapabilityContext.Provider></MaterialAssistantProvider></CatalogFieldLocksProvider></AssistantCommandsProvider>
   );
 }

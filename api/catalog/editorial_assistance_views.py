@@ -20,6 +20,8 @@ class EditorialAssistanceInput(serializers.Serializer):
     edit_version = serializers.CharField()
     operation = serializers.ChoiceField(choices=service.OPERATIONS)
     question = serializers.CharField(max_length=4000)
+    cloud_titles = serializers.ListField(child=serializers.CharField(max_length=85), min_length=1, max_length=12, required=False)
+    cloud_question = serializers.CharField(max_length=80, required=False, allow_blank=True)
     references = serializers.ListField(child=serializers.DictField(), min_length=1, max_length=40)
 
 

@@ -1,0 +1,46 @@
+.guide { display:grid; min-width:0; grid-template-columns:minmax(0,1fr); gap:8px; padding-block:2px 7px; }
+.guide p,.guide label { margin:0; }
+.guide small { display:block; color:#675f52; font-size:12px; }
+.guide select,.guide input:not([type=checkbox]) { font:inherit; color:inherit; background:transparent; min-width:0; padding:4px 0; border:0; }
+.guide header select,.guide header strong { font:600 18px/1.6 "Songti SC","Noto Serif SC",serif; }
+.guide .first { border-left:2px solid #a96c39; padding-left:10px; }
+.input,.actions { display:flex; align-items:center; gap:8px; }
+.input { padding:4px 10px; background:#f8f5ef; border-radius:8px; }
+.input input { flex:1; }
+.input select { max-width:26%; font-size:13px; }
+.input button { flex-shrink:0; }
+.lines { max-height:clamp(120px,calc(67dvh - 282px),272px); overflow:auto; overscroll-behavior:auto; scrollbar-width:thin; }
+.line { display:flex; align-items:center; justify-content:space-between; border-top:1px solid var(--line); gap:9px; padding-block:7px; }
+.guide .line label { flex:1; align-items:flex-start; margin:0; }
+.guide .line input { margin-top:3px; }
+.line a { display:grid; place-items:center; width:32px; height:32px; color:var(--action); flex:none; }
+.guide button.submit { margin:0; background:#403826; color:white; border-radius:7px; padding:8px 14px; font-size:14px; }
+.output { display:grid; gap:8px; background:#f8f5ef; padding:12px; border-radius:8px; }
+.output p { font:16px/1.75 "Songti SC","Noto Serif SC",serif; }
+.guide :is(button,input,select,a):focus-visible { outline:2px solid var(--action); outline-offset:1px; }
+.guide button:disabled { opacity:.58; }
+@media (max-height:760px){
+  .guide { gap:6px; }
+  .guide .line { padding-block:6px; }
+  .guide .line label span small { display:inline; margin-inline-end:8px; }
+  .guide .line label { align-items:center; min-height:29px; }
+  .guide .line label input { margin-top:0; }
+}
+.attach {display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;border-bottom:1px solid #b39d752e;padding-block:3px 7px}
+.attach button,.line button {font-size:12px;color:#78522e;text-decoration:underline;text-underline-offset:4px}
+.draft {margin:3px 0 7px;padding:10px 13px;border-inline-start:2px solid #9a6636;background:#f7f3eb;font:16px/1.75 "Songti SC",serif;overflow-wrap:anywhere}
+.guide summary {cursor:pointer}
+
+.workload{min-width:0;padding-block:7px;font-size:14px;line-height:1.6}
+.workload summary{cursor:pointer;color:#644729}
+.workload small{display:block;font-size:12px;color:#675f52}
+.workload .input{margin-block:9px}
+.workload input{width:100%;background:none;border:0;min-width:0}
+.filters{display:flex;gap:5px;flex-wrap:wrap}
+.filters button{padding:3px 7px;border-bottom:1px solid #cabca7}
+.filters button[aria-pressed=true]{color:#774624;border-color:currentColor;background:#f4efe7}
+.tray{max-height:min(40vh,340px);overflow:auto;overscroll-behavior:contain}
+.tray article{padding-block:10px;border-bottom:1px solid #ddd4c6;overflow-wrap:anywhere}
+.tray p{margin:2px 0}
+.tray a{font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.tray button{color:#765434;font-size:12px}

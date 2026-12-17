@@ -1,4 +1,5 @@
 "use client";
+import {PageAssistant} from "./admin/workflow/workspace-guide";
 
 import { LoadingState } from "@/components/ui/loading-state";
 
@@ -119,6 +120,8 @@ export function CandidateReview() {
   const [status, setStatus] = useState("pending");
   const [kind, setKind] = useState("all");
   const [data, setData] = useState<ReviewEnvelope | null>(null);
+  const [focused,setFocused]=useState("");
+  const selected=data?.results.find(r=>focused===r.review_kind+":"+r.id);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
@@ -204,9 +207,14 @@ export function CandidateReview() {
       {message ? <p className="form-message" role="status">{message}</p> : null}
       {loading ? <LoadingState className="admin-list-state">正在读取候选……</LoadingState> : null}
       {!loading && !data?.results.length ? <p className="admin-list-state">当前筛选没有候选。0 也是有效状态。</p> : null}
+      {selected&&!loading&&<PageAssistant label="审核候选" reason="请对照现有内容和候选值，再回原卡片决定是否采用。"
+        disabled={!!busy} guide={{section:"candidate",scope:focused+selected.status,candidate:selected.id,
+          candidate_kind:selected.review_kind,prefer:selected.review_kind==="theory"?"taxonomy":"consistency",
+          jump:{label:"查看原卡片",run:()=>document.getElementById("candidate-"+focused)?.scrollIntoView({block:"center"})}}}/>}
       <div className="candidate-review-list">
         {data?.results.map((candidate) => (
-          <article className="panel candidate-review-card" key={`${candidate.review_kind}-${candidate.id}`}>
+          <article className="panel candidate-review-card" id={"candidate-"+candidate.review_kind+":"+candidate.id}
+            onFocusCapture={()=>setFocused(candidate.review_kind+":"+candidate.id)} onClickCapture={()=>setFocused(candidate.review_kind+":"+candidate.id)} key={`${candidate.review_kind}-${candidate.id}`}>
             <header>
               <div><p className="eyebrow">{kindLabel(candidate.review_kind)}</p><h2>{candidate.field_name ?? candidate.candidate_type ?? "候选"}</h2><span>{candidate.target_label || `${entityLabel(candidate.target_entity_type)} · ${candidate.target_entity_id ?? "未解析"}`}</span></div>
               <strong>{Math.round(candidate.confidence * 100)}%</strong>

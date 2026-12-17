@@ -9,11 +9,12 @@ indexing keeps its specialist job and QueryLexicon keeps its durable outbox.
 from __future__ import annotations
 
 from hashlib import sha256
+from itertools import batched
 import uuid
 
 import httpx
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import F, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from catalog.models import (
@@ -1656,6 +1657,38 @@ def dispatch_ready_projection_demands(*, limit: int = 20) -> dict[str, int]:
     return {"candidates": len(demands), "dispatched": dispatched}
 
 
+def _recovery_events():
+    """Match the exact latest processed change before spending the recovery budget."""
+    latest = DomainChangeEvent.objects.filter(
+        object_type=OuterRef("object_type"), object_id=OuterRef("object_id"),
+        processed_at__isnull=False,
+    ).order_by("-canonical_revision").values("pk")[:1]
+    outstanding = ProjectionState.objects.filter(
+        object_type__in=TARGET_MODELS,
+        status__in=[ProjectionState.Status.STALE, ProjectionState.Status.WAITING_FOR_CAPABILITY,
+                    ProjectionState.Status.FAILED],
+        source_revision__gt=F("projected_revision"),
+    ).exclude(status=ProjectionState.Status.FAILED, last_error_code="projection_target_missing")
+    events = DomainChangeEvent.objects.filter(
+        pk__in=outstanding.order_by().annotate(latest_id=Subquery(latest)).values("latest_id"),
+    ).select_related("catalog_revision").only(
+        "id", "object_type", "object_id", "canonical_revision", "catalog_revision__status",
+    ).order_by("created_at", "pk")
+    for batch in batched(events.iterator(chunk_size=100), 100):
+        by_key = {_event_idempotency_key(event): event for event in batch}
+        terminal = set(ProcessingJob.objects.filter(
+            Q(status=ProcessingJob.Status.FAILED, attempt__gte=F("max_attempts"))
+            | Q(status=ProcessingJob.Status.CANCELED, error_code="publication_superseded"),
+            job_type=ProcessingJob.JobType.PROJECTION_REFRESH, idempotency_key__in=by_key,
+        ).order_by().values_list("idempotency_key", flat=True))
+        for key, event in by_key.items():
+            # A rollback uses a distinct :after-r key for the restored edition.
+            rollback = (event.object_type == "edition" and event.catalog_revision_id
+                        and event.catalog_revision.status == "superseded")
+            if key not in terminal or rollback:
+                yield event
+
+
 def reconcile_projection_runtime(*, limit: int = 50) -> dict[str, int]:
     """Recover missed wakeups, capabilities and delegated completions."""
 
@@ -1681,31 +1714,9 @@ def reconcile_projection_runtime(*, limit: int = 50) -> dict[str, int]:
         delegated += int(current is not None and current.status != before)
 
     scheduled = 0
-    groups = list(
-        ProjectionState.objects.filter(
-            status__in=[
-                ProjectionState.Status.STALE,
-                ProjectionState.Status.WAITING_FOR_CAPABILITY,
-                ProjectionState.Status.FAILED,
-            ],
-            source_revision__gt=F("projected_revision"),
-        )
-        .exclude(status=ProjectionState.Status.FAILED, last_error_code="projection_target_missing")
-        .values_list("object_type", "object_id")
-        .distinct()[: max(1, min(int(limit), 100))]
-    )
-    for object_type, object_id in groups:
-        event = (
-            DomainChangeEvent.objects.filter(
-                object_type=object_type,
-                object_id=object_id,
-                processed_at__isnull=False,
-            )
-            .order_by("-canonical_revision")
-            .first()
-        )
-        if event is None or object_type not in TARGET_MODELS:
-            continue
+    budget = max(1, min(int(limit), 100))
+    for event in _recovery_events():
+        object_type, object_id = event.object_type, event.object_id
         try:
             job = _schedule_recovery_event(event)
         except ProjectionTargetMissing:
@@ -1729,6 +1740,8 @@ def reconcile_projection_runtime(*, limit: int = 50) -> dict[str, int]:
         ):
             _schedule_job_capability(job)
         scheduled += 1
+        if scheduled >= budget:
+            break
     dispatch = dispatch_ready_projection_demands(limit=limit)
     return {
         "executors_offline": capability["executors_offline"],

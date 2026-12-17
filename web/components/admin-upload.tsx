@@ -1082,7 +1082,7 @@ function AdminUploadBody({owner,batchId,report}:{owner:string;batchId:string;rep
     policy={<div className="upload-policy-panel admin-panel">
         <h3 id="upload-policy-title">本批处理方式与访问权限</h3>
         {configuredTransport === "r2" && <label>新文件传输方式
-          <select value={relayNewFiles ? "local" : "r2"} disabled={pending || reservation.busy || Boolean(reservation.recovery)}
+          <select data-stl-select value={relayNewFiles ? "local" : "r2"} disabled={pending || reservation.busy || Boolean(reservation.recovery)}
             onChange={event => setRelayNewFiles(event.target.value === "local")}>
             <option value="r2">公网高速直传（推荐）</option>
             <option value="local">书库中转（直传受限时使用）</option>

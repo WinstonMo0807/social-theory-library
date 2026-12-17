@@ -7,6 +7,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type
 import { createPortal } from "react-dom";
 import { useAdminSession } from "@/lib/admin-session";
 import { GuideTools } from "./guide-tools";
+import { EditorTools } from "./intelligent-tools";
 import { AssistantPresence } from "./assistant-presence";
 import { FILL_FIELD_LABELS } from "./field-assistant-control";
 import { useMaterialWorkspace } from "./material-assistant";
@@ -30,20 +31,22 @@ function present(value: unknown) {
 }
 function inside(value: number, max: number) { return Math.min(Math.max(0,value),Math.max(0,max)); }
 
-export function CurationSidebar({general=false,step,stepLabel,issues,formContext,dirty,onNavigate,pageAdvice,localContent,children,pendingFills,undoFill}:{
-  general?:boolean; pendingFills?:string[]; undoFill?:(field:string)=>void;
+export function CurationSidebar({general=false,startClosed=false,step,stepLabel,issues,formContext,dirty,onNavigate,pageAdvice,localContent,children,pendingFills,undoFill,intakeTools,manualTools}:{
+  intakeTools?: ReactNode; manualTools?:ReactNode;
+  general?:boolean; startClosed?:boolean; pendingFills?:string[]; undoFill?:(field:string)=>void;
   step:WorkflowStepKey | "manual";onNavigate:(step:WorkflowStepKey, field?:string)=>void;stepLabel:string;issues:string[];formContext:Record<string,unknown>;dirty:boolean;localContent?:ReactNode;children:ReactNode;pageAdvice?:{label:string;reason:string;action?:string;run?:()=>void;fieldLabel?:string;allowWeb?:boolean;scope?:string};
 }) {
   const user = useAdminSession();
+  const admin=!!user&&["admin","superadmin"].includes(user.access_level||user.role);
   const register = useContext(AssistantPresence);
   useLayoutEffect(()=>{
-    if (general || !register || user?.role !== "admin") return;
+    if (general || !register || !admin) return;
     register(true);
     return ()=>register(false);
-  },[general,register,user?.role]);
+  },[general,register,admin]);
   const workspace = useMaterialWorkspace();
   const [mounted,setMounted] = useState(false);
-  const [open,setOpen] = useState(!general);
+  const [open,setOpen] = useState(!general&&!startClosed);
   const [expanded,setExpanded] = useState(false);
   const [focused,setFocused] = useState<{key:string} | null>(null);
   const [web,setWeb] = useState(false);
@@ -84,7 +87,10 @@ export function CurationSidebar({general=false,step,stepLabel,issues,formContext
     document.addEventListener("focusin",followFocus);
     return () => document.removeEventListener("focusin",followFocus);
   },[step]);
-  useEffect(()=>setMounted(true),[]);
+  useEffect(()=>{
+    const request=window.requestAnimationFrame(()=>setMounted(true));
+    return ()=>window.cancelAnimationFrame(request);
+  },[]);
   useLayoutEffect(()=>{
     if (!restoreFocus.current) return;
     restoreFocus.current=false;
@@ -139,10 +145,11 @@ export function CurationSidebar({general=false,step,stepLabel,issues,formContext
     if (previousStep.current !== scope) {
       if (!leaveField()) return;
       previousStep.current = scope;
-      initialized.current = ""; setFocused(null); setQuery(""); setWeb(false); setExpanded(false);
+      initialized.current = "";
+      queueMicrotask(()=>{if(previousStep.current===scope){setFocused(null);setQuery("");setWeb(false);setExpanded(false);}});
       return;
     }
-    if (!workspace || !open || web || (pageAdvice && !pageAdvice.fieldLabel) || !host || !fields.length || workspace.disabled || localContent) return;
+    if ((intakeTools && !expanded) || !workspace || !open || web || (pageAdvice && !pageAdvice.fieldLabel) || !host || !fields.length || workspace.disabled || localContent) return;
     const targetKey = requestedField.current || focused?.key || next?.key;
     const target = fields.find(field => pageAdvice?.fieldLabel ? field.label === pageAdvice.fieldLabel : contextKey(field.key) === targetKey);
     if (!target && !expanded) { if (workspace.dock && leaveField()) initialized.current = ""; return; }
@@ -175,9 +182,9 @@ export function CurationSidebar({general=false,step,stepLabel,issues,formContext
     setPosition(last=>({...last,x:right.current?Math.max(0,max):0}));
   }
 
-  if (!mounted || !workspace || user?.role !== "admin") return null;
+  if (!mounted || !workspace || !admin || !user) return null;
   return createPortal(<div className={styles.frame} ref={frame}>
-      <div className={styles.panel} ref={panel} style={{left:position.x,top:position.y}} data-open={open || undefined} data-expanded={expanded || undefined}
+      <div className={styles.panel} ref={panel} style={{left:position.x,top:position.y}} data-compact={Boolean(intakeTools)&&!expanded||undefined} data-open={open || undefined} data-expanded={expanded || undefined}
         onKeyDown={event=>{if(event.key==="Escape" && open && !event.defaultPrevented){event.stopPropagation();collapse();}}}>
         <div className={styles.bar} data-curator-grip tabIndex={0} aria-label="移动 STL Intelligent，使用左右方向键靠边"
           onPointerDown={e=>{
@@ -200,13 +207,15 @@ export function CurationSidebar({general=false,step,stepLabel,issues,formContext
             if (leaveField()) {restoreFocus.current=true;setExpanded(false);setWeb(false);initialized.current="";}
           }}><ChevronLeft size={17}/></button>}
           <button ref={toggle} type="button" className={styles.move} aria-expanded={open} aria-label={open?"收起 STL Intelligent":"打开 STL Intelligent"}
-            onClick={()=>{if(open)collapse();else {setOpen(true);if(general)setExpanded(true);}}}><ChevronDown size={18}/></button>
+            onClick={()=>{if(open)collapse();else {setOpen(true);if(general&&!intakeTools)setExpanded(true);}}}><ChevronDown size={18}/></button>
         </div>
-        {open && <aside className={styles.body} aria-label="智能策展建议">
-          {!expanded && <section className={styles.quick} aria-label="下一项填写建议">
+        <aside hidden={!open} className={styles.body} aria-label="智能策展建议">
+          {!expanded && !intakeTools && <section className={styles.quick} aria-label="下一项填写建议">
             {(!selected || (pageAdvice && !pageAdvice.fieldLabel)) && <><h3>{pageAdvice?.label || next?.label || stepLabel}</h3>
             <p>{pageAdvice?.reason || next?.reason || "这一栏暂无填写建议。你可以点选字段核对。"}</p></>}
           </section>}
+          {intakeTools && <div hidden={expanded}><EditorTools.Provider value={showTools}>{intakeTools}</EditorTools.Provider></div>}
+          {manualTools && <div hidden={!expanded||web}>{manualTools}</div>}
           {expanded && <>
           <header><div><small>{stepLabel}{dirty?" · 有修改未保存":""}</small><h2>{String(formContext.title || "待编目文献")}</h2></div></header>
           <nav ref={sourceNav} className={styles.tabs} data-web={web} aria-label="建议来源">{(pageAdvice && !pageAdvice.allowWeb ? ["对照馆内材料"] : ["对照馆内材料","查网上资料"]).map((name,index)=><button key={name} type="button" aria-pressed={web===Boolean(index)}
@@ -234,7 +243,7 @@ export function CurationSidebar({general=false,step,stepLabel,issues,formContext
             <GuideTools terms={stepLabel+" 原文 来源 依据 题名"}/></details>}
           {applied && undoFill && <div className={styles.receipt} key={applied}><Check size={15}/><span role="status">{labels[applied]}已填入草稿</span>
             <button type="button" disabled={workspace.disabled} onClick={()=>undoFill(applied)}>撤销</button></div>}
-          {!expanded && <footer className={styles.quickActions}>
+          {!expanded && !intakeTools && <footer className={styles.quickActions}>
             {(!pageAdvice || pageAdvice.allowWeb) && <button type="button" onClick={()=>showTools(true)}><Globe2 size={15}/>联网比对</button>}
             {pageAdvice && selected && pageAdvice.fieldLabel && <button type="button" className={styles.primary} onClick={()=>showTools()}>查看依据</button>}
             {general && <button type="button" onClick={()=>showTools()}>检查当前页面</button>}
@@ -242,7 +251,7 @@ export function CurationSidebar({general=false,step,stepLabel,issues,formContext
               <button type="button" className={styles.primary} onClick={()=>selected || !next ? showTools() : reviewNext()}>{selected || !next ? "查看依据" : "核对" + next.label}</button>}
             <button type="button" onClick={collapse}>稍后</button>
           </footer>}
-        </aside>}
+        </aside>
       </div>
   </div>,document.body);
 }

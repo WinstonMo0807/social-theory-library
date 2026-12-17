@@ -904,6 +904,32 @@ def _reconciliation_demands(demands):
             yield demand, _stale_demand_reason(demand, active_claim_span_ids=active)
 
 
+def _exclude_idle_claims(demands, live):
+    """Avoid locking/materializing unchanged claims when no executor can run them."""
+    if connection.vendor != "postgresql" or any("llm_small" in (row.capabilities or []) for row in live):
+        return demands
+
+    from django.db.models import Case, Exists, F, OuterRef, UUIDField, When
+    from django.db.models.fields.json import KeyTextTransform
+    from django.db.models.functions import Cast
+    from catalog.models import EvidenceSpan
+
+    # Only the canonical owner/payload pair qualifies. Guard the UUID cast
+    # inside CASE because other tasks share this table and have arbitrary keys.
+    span_id = Case(When(
+        state=CapabilityDemand.State.WAITING_FOR_CAPABILITY, capability="llm_small",
+        payload__task_kind="claim_extraction", source_key=F("owner_key"),
+        owner_key__regex=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        then=Cast("owner_key", UUIDField()),
+    ))
+    active = EvidenceSpan.objects.filter(
+        pk=OuterRef("claim_span_id"), is_stale=False, document_revision__is_active=True,
+    )
+    return demands.alias(
+        source_key=KeyTextTransform("evidence_span_id", "payload"), claim_span_id=span_id,
+    ).filter(~Exists(active))
+
+
 @transaction.atomic
 def reconcile_capability_runtime(*, at=None) -> dict[str, int]:
     """Expire silent workers and make their unfinished work visible again."""
@@ -974,7 +1000,7 @@ def reconcile_capability_runtime(*, at=None) -> dict[str, int]:
         .exclude(pk__in=reclaimed_ids)
         .order_by("created_at")
     )
-    for demand, stale_reason in _reconciliation_demands(unresolved):
+    for demand, stale_reason in _reconciliation_demands(_exclude_idle_claims(unresolved, live)):
         if stale_reason:
             demand.state = CapabilityDemand.State.CANCELED
             demand.claimed_by = None

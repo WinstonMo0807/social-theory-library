@@ -118,7 +118,11 @@ function IssueEditorSession({ issueId, fullPreview }: { issueId: string; fullPre
   return <div className={styles.editor} data-editor-mode={materials?"selection":"article"} onCompositionStartCapture={()=>editor.setComposing(true)} onCompositionEndCapture={()=>editor.setComposing(false)}>
     <nav className={styles.breadcrumb} aria-label="面包屑"><Link href="/admin/content">页面编排</Link><ChevronRight size={12}/><Link href="/admin/recommendations">专题编辑器</Link><ChevronRight size={12}/>{draft.project_id?<><Link href={`/admin/recommendations?project=${draft.project_id}`}>{draft.project_title||"所属项目"}</Link><span>›</span></>:null}<span>{draft.title}</span></nav>
     {canEdit && user && !materials && !fullPreview && !publicationReview && !history && !conflict && !editor.disabled &&
-      <IssueCuratorCard key={issueId} draft={draft} tab={active} owner={String(user.id)} dirty={dirty}
+      <IssueCuratorCard focusBlock={id=>void focusBlock(id)} insertIntroduction={text=>{if((!text||!draft.introduction?.trim())&&!editor.composing)update({introduction:text});}} key={issueId} draft={draft} tab={active} owner={String(user.id)} dirty={dirty}
+        composing={editor.composing} changeBlock={(id,previous,next)=>{
+          if(editor.composing||editor.disabled||!draft.body_blocks.some(b=>b.id===id&&b===previous))return;
+          update({body_blocks:draft.body_blocks.map(b=>b===previous?next:b)});
+        }}
         allowWeb={hasAdminCapability(user,"can_run_enrichment")}
         onNavigate={tab=>{if(editor.composing)return;if(tab==="selection")setMaterials(true);else{setActive(tab);setMobile("edit");}}} />}
     {draft.project_archived?<p className={styles.notice}>所属项目已归档，文章和公开版本保留。请先由项目负责人恢复后再编辑或发布。</p>:null}

@@ -1,7 +1,12 @@
 "use client";
 
 import { getServerSessionCredential } from "@/lib/api";
-import type { RecommendationIssue } from "@/lib/api/recommendation-issues.types";
+import type { IssueBlock, RecommendationIssue } from "@/lib/api/recommendation-issues.types";
+import { CitationAssistant } from "../workflow/citation-assistant";
+import { citations, type Check } from "../workflow/citation-check";
+import { post } from "../workflow/intelligent-client";
+import { firstMissingSource, forSection } from "../workflow/guide-context";
+import { IntelligentDesk } from "../workflow/intelligent-desk";
 import { CurationSidebar } from "../workflow/curation-sidebar";
 import { CurationWebSearch } from "../workflow/curation-web-search";
 import { MaterialAssistantProvider } from "../workflow/material-assistant";
@@ -20,17 +25,29 @@ function issueAdvice(draft: RecommendationIssue, tab: string) {
     : {label: "选一份馆藏材料", reason: "选一份回应本期问题的馆藏，写一句推荐理由。", target: "selection"};
 }
 
-export function IssueCuratorCard({draft, tab, owner, dirty, allowWeb, onNavigate}: {
-  draft: RecommendationIssue; tab: string; owner: string; dirty: boolean; allowWeb: boolean; onNavigate: (tab: string) => void;
+export function IssueCuratorCard({draft, tab, owner, dirty, allowWeb, onNavigate, insertIntroduction,focusBlock, changeBlock,composing}: {
+  composing:boolean;changeBlock:(id:string,previous:IssueBlock,next:IssueBlock)=>void;
+  draft: RecommendationIssue; tab: string; owner: string; dirty: boolean; allowWeb: boolean; insertIntroduction?:(text:string)=>void; onNavigate: (tab: string) => void;focusBlock:(id:string)=>void;
 }) {
   const advice = issueAdvice(draft, tab);
   const context = {title: draft.title};
+  const refs=draft.items.filter(i=>i.kind==="catalog"&&i.work_id).slice(0,8).map(i=>({kind:"work",id:i.work_id!,edition_id:i.edition_id||undefined}));
+  const issue=firstMissingSource(draft.body_blocks)??draft.body_source_problems?.find(p=>p.block_id);
   const scope = `${draft.id}:${tab}`;
   return <MaterialAssistantProvider dirty={dirty}>
-    <CurationSidebar step="curation" stepLabel="特别策划" formContext={context} dirty={dirty} issues={[]}
-      onNavigate={() => {}} pageAdvice={{...advice, scope, allowWeb,
-        action: advice.target === "selection" ? "去选材" : advice.target !== tab ? "打开相应栏目" : undefined,
-        run: advice.target !== tab ? () => onNavigate(advice.target) : undefined}}>
+    <CurationSidebar intakeTools={allowWeb&&<IntelligentDesk key={owner+":"+draft.id} owner={owner} kind="issue"
+      manuscript={tab==="body"&&citations(draft.body_blocks).length>0&&
+        <CitationAssistant blocks={draft.body_blocks} focus={focusBlock} version={draft.edit_version}
+          disabled={composing} change={changeBlock}
+          inspect={(inputs,signal,fingerprint)=>post<Check>(owner,{action:"citations",version:draft.edit_version,
+            object:{kind:"issue",id:draft.id},citations:inputs,fingerprint},signal)}/>}
+      guide={{section:"issue",object:{kind:"issue",id:draft.id},refs,prefer:issue?"consistency":forSection(tab),scope:scope+draft.edit_version+(issue?.block_id||""),
+        jump:issue?.block_id?{label:"查看问题段落",run:()=>focusBlock(issue.block_id!)}:tab!=="selection"?{label:"调整选材",run:()=>onNavigate("selection")}:undefined,
+        destination:insertIntroduction?{label:"导语",value:draft.introduction||"",change:insertIntroduction}:undefined}}
+      values={context} object={{kind:"issue",id:draft.id}} section={advice.label} advice={issue?.detail||advice.reason} insertIntroduction={draft.introduction?.trim()?undefined:insertIntroduction}/>} step="curation" stepLabel="特别策划" formContext={context} dirty={dirty} issues={[]}
+      onNavigate={() => {}} pageAdvice={{...advice, reason:issue?.detail||advice.reason, scope, allowWeb,
+        action: issue?.block_id?"查看问题段落":advice.target === "selection" ? "去选材" : advice.target !== tab ? "打开相应栏目" : undefined,
+        run: issue?.block_id?()=>focusBlock(issue.block_id!):advice.target !== tab ? () => onNavigate(advice.target) : undefined}}>
       {allowWeb && <CurationWebSearch key={scope} owner={owner} editionId={null} token={getServerSessionCredential()}
         title={draft.title} abstract="" context={context} step="curation" />}
     </CurationSidebar>

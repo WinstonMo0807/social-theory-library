@@ -1,4 +1,5 @@
 "use client";
+import {PageAssistant} from "../workflow/workspace-guide";
 
 
 import { LoadingState } from "@/components/ui/loading-state";
@@ -6,7 +7,7 @@ import { RecycleControl } from "@/components/admin/recycle-control";
 import Link from "next/link";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { FormEvent } from "react";
+import { useState,type FormEvent } from "react";
 import { getServerSessionCredential } from "@/lib/api";
 import { useApiResource } from "@/lib/api/use-api-resource";
 import { documentLabels, pdfValidationPresentation, publicationDescription, publicationPresentation, publicationPublicHref, type CollectionPage, type WorkLibraryRow } from "@/lib/api/admin-collections";
@@ -35,6 +36,8 @@ export function WorkLibrary({ initialQuery = "", initialView = "all" }: { initia
   if (search.get("work_id")) params.set("work_id", search.get("work_id")!);
   const resource = useApiResource<CollectionPage<WorkLibraryRow>>(`/catalog/admin/library/works/?${params}`, getServerSessionCredential());
   const page = resource.data;
+  const [focused,setFocused]=useState("");
+  const selected=page?.results.find(row=>row.id===focused);
   const returnTo = `${pathname}${search.size ? `?${search}` : ""}`;
   const change = (values: Record<string, string | number | null>) => router.push(adminListHref(pathname, search.toString(), { page: 1, ...values }));
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -42,6 +45,9 @@ export function WorkLibrary({ initialQuery = "", initialView = "all" }: { initia
     change({ q: String(new FormData(event.currentTarget).get("q") || "").trim() });
   }
   return <div className="admin-page work-library-page">
+    {selected&&<PageAssistant label="馆藏版本" reason={selected.title}
+      guide={{section:"file",scope:selected.id,object:{kind:"work",id:selected.work_id||selected.id,
+        edition_id:selected.row_type==="edition"?selected.id:undefined}}}/>}
     <PageHeader eyebrow="全局搜索" title={view === "editions" ? "出版版本与文件" : view === "quality" ? "需要检查的馆藏" : "馆藏搜索"}  actions={<Link className="button" href={withAdminReturn("/admin/uploads", returnTo)}>上传文件</Link>} />
     <form className={styles.toolbar} onSubmit={submit}>
       <label>题名、责任者、ISBN或DOI<input key={query} name="q" type="search" defaultValue={query} placeholder="搜索全部馆藏" /></label>
@@ -62,7 +68,7 @@ export function WorkLibrary({ initialQuery = "", initialView = "all" }: { initia
         const destination = safeAdminHref(work.workbench_url, "");
         const workId = work.work_id || (work.row_type === "work" ? work.id : "");
         const versionsHref = `/admin/library/works/${encodeURIComponent(workId)}/files${work.row_type === "edition" ? `?edition=${encodeURIComponent(work.id)}` : ""}`;
-        return <article className={`${styles.row} work-library-row`} key={work.id} data-record-id={work.id} data-row-type={work.row_type}>
+        return <article className={`${styles.row} work-library-row`} key={work.id} data-record-id={work.id} onFocusCapture={()=>setFocused(work.id)} onClickCapture={()=>setFocused(work.id)} data-row-type={work.row_type}>
           <div className={styles.cell}><small>作品</small><strong>{work.title || "未命名作品"}</strong><span>{documentLabels[work.document_type] || work.document_type} · {work.language || "语言待确认"}</span><small>{work.contributors?.join("、") || "责任者待确认"}</small></div>
           <div className={styles.cell}><small>出版版本</small><strong>{work.row_type === "edition" ? work.label || "出版信息待补" : work.primary_edition?.label || "未指定主版本"}</strong><span>{work.row_type === "edition" ? work.is_primary ? "主版本 · 用于作品列表" : "其他出版版本" : `${work.edition_count ?? 0} 个版本`}</span><Link href={versionsHref}>查看此作品的全部版本</Link></div>
           <div className={styles.cell}><small>是否公开</small><StatusBadge {...publication} /><span>{publicationDescription(work.publication)}</span>{publicHref ? <Link href={publicHref} target="_blank">查看读者页面</Link> : null}</div>

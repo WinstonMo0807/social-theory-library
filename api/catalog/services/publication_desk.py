@@ -120,11 +120,23 @@ def desk(edition, *, page=1, selected_revision=None, impact_page=1, include_revi
         row = changes.get(name)
         if row and (row["before_display"] or row["after_display"]):
             scope.append({"title": row["label"], "detail": f"当前公开：{row['before_display'] or '未关联'}；已保存：{row['after_display'] or '未关联'}。关联对象仍需各自满足公开条件。", "href": f"/admin/library/works/{edition.work_id}?edition={edition.pk}#knowledge"})
-    events = [{"id": str(row.pk), "revision": row.catalog_revision.revision, "action": row.get_event_type_display(),
-               "status": row.status, "created_at": row.created_at, "processed_at": row.processed_at,
-               "actor": (row.actor.display_name or row.actor.get_username()) if row.actor else "",
-               "detail": "需要检查原发布任务，已保存内容保留。" if row.status in {"failed", "dead_letter"} else "以当前公开修订与各处理结果为准。"}
-              for row in KnowledgePublicationEvent.objects.filter(catalog_revision__edition=edition).select_related("catalog_revision", "actor").order_by("-created_at")[:20]]
+    events = []
+    for row in KnowledgePublicationEvent.objects.filter(catalog_revision__edition=edition).select_related(
+        "catalog_revision", "actor",
+    ).order_by("-created_at")[:20]:
+        retired = row.status == "dead_letter" and row.last_error_code == "publication_superseded"
+        message = "以当前公开修订与各处理结果为准。"
+        if retired:
+            message = "这次修订已被替代，未完成的处理已停止。"
+        elif row.status in {"failed", "dead_letter"}:
+            message = "需要检查原发布任务，已保存内容保留。"
+        events.append({
+            "id": str(row.pk), "revision": row.catalog_revision.revision, "action": row.get_event_type_display(),
+            "status": "superseded" if retired else row.status,
+            "created_at": row.created_at, "processed_at": row.processed_at,
+            "actor": (row.actor.display_name or row.actor.get_username()) if row.actor else "",
+            "detail": message,
+        })
     dependencies = impacts(edition, page=impact_page)
     review = review_details(edition, preparation) if include_review else None
     fresh = Edition.objects.select_related("work").get(pk=edition.pk)

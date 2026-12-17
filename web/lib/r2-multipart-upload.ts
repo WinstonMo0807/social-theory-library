@@ -25,6 +25,7 @@ export type R2StagingSession = {
   file_last_modified: number;
   part_size: number;
   total_parts: number;
+  sign_part_batch_size?: number;
   completed_parts: R2CompletedPart[];
   staging_status: string;
   ingestion_status: string;
@@ -364,22 +365,44 @@ export class R2MultipartUploadManager {
       this.emit(true);
 
       const pending = task.parts.filter((part) => part.status !== "completed");
-      for (let offset = 0; offset < pending.length; offset += PART_CONCURRENCY) {
-        await this.checkpoint(task);
-        const wave = pending.slice(offset, offset + PART_CONCURRENCY);
-        const signed = await this.request<{
-          parts: Array<{ part_number: number; size: number; url: string; expires_in: number }>;
-        }>(task,
-          `/ingestion/uploads/r2/${task.sessionId}/parts/sign/`,
-          {
-            method: "POST",
-            body: JSON.stringify({ part_numbers: wave.map((part) => part.partNumber) }),
-          },
-          token,
-        );
-        const urlByPart = new Map(signed.parts.map((part) => [part.part_number, part.url]));
-        await Promise.all(wave.map((part) => this.uploadPart(task, part, urlByPart.get(part.partNumber) || "")));
-      }
+      // Signing and transferring have separate limits. One slow PUT must not idle both other slots.
+      type Signed = { part_number: number; size: number; url: string; expires_in?: number };
+      const batchSize = Math.max(1, Math.min(12, session.sign_part_batch_size ?? PART_CONCURRENCY));
+      let cursor = 0;
+      let stopped = false;
+      let batchIndex = -1;
+      let batch: Promise<Map<number, Signed & {until: number}>>;
+      const next = async () => {
+        try {
+          while (!stopped && cursor < pending.length) {
+            await this.checkpoint(task);
+            if (stopped || cursor >= pending.length) break;
+            const index = cursor++;
+            const group = Math.floor(index / batchSize);
+            if (group !== batchIndex) {
+              batchIndex = group;
+              const wanted = pending.slice(index, index + batchSize).map(p=>p.partNumber);
+              const start = Date.now();
+              batch = this.request<{parts: Signed[]}>(task,
+                `/ingestion/uploads/r2/${task.sessionId}/parts/sign/`,
+                {method:"POST", body:JSON.stringify({part_numbers:wanted})},token,
+              ).then(({parts})=>new Map(parts.map(p=>[p.part_number,
+                {...p, until:start+1000*((p.expires_in ?? 900)-30)}])));
+            }
+            const part = pending[index];
+            const signed = (await batch).get(part.partNumber);
+            if (stopped) break;
+            if (!signed || signed.size !== part.totalBytes) throw Error("分片签名与上传清单不一致。");
+            await this.uploadPart(task, part, Date.now() < signed.until ? signed.url : "");
+          }
+        } catch (err) {
+          stopped = true;
+          throw err;
+        }
+      };
+      const slots = await Promise.allSettled(Array.from({length: Math.min(pending.length, PART_CONCURRENCY)}, next));
+      const failed = slots.find(slot=>slot.status === "rejected");
+      if (failed) throw failed.reason;
 
       await this.checkpoint(task);
       const completed = task.parts
@@ -414,11 +437,12 @@ export class R2MultipartUploadManager {
 
   private async uploadPart(task: InternalTask, part: R2PartState, initialUrl: string) {
     let url = initialUrl;
+    let etag = "";
     let lastError: unknown = null;
     for (let attempt = 1; attempt <= MAX_PART_ATTEMPTS; attempt += 1) {
       await this.checkpoint(task);
       part.attempt = attempt;
-      part.loadedBytes = 0;
+      part.loadedBytes = etag ? part.totalBytes : 0;
       part.status = attempt === 1 ? "uploading" : "retrying";
       task.status = attempt === 1 ? "uploading" : "retrying";
       task.message = attempt === 1
@@ -426,7 +450,7 @@ export class R2MultipartUploadManager {
         : `正在重试 part ${part.partNumber}/${task.parts.length}，第 ${attempt}/${MAX_PART_ATTEMPTS} 次`;
       this.recalculate(task, 0, true);
       try {
-        if (!url || attempt > 1) {
+        if (!etag && (!url || attempt > 1)) {
           const signed = await this.request<{
             parts: Array<{ part_number: number; url: string }>;
           }>(task,
@@ -436,16 +460,18 @@ export class R2MultipartUploadManager {
           );
           url = signed.parts[0]?.url || "";
         }
-        if (!url) throw new UploadPartError("没有可用的 part URL。", 0, "missing_url", true);
-        const start = (part.partNumber - 1) * task.parts[0].totalBytes;
-        const payload = task.file.slice(start, start + part.totalBytes, "application/octet-stream");
-        await semaphore.acquire();
-        let etag: string;
-        try {
-          await this.checkpoint(task);
-          etag = await this.putPart(task, part, payload, url);
-        } finally {
-          semaphore.release();
+        // A lost confirmation only needs the same receipt, never another upload of the bytes.
+        if (!etag) {
+          if (!url) throw new UploadPartError("没有可用的 part URL。", 0, "missing_url", true);
+          const start = (part.partNumber - 1) * task.parts[0].totalBytes;
+          const payload = task.file.slice(start, start + part.totalBytes, "application/octet-stream");
+          await semaphore.acquire();
+          try {
+            await this.checkpoint(task);
+            etag = await this.putPart(task, part, payload, url);
+          } finally {
+            semaphore.release();
+          }
         }
         await this.request(task,
           `/ingestion/uploads/r2/${task.sessionId}/parts/confirm/`,

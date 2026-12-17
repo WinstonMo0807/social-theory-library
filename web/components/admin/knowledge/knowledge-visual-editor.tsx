@@ -25,11 +25,13 @@ import type { TopicCurationFields } from "./topic-fields";
 import type { PathPreviewState } from "../curation/use-reading-path-preview";
 import { projectReadingPath } from "@/components/admin/curation/reading-path-preview";
 import { FixedPageEditor, type PreviewSelection } from "@/components/admin/curation/fixed-page-editor";
+import { IntelligentDesk } from "../workflow/intelligent-desk";
 import { CurationSidebar } from "../workflow/curation-sidebar";
 import { CurationWebSearch } from "../workflow/curation-web-search";
 import { MaterialAssistantProvider, MaterialAssistantEntry } from "../workflow/material-assistant";
 import { PreviewSurface, type KnowledgePreviewPayload } from "@/components/admin/preview/knowledge-page-preview";
 import { apiRequest, getServerSessionCredential, subscribeToSessionChanges } from "@/lib/api";
+import { forSection,hintsFor,type GuideContext } from "../workflow/guide-context";
 import { hasAdminCapability, useAdminSession } from "@/lib/admin-session";
 import { withPrivateOwner } from "@/lib/api/private-owner";
 import { KnowledgePublishControl, KnowledgePublicationContext } from "./knowledge-publish-control";
@@ -39,7 +41,7 @@ import { AsyncStatus } from "@/components/action-feedback";
 import { EvidenceCurationEditor } from "@/components/admin/curation/evidence-curation-editor";
 import type { EvidenceCurationType } from "@/lib/api/evidence-curation.types";
 
-type Props = {readingPathCandidates?:ReactNode;readingPathPreview?: PathPreviewState; onRelationGuardChange?: (value: NodeRelationGuard) => void; portrait?: ReactNode; objectType: string; objectId?: string | null; draft: object; dirty: boolean; refreshKey?: string | number; children: ReactNode; initialSection?: string; mediaFile?: File | null; savedRecord?: object | null; onPublished?: () => void; previewStageId?: string; onPreviewSelect?: (selection: PreviewSelection) => void};
+type Props = {scholarFields?:GuideContext["scholar"];readingDestination?:GuideContext["readingDestination"];assistantDraft?:{label:string;value:string;change:(text:string)=>void};readingPathCandidates?:ReactNode;readingPathPreview?: PathPreviewState; onRelationGuardChange?: (value: NodeRelationGuard) => void; portrait?: ReactNode; objectType: string; objectId?: string | null; draft: object; dirty: boolean; refreshKey?: string | number; children: ReactNode; initialSection?: string; mediaFile?: File | null; savedRecord?: object | null; onPublished?: () => void; previewStageId?: string; onPreviewSelect?: (selection: PreviewSelection) => void};
 type FieldProps = {children?: ReactNode; label?: string; className?: string; type?: string; role?: string; disabled?: boolean; style?: {display?: string}; "data-editor-section"?: string};
 const sectionLabels: Record<string, string> = {dependencies:"先修关系",stages:"阶段编排",identity:"基本信息", biography:"传记与机构", questions:"研究问题", scholars:"相关学者", articles:"策划文章", history:"形成与发展", dimensions:"研究维度", methods:"研究方法 / 工具", concepts:"关键概念", timeline:"生平与事件", "concept-map":"概念图", network:"学术关系", content:"内容与说明", relations:"人物与馆藏关联", works:"代表作品", paths:"阅读路径", passages:"原文策展", media:"图片", learning:"学习问题与争论", curation:"策划说明与署名", versions:"版本记录", sources:"资料来源与路径", publication:"保存与发布"};
 function textOf(node: ReactNode): string { if (typeof node === "string") return node; if (!isValidElement<FieldProps>(node)) return ""; return node.props.label || Children.toArray(node.props.children).map(textOf).join(" "); }
@@ -88,7 +90,7 @@ function project(type: string, raw: unknown, draft: Record<string, unknown>): Re
 }
 
 /** Public components project local fields and server-verified, unsaved selections. */
-export function KnowledgeVisualEditor({objectType, objectId, draft, dirty, refreshKey, children, initialSection, mediaFile, savedRecord, onPublished, previewStageId, onPreviewSelect, portrait, onRelationGuardChange, readingPathPreview, readingPathCandidates}: Props) {
+export function KnowledgeVisualEditor({assistantDraft,scholarFields,readingDestination,objectType, objectId, draft, dirty, refreshKey, children, initialSection, mediaFile, savedRecord, onPublished, previewStageId, onPreviewSelect, portrait, onRelationGuardChange, readingPathPreview, readingPathCandidates}: Props) {
   const assistantRoot=useRef<HTMLDivElement|null>(null);
   const composing=useRef(false);
   const [ime,setIme]=useState(false);
@@ -175,11 +177,19 @@ export function KnowledgeVisualEditor({objectType, objectId, draft, dirty, refre
   const entityCard = owner && !disabled && !publicationLocked &&
     (hasAdminCapability(user,"can_edit_draft_authority") || (!objectId && hasAdminCapability(user,"can_create_authority"))) ?
     <CurationSidebar key={objectType + ":" + (objectId || "new")} step="knowledge" stepLabel={sectionName}
+      intakeTools={canCompare&&<IntelligentDesk key={owner+":"+objectType+":"+objectId}
+        owner={owner} values={publicIdentity} section={sectionName}
+        disabled={disabled||publicationLocked||placementPending||relationGuard.pending||relationGuard.composing}
+        guide={{section:isNode?"node":objectType,prefer:forSection(selected),scope:[objectType,objectId,selected,savedVersion].join(":"),
+          destination:assistantDraft,scholar:scholarFields,readingDestination,
+          hints:[...hintsFor(selected,publicIdentity).filter(h=>objectType!=="scholar"||h.kind!=="role"),...(assistantDraft?[{kind:"goal" as const,value:"起草一条"+assistantDraft.label}]:[])].filter(h=>h.kind!=="goal"||!assistantDraft||h.value.startsWith("起草")),object:objectId?{kind:isNode?"node":objectType,id:objectId}:undefined,
+          jump:sourceSection&&selected!==related?{label:sourceSection.label,run:()=>{void changeSection(related);}}:undefined}} advice={entityAdvice.reason}
+        object={objectId?{kind:isNode?"node":objectType,id:objectId}:undefined} kind={objectType==="scholar"?"scholar":objectType==="topic"?"topic":"theory"}/>}
       formContext={publicIdentity} dirty={dirty} issues={[]} pageAdvice={entityAdvice} onNavigate={()=>{}}>
       {canCompare && <CurationWebSearch key={entityAdvice.scope} owner={owner} editionId={null} token={getServerSessionCredential()}
         title={entityName} abstract="" context={publicIdentity} step="knowledge"/>}
     </CurationSidebar> : null;
-  function withAssistant(content:ReactNode){return <MaterialAssistantProvider key={objectType + ":" + (objectId || "new")} dirty={dirty} disabled={disabled||publicationLocked} save={()=>{assistantRoot.current?.querySelector<HTMLFormElement>("form")?.requestSubmit();}} preview={readingPathPreview ? readingPathPreview.error ? <p role="alert">{readingPathPreview.error}</p> : readingPathPreview.data ? <div inert><PreviewSurface payload={{...previewPayload,perspective:{...previewPayload.perspective,data:readingPathPreview.data}}} pageId="overview"/></div> : <LoadingState>正在核对当前路径材料…</LoadingState> : error?<p role="alert">{error}</p>:objectId&&!payload?<LoadingState>正在核对页面资料…</LoadingState>:<div inert><PreviewSurface payload={previewPayload} pageId="overview"/></div>}><div ref={assistantRoot} onCompositionStartCapture={()=>{composing.current=true;setIme(true);}} onCompositionEndCapture={()=>{composing.current=false;setIme(false);}}>{objectType==="reading_path"?<section data-content-section className="path-field-assistance"><header data-section-heading>字段候选与材料助手</header><MaterialAssistantEntry autoOpen={searchParams.get("assistant")==="fields"}/></section>:<MaterialAssistantEntry autoOpen={searchParams.get("assistant")==="fields"}/>}{content}{entityCard}</div></MaterialAssistantProvider>;}
+  function withAssistant(content:ReactNode){return <MaterialAssistantProvider key={objectType + ":" + (objectId || "new")} dirty={dirty} disabled={disabled||publicationLocked} save={()=>{assistantRoot.current?.querySelector<HTMLFormElement>("form")?.requestSubmit();}} preview={readingPathPreview ? readingPathPreview.error ? <p role="alert">{readingPathPreview.error}</p> : readingPathPreview.data ? <div inert><PreviewSurface payload={{...previewPayload,perspective:{...previewPayload.perspective,data:readingPathPreview.data}}} pageId="overview"/></div> : <LoadingState>正在核对当前路径材料…</LoadingState> : error?<p role="alert">{error}</p>:objectId&&!payload?<LoadingState>正在核对页面资料…</LoadingState>:<div inert><PreviewSurface payload={previewPayload} pageId="overview"/></div>}><div ref={assistantRoot} onCompositionStartCapture={()=>{composing.current=true;setIme(true);}} onCompositionEndCapture={()=>{composing.current=false;setIme(false);}}>{objectType==="reading_path"?<div className="path-field-assistance"><MaterialAssistantEntry autoOpen={searchParams.get("assistant")==="fields"}/></div>:<MaterialAssistantEntry autoOpen={searchParams.get("assistant")==="fields"}/>}{content}{entityCard}</div></MaterialAssistantProvider>;}
   const evidenceEditor = evidenceType ? <div className="knowledge-visual-editor" inert={publicationLocked}>{objectId ? <EvidenceCurationEditor key={`${evidenceType}:${objectId}`} objectType={evidenceType} objectId={objectId} sections={sections} onSectionChange={changeSection} onDirtyChange={setEvidenceDirty} /> : <><nav className="fixed-editor-sections" aria-label="编辑区域">{sections.map(section => <button type="button" key={section.id} onClick={() => changeSection(section.id)}>{section.label}</button>)}</nav><p className="admin-panel">请先保存当前对象，再选择馆内原文。当前基本信息输入仍然保留。</p></>}</div> : null;
   if (objectType === "scholar" && form) {
     const publish = objectId && savedRecord ? <KnowledgePublishControl embedded objectType={objectType} objectId={objectId} savedRecord={savedRecord} dirty={dirty || evidenceDirty} onPublished={onPublished} onLockChange={setPublicationLocked} reviewHref={`/admin/preview/knowledge/${objectType}/${objectId}?${new URLSearchParams({review:"1",edit_version:savedVersion,return_to:`${pathname}?${searchParams}`})}`} /> : null;

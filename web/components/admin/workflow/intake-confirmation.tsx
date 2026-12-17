@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, BookOpen, FileText, Search, ExternalLink } from "lucide-react";
 import { apiRequest, apiStreamRequest, getServerSessionCredential, subscribeToSessionChanges } from "@/lib/api";
 import { apiEndpoint } from "@/lib/runtime-api";
+import { PageAssistant } from "./workspace-guide";
 import { useAdminSession } from "@/lib/admin-session";
 import { PrivateOwnerVerificationError, withPrivateOwner } from "@/lib/api/private-owner";
 import { usePersistentWorkspace } from "@/lib/api/use-persistent-workspace";
@@ -51,7 +52,11 @@ function IntakeBody({owner,itemId}:{owner:string;itemId:string}){
   async function recover(cancel=false){const result=await command.lookup(cancel);if(result){if(result.state!=="cancelled"){setDraft(null);setSavedChoice(null);}setConfirming(false);workspace.reload();setMessage(result.state==="cancelled"?"原请求已停止，当前输入保留。":"已查询原操作结果。");if(result.next_url)navigate(result.next_url);}}
   const diff=selected?[["书名",text(incoming.title),selected.title],["作者",text(incoming.authors),selected.authors.join("、")],["出版年",text(incoming.publication_year),text(selected.year)],["出版社",text(incoming.publisher),selected.publisher],["语言",text(incoming.language),selected.language],["ISBN",text(incoming.isbn),selected.isbn],["DOI",text(incoming.doi),selected.doi]]:[];
   const actions=<><button disabled={locked} onClick={()=>void run("save")}>保存草稿</button><button disabled={locked} onClick={()=>void run("defer")}>延期处理</button>{data?<Link className={styles.returnBatch} href={`/admin/uploads?batch=${data.batch_id}`}>返回批次</Link>:null}<button className={styles.primary} disabled={locked||data?.busy||(choice.mode!=="new_work"&&(!selected||selectionChanged))} onClick={()=>setConfirming(true)}>确认并进入下一步 <ArrowRight size={15}/></button></>;
-  return <main className={styles.page}><nav className={styles.breadcrumb}><Link href="/admin/uploads">收件与编目</Link><span>›</span><span>收件确认与重复材料匹配</span></nav><header className={styles.heading}><div><h1>收件确认与重复材料匹配</h1><p>确认这是哪部作品、哪个版本，以及是否和已有材料重复。</p></div><div className={styles.actions}>{actions}</div></header>
+  return <main className={styles.page}>
+    {data&&<PageAssistant guide={{section:"intake",intake:itemId,version:data.version,other:selected?.id,other_version:selected?.version,
+      jump:{label:"查看馆藏版本",run:()=>showSection("candidates")}}} disabled={locked||selectionChanged}
+      label="收件确认" reason={selected?"对照收件和选中的馆藏，确认译者、版次和卷册。":"先看同名作品，再决定是否新增版本。"}/>}
+    <nav className={styles.breadcrumb}><Link href="/admin/uploads">收件与编目</Link><span>›</span><span>收件确认与重复材料匹配</span></nav><header className={styles.heading}><div><h1>收件确认与重复材料匹配</h1><p>确认这是哪部作品、哪个版本，以及是否和已有材料重复。</p></div><div className={styles.actions}>{actions}</div></header>
     {workspace.error?<p role="alert" className={styles.notice}>{workspace.error}<button onClick={workspace.reload}>重新读取当前状态</button></p>:null}{command.error?<p role="alert" className={styles.notice}>{command.error}<button onClick={workspace.reload}>重新核对版本</button></p>:null}{message?<p role="status" className={styles.notice}>{message}</p>:null}
     {command.recovery?<section className={styles.notice}><p>上次操作结果尚未确认，请先查询记录，当前选择保留。</p><button disabled={command.busy} onClick={()=>void recover()}>查询原请求</button><button disabled={command.busy} onClick={()=>void recover(true)}>停止未执行请求</button></section>:null}
     {data&&choice.edition_id&&!selected?<p className={styles.notice} role="alert">原选定版本已不可用。处理说明保留，请明确重新选择，不会自动替换为其他版本。</p>:null}{selectionChanged?<p className={styles.notice} role="alert">所选版本已有变化，请核对当前书目和差异后重新确认。<button disabled={locked} onClick={()=>selected&&select(selected)}>已核对，选用当前版本</button></p>:null}

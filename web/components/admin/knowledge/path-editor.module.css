@@ -54,3 +54,17 @@
 .workspace :global(.path-field-assistance){font:max(10px, var(--stl-readable-meta))/1.7 var(--serif);margin:3px 0 8px;color:var(--muted)}.workspace :global(.path-field-assistance)>:is(summary,:where([data-section-heading])){cursor:pointer}.workspace :global(.path-field-assistance):is([open],[data-content-section]){padding:10px;border:1px solid var(--line)}
 
 @media(max-width:760px){.workspace .pageTools{top:0}.workspace .directory{margin:3px 28px 4px 0}.workspace :global(.path-field-assistance){margin:0 0 4px}.workspace .editor .header{padding:0 0 6px}}
+
+.workspace :global(.path-field-assistance) {display:flex;align-items:center;min-height:36px;margin-bottom:10px}
+.workspace :global(.path-field-assistance:empty) {display:none}
+.workspace :global(.path-field-assistance .material-assistant-entry) {padding:6px 0;color:var(--action);text-decoration:underline;text-underline-offset:4px}
+.workspace .editor .form .extraFields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;padding:18px}
+.workspace .editor .form .extraFields>[data-section-heading] {cursor:default;margin:0;grid-column:1/-1}
+.extraFields>label {display:grid;gap:7px;align-content:start;min-width:0}
+.extraFields>label:has(textarea),.extraFields>div,.extraFields>section {grid-column:1/-1;min-width:0}
+.extraFields>label :is(input,textarea,select) {box-sizing:border-box;width:100%;min-width:0}
+.extraFields>label textarea {min-height:88px;resize:vertical}
+@media(max-width:900px){
+  .workspace .editor .form .extraFields {grid-template-columns:minmax(0,1fr);padding:14px}
+  .workspace :global(.path-field-assistance) {margin-top:8px}
+}

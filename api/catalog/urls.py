@@ -274,7 +274,12 @@ from .theory_system_views import (
     TheorySystemOverviewView,
 )
 
+from .intelligent import IntelligentView
+from .intelligent_views import ReviewView
+
 urlpatterns = [
+    path("admin/intelligent/", ReviewView.as_view(), name="stl-intelligent-review"),
+    path("admin/editions/<uuid:edition_id>/intelligent/", IntelligentView.as_view(), name="stl-intelligent"),
     path("admin/knowledge-compilations/<uuid:subscription_id>/", AdminKnowledgeCompilationView.as_view(), name="admin-knowledge-compilation"),
     path("admin/knowledge-compilations/<uuid:subscription_id>/commands/", AdminKnowledgeCompilationCommandView.as_view(), name="admin-knowledge-compilation-command"),
     path("admin/intelligence/artifacts/<uuid:artifact_id>/packet/", AdminAgentStagePacketView.as_view(), name="admin-agent-stage-packet"),

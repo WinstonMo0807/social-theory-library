@@ -9,6 +9,11 @@ from catalog import models
 
 logger = logging.getLogger(__name__)
 
+_EVENT_BOOKKEEPING = frozenset({
+    "status", "attempts", "next_attempt_at", "lease_token", "lease_expires_at",
+    "last_error_code", "last_error_message", "processed_at", "updated_at",
+})
+
 
 def _wake():
     try:
@@ -24,6 +29,12 @@ def _wake():
 
 def _changed(sender, instance, **kwargs):
     if not getattr(settings, "DISCOVERY_ENABLED", False) or kwargs.get("raw"):
+        return
+    fields = kwargs.get("update_fields")
+    if (sender is models.KnowledgePublicationEvent and fields
+            and fields <= _EVENT_BOOKKEEPING and instance.status != "completed"):
+        # Claiming a lease or rescheduling a wait changes no source. Actual
+        # activation and withdrawal still signal via the revision and edition.
         return
     transaction.on_commit(_wake)
 

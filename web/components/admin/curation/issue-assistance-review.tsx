@@ -2,6 +2,7 @@
 import { SourceText } from "@/components/source-text";
 
 
+import { hasAdminCapability,useAdminSession } from "@/lib/admin-session";
 import { confirmAction } from "@/lib/ui-dialog";
 
 import { createRequestKey } from "../../../lib/request-key";
@@ -72,7 +73,21 @@ export function IssueAssistanceReview({owner,onApplied,issueId,version,selection
     catch(reason){if(lifetime.current?.signal.aborted)return;const definite=reason instanceof ApiRequestError&&!(reason instanceof PrivateOwnerVerificationError)&&[400,409].includes(reason.status);if(definite&&!clearRecovery())return;setError(definite?(reason as Error).message:"暂时无法确认操作结果。请重试同一请求，或读取任务历史核对；已选材料保持原样。");}
     finally{inFlight.current=false;if(!lifetime.current?.signal.aborted)setBusy(false);}
   }
-  function start(){if(locked||!selectedReady||!selection.question.trim()||Object.keys(edits).length)return;void send({path:endpoint,refresh:false,body:JSON.stringify({request_id:createRequestKey(),edit_version:version,operation,question:selection.question,references:selection.references})});}
+  const user=useAdminSession();
+  const canUseCloud=user&&["admin","superadmin"].includes(user.access_level||user.role)&&hasAdminCapability(user,"can_run_enrichment");
+  const titles=selection.materials?.map(m=>m.source?.title||"")||[];
+  const short=selection.references.length<=12&&selection.references.every(r=>r.type!=="span")&&titles.every(t=>t.trim()&&t.length<=85);
+  const [confirmed,setConfirmed]=useState("");
+  const question=selection.question.trim();
+  const confirmationKey=JSON.stringify([version,question,titles]);
+  const withQuestion=confirmed===confirmationKey;
+  function start(cloud:boolean){
+    if(locked||!selectedReady||!question||Object.keys(edits).length||taskRunning)return;
+    if(cloud&&(!canUseCloud||!short||operation==="comparison"&&titles.length<2))return;
+    const input=cloud?{cloud_titles:titles,cloud_question:withQuestion?question:""}:{};
+    void send({path:endpoint,refresh:false,body:JSON.stringify({request_id:createRequestKey(),edit_version:version,
+      operation,question:selection.question,references:selection.references,...input})});
+  }
   function act(action:"adopt"|"dismiss"|"retry"|"cancel",id?:string){
     if(!task||locked)return;
     void send({path:editorialAssistancePath(issueId,task.id),refresh:action==="adopt",body:JSON.stringify({action,request_id:createRequestKey(),edit_version:task.edit_version,task_token:task.task_token,...(id?{suggestion_ids:[id]}:{}),...(id&&edits[id]!==undefined?{edits:{[id]:edits[id]}}:{})})});
@@ -83,14 +98,26 @@ export function IssueAssistanceReview({owner,onApplied,issueId,version,selection
   const labels=task?.suggestions.map(row=>{if(row.kind!=="heading")return "导读";const level=row.level||1;numbering[level-1]+=1;numbering.fill(0,level);return `${numbering.slice(0,level).join(".")} · ${level}级提纲`;})||[];
   return <aside className={styles.assistant} aria-label="智能助手建议"><header><h2>智能助手建议</h2><button type="button" onClick={()=>setShowHistory(value=>!value)}>历史记录</button></header>
     <nav aria-label="生成建议类型">{Object.entries(names).filter(([key])=>key!=="comparison").map(([key,label])=><button type="button" key={key} aria-pressed={operation===key} disabled={!ready||busy||Boolean(recovery)} onClick={()=>onOperation(key as Task["operation"])}>{label}</button>)}<button type="button" onClick={onRelated}>概念关联</button><button type="button" aria-pressed={operation==="comparison"} disabled={!ready||busy||Boolean(recovery)} onClick={()=>onOperation("comparison")}>比较视角</button></nav>
-    <p>依据已选公开材料生成待审阅文字。采用只追加草稿，原文和人工段落保持原样。</p><button type="button" className={styles.gold} disabled={locked||!selectedReady||!selection.question.trim()||Boolean(taskPollDelay(task||{}))||Boolean(Object.keys(edits).length)} onClick={start}>生成{names[operation]}</button>
+    <p>请先核对来源。采用后只会改动文章草稿。</p>
+    {canUseCloud&&selectedReady&&<details data-disclosure="collection">
+      <summary>用 Workers AI 起草{names[operation]}</summary>
+      {!short?<p>请选择 1 至 12 项公开材料，只保留简短题名。原文留在馆内。</p>:<>
+        <p>只发送下列题名。文章正文、笔记和原文留在馆内。</p>
+        <ul>{titles.map((t,i)=><li key={i}>{t}</li>)}</ul>
+        {question&&question.length<=80&&<label><input type="checkbox" checked={withQuestion} onChange={e=>setConfirmed(e.target.checked?confirmationKey:"")}/>同时发送问题“{question}”</label>}
+        {operation==="comparison"&&titles.length<2?<p>请再选一项材料。</p>:
+          <button type="button" className={styles.gold} disabled={locked||!question||taskRunning||!!Object.keys(edits).length}
+            onClick={()=>start(true)}>发送并起草</button>}
+      </>}
+    </details>}
+    <button type="button" className={styles.gold} disabled={locked||!selectedReady||!question||taskRunning||!!Object.keys(edits).length} onClick={()=>start(false)}>用本机生成{names[operation]}</button>
     {dirty?<p>请先保存当前选材与问题，再生成或采用建议。</p>:!selectedReady?<p>请选择并保存至少一项当前可公开的材料。</p>:null}
     {error?<p role="alert" className={styles.warning}>{error}</p>:null}{message?<p role="status">{message}</p>:null}
     {recovery?<section className={styles.warning} role="status"><p>上次操作尚未确认，原编号已按账户保留。先查询结果，再继续生成或采用。</p><button type="button" disabled={busy} onClick={()=>void lookup()}>查询原操作</button>{pending?<button type="button" disabled={busy||disabled||dirty} onClick={()=>void send(pending)}>重试同一请求</button>:null}<button type="button" disabled={busy} onClick={()=>void lookup(true)}>停止未执行请求</button></section>:null}
     {showHistory?<section aria-label="助手任务历史"><h3>任务历史</h3>{history.map(row=><button type="button" key={row.id} disabled={!ready||busy||Boolean(recovery)} onClick={async ()=>{if(Object.keys(edits).length&&!(await confirmAction("尚有未采用的审阅修改，切换任务会放弃这些修改。是否继续？")))return;generation.current+=1;setTask(row);setEdits({});}}>{names[row.operation]} · {new Date(row.created_at).toLocaleString("zh-CN")} · {row.created_by}</button>)}{!history.length?<p>尚无助手任务。</p>:null}<nav><button type="button" disabled={historyPage===1} onClick={()=>setHistoryPage(n=>n-1)}>上一页</button><span>{historyPage} / {pages}</span><button type="button" disabled={historyPage>=pages} onClick={()=>setHistoryPage(n=>n+1)}>下一页</button></nav></section>:null}
     {task?<section aria-label="当前助手任务"><header><h3>{names[task.operation]}</h3><button type="button" disabled={busy} onClick={()=>void refresh()}>读取进度</button></header><p>{task.question}</p>
       {taskPollDelay(task)?<><p role="status">{task.status==="pending"?"任务已排队":"正在生成候选…"}</p><progress aria-label={`${names[task.operation]}生成进度`} max={100} value={task.progress}/><button type="button" disabled={locked} onClick={()=>act("cancel")}>取消当前任务</button></>:null}
-      {task.status==="failed"?<div className={styles.warning}><h3>{task.stage==="partial"?"任务部分完成":"智能助手暂不可用"}</h3><p>{task.error_message} 已选材料仍可用于人工编辑。{task.suggestions.length?` 已保留 ${task.suggestions.length} 条完整候选，可逐项审阅；重试将重新生成尚未采用的候选。`:""}</p><button type="button" disabled={locked||stale||!task.source_available||Boolean(task.adopted_ids.length)||Boolean(Object.keys(edits).length)} onClick={()=>act("retry")}>重试任务</button>{task.stage==="partial"?<button type="button" disabled={locked} onClick={()=>act("cancel")}>取消任务并保留完整候选</button>:null}</div>:null}
+      {task.status==="failed"?<div className={styles.warning}><h3>{task.stage==="partial"?`已生成 ${task.suggestions.length} 条建议`:"智能助手暂不可用"}</h3><p>{task.error_message} 已选材料仍可用于人工编辑。{task.suggestions.length?` 已保留 ${task.suggestions.length} 条完整候选，可逐项审阅；重试将重新生成尚未采用的候选。`:""}</p><button type="button" disabled={locked||stale||!task.source_available||Boolean(task.adopted_ids.length)||Boolean(Object.keys(edits).length)} onClick={()=>act("retry")}>重试任务</button>{task.stage==="partial"?<button type="button" disabled={locked} onClick={()=>act("cancel")}>取消任务并保留完整候选</button>:null}</div>:null}
       {task.status==="canceled"?<p>任务已取消，已选材料和人工草稿保留。</p>:null}
       {stale?<p className={styles.warning}>建议所依据的正文版本已有变化。请比较原文与当前文章；重新生成前不自动合并或覆盖人工内容。</p>:null}
       {!task.source_available?<p className={styles.warning}>有来源已失效，当前不能采用这些建议。可保留人工输入并重新选材。</p>:null}

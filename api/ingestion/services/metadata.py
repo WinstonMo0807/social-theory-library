@@ -273,12 +273,25 @@ def extract_local_candidates(path: str | Path) -> tuple[list[Candidate], str]:
     return candidates, first_text
 
 
+def _catalog_get(url, **options):
+    # A bare IPv6 loopback in macOS NO_PROXY can break HTTPX before it connects.
+    # Preserve configured proxy routing and never retry an actual network failure.
+    import os
+    try:
+        return httpx.get(url, **options)
+    except httpx.InvalidURL as exc:
+        if (str(exc) != "Invalid port: ':1'" or
+                any(os.environ.get(key) for key in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"))):
+            raise
+        return httpx.get(url, trust_env=False, **options)
+
+
 def resolve_doi(doi: str, *, timeout=None) -> list[Candidate]:
     user_agent = "SocialTheoryLibrary/2.7 (metadata resolution"
     if settings.CROSSREF_MAILTO:
         user_agent = f"{user_agent}; mailto:{settings.CROSSREF_MAILTO}"
     user_agent = f"{user_agent})"
-    response = httpx.get(
+    response = _catalog_get(
         f"https://api.crossref.org/works/{doi}",
         headers={"User-Agent": user_agent},
         timeout=timeout or settings.METADATA_PROVIDER_TIMEOUT_SECONDS,
@@ -315,11 +328,21 @@ def resolve_doi(doi: str, *, timeout=None) -> list[Candidate]:
 
 
 def resolve_isbn(isbn: str, *, timeout=None) -> list[Candidate]:
-    response = httpx.get(
+    response = _catalog_get(
         f"https://openlibrary.org/isbn/{isbn}.json",
         headers={"User-Agent": "SocialTheoryLibrary/2.7 metadata-candidate-service"},
         timeout=timeout or settings.METADATA_PROVIDER_TIMEOUT_SECONDS,
     )
+    # The ISBN endpoint normally redirects once to the canonical edition.
+    if response.status_code in (301, 302, 303, 307, 308):
+        target = response.headers.get("location", "")
+        match = re.fullmatch(r"(?:https://openlibrary[.]org)?(/books/OL[0-9]+M[.]json)", target)
+        if match:
+            response = _catalog_get(
+                "https://openlibrary.org" + match[1],
+                headers={"User-Agent": "SocialTheoryLibrary/2.7 metadata-candidate-service"},
+                timeout=timeout or settings.METADATA_PROVIDER_TIMEOUT_SECONDS,
+            )
     response.raise_for_status()
     data = response.json()
     candidates = []
@@ -342,18 +365,25 @@ def resolve_isbn(isbn: str, *, timeout=None) -> list[Candidate]:
                     {"isbn": isbn, "edition_key": data.get("key", ""), "order": order},
                 )
             )
-    search_response = httpx.get(
-        "https://openlibrary.org/search.json",
-        params={
-            "isbn": isbn,
-            "fields": "title,author_name,first_publish_year,publisher,publish_place,edition_key",
-            "limit": 1,
-        },
-        headers={"User-Agent": "SocialTheoryLibrary/2.7 metadata-candidate-service"},
-        timeout=timeout or settings.METADATA_PROVIDER_TIMEOUT_SECONDS,
-    )
-    search_response.raise_for_status()
-    records = search_response.json().get("docs", [])
+    try:
+        search_response = _catalog_get(
+            "https://openlibrary.org/search.json",
+            params={
+                "isbn": isbn,
+                "fields": "title,author_name,first_publish_year,publisher,publish_place,edition_key",
+                "limit": 1,
+            },
+            headers={"User-Agent": "SocialTheoryLibrary/2.7 metadata-candidate-service"},
+            timeout=timeout or settings.METADATA_PROVIDER_TIMEOUT_SECONDS,
+        )
+        search_response.raise_for_status()
+        search_data = search_response.json()
+    except (httpx.HTTPError, ValueError):
+        if not candidates:
+            raise
+        # Keep the verified edition if the optional author lookup was unavailable.
+        search_data = {"docs": [], "unavailable": True}
+    records = search_data.get("docs", [])
     if records:
         record = records[0]
         if record.get("author_name"):
@@ -378,7 +408,7 @@ def resolve_isbn(isbn: str, *, timeout=None) -> list[Candidate]:
             )
     return ProviderCandidates(
         candidates,
-        raw_response={"edition": data, "search": search_response.json()},
+        raw_response={"edition": data, "search": search_data},
         external_id=isbn,
         provider_version="open-library-v1",
     )
@@ -389,7 +419,7 @@ def search_crossref_title(title: str, *, limit: int = 3, timeout=None) -> list[C
     if settings.CROSSREF_MAILTO:
         user_agent = f"{user_agent}; mailto:{settings.CROSSREF_MAILTO}"
     user_agent = f"{user_agent})"
-    response = httpx.get(
+    response = _catalog_get(
         "https://api.crossref.org/works",
         params={
             "query.title": title,
@@ -436,7 +466,7 @@ def search_crossref_title(title: str, *, limit: int = 3, timeout=None) -> list[C
 
 
 def search_openlibrary_title(title: str, *, language: str = "zh", limit: int = 3, timeout=None) -> list[Candidate]:
-    response = httpx.get(
+    response = _catalog_get(
         "https://openlibrary.org/search.json",
         params={
             "title": title,

@@ -1,4 +1,5 @@
 "use client";
+import {PageAssistant} from "../workflow/workspace-guide";
 
 
 import { LoadingState } from "@/components/ui/loading-state";
@@ -113,6 +114,9 @@ function Workspace({ assetId, ownerId, canEdit, canPublish }: { assetId: string;
   const latest = detail?.latest;
 
   return <main className={styles.workspace}>
+    <PageAssistant label="文字质检" reason={`当前查看第 ${page} 页。请先对照原页和识别结果。`}
+      guide={{section:"ocr",asset:assetId,page,scope:String(state.expected_revision),
+        jump:{label:"对照当前页",run:()=>{setTab("pages");setPageMode("compare");}}}}/>
     <div className={styles.crumb}><Link href="/admin/processing">文件与处理</Link> › 文字处理 › 文字识别与质检</div>
     <div className={styles.overview}><div className={styles.header}><div><h1>文字识别与质检</h1><p className={styles.muted}>发现乱码、漏页和扫描质量问题，准确重做需要的部分。</p></div></div>
     <section className={styles.book}>{state.asset.cover_url ? <img className={styles.cover} src={normalizePublicResourceUrl(state.asset.cover_url)} alt="" /> : <BookOpen size={35} aria-label="暂无封面" />}<div><strong>{state.asset.title}</strong><p>{[state.asset.authors?.join("、"), state.asset.publication_year, state.asset.edition_label].filter(Boolean).join(" · ") || "出版信息尚未填写"}</p><Link href={`/admin/library/works/${state.asset.work_id}?edition=${state.asset.edition_id}#file`}>编辑出版信息 ↗</Link></div><div className={styles.summary}><span className={styles.muted}>处理状态</span><p className={styles.status} data-status={issueCount?"needs_review":"completed"}>{state.parsed_page_count ? `${state.parsed_page_count} 页已解析，${issueCount} 页待核对` : "尚未解析页面"}</p><small>{active?.phase_label || `共 ${state.asset.page_count} 页，已解析 ${state.parsed_page_count} 页`}</small></div><div className={styles.bookActions}><button className={styles.primary} disabled={!edit || !dirty || stale} onClick={()=>void run("save",{text,note,confirmed,expected_revision:draft!.expected,source_fingerprint:draft!.source})}>保存更改</button><details data-action-menu><summary aria-label="更多文字质检操作"><MoreHorizontal size={19}/></summary><div data-menu-panel><button onClick={resource.reload} disabled={busy}><RefreshCw size={14}/>读取最新状态</button>{active?.can_pause?<button disabled={busy} onClick={()=>taskAction(active,"pause")}>暂停任务</button>:null}<button onClick={()=>setTab("settings")}><Settings size={14}/>处理设置</button><Link href="/admin/processing">查看处理任务</Link></div></details></div></section></div>

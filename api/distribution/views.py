@@ -42,7 +42,7 @@ def _public_asset(asset_id, request=None):
     visual layer is resolved separately and can safely fall back.
     """
     asset = get_object_or_404(
-        Asset.objects.filter(active_asset_q(asset_prefix="")),
+        Asset.objects.filter(active_asset_q(asset_prefix="")).select_related("edition"),
         pk=asset_id,
         kind=Asset.Kind.NORMALIZED,
         status=Asset.Status.READY,
@@ -273,18 +273,28 @@ class AssetAccessView(APIView):
                 }
             )
         if settings.ALLOW_LOCAL_PUBLIC_ASSET_ACCESS and not settings.REQUIRE_CLOUD_FOR_PUBLICATION:
-            file_url = request.build_absolute_uri(
-                reverse("asset-file", kwargs={"asset_id": anchor.id}),
-            )
+            from .edge import observe, pinned_auto, regional_opt_in
+            preferred_download = asset if download_mode == "preferred" else _download_file_asset(anchor)[0]
+            def address(name):
+                return request.build_absolute_uri(reverse(name, kwargs={"asset_id": anchor.id}))
+            original = address("asset-file")
+            file_url = download_url = original
+            if regional_opt_in(request):
+                accelerated = address("asset-edge-file")
+                if observe(anchor, preferred_download, "preferred", 0, selected=True):
+                    download_url = accelerated
+                if not download_mode:
+                    if observe(anchor, asset, "", 0, selected=True):
+                        file_url = accelerated
+                    elif asset.pk == anchor.pk and download_url == accelerated:
+                        candidate, pin = pinned_auto(anchor, download=preferred_download)
+                        if candidate:
+                            file_url = accelerated + "?reading_copy=" + pin
+                            metadata = _access_metadata(anchor, candidate, "")
+            download_url += "?download=1"
+            original_download_url = original + "?download=original"
             if download_mode:
-                file_url = f"{file_url}?download={'original' if download_mode == 'original' else '1'}"
-            download_url = request.build_absolute_uri(
-                reverse("asset-file", kwargs={"asset_id": anchor.id}),
-            ) + "?download=1"
-            original_download_url = request.build_absolute_uri(
-                reverse("asset-file", kwargs={"asset_id": anchor.id}),
-            ) + "?download=original"
-            preferred_download, _download_fallback = _download_file_asset(anchor)
+                file_url = original_download_url if download_mode == "original" else download_url
             return Response(
                 {
                     "url": file_url,
@@ -321,6 +331,9 @@ class AssetFileView(APIView):
             if download_mode == "preferred"
             else _reader_file_asset(anchor)
         )
+        if not download_mode and "reading_copy" in request.query_params:
+            from .edge import pinned_auto
+            asset, _ = pinned_auto(anchor, request.query_params["reading_copy"])
         return anchor, asset, download_mode
 
     def _response_access_status(self, anchor: Asset) -> str:
@@ -370,6 +383,29 @@ class AssetFileView(APIView):
             return Response({"detail": "本地阅读副本未开放。"}, status=404)
         anchor, asset, download_mode = self._resolve_file_assets(request, asset_id)
         access_status = self._response_access_status(anchor)
+        from .edge import regional_opt_in
+        if access_status != Asset.AccessStatus.PRIVATE and regional_opt_in(request) and (
+            not settings.PUBLIC_DEPLOYMENT_MODE or (
+                settings.X_ACCEL_REDIRECT_ENABLED and request.headers.get("X-Use-X-Accel") == "1"
+            )
+        ):
+            # Only after the usual session, publication, rights and edition checks.
+            # No URL or bearer token. This empty response is consumed by our Worker.
+            from .edge import observe
+            raw = request.headers.get("Range", "").strip()
+            bounds = _range_bounds(raw, asset.byte_size) if raw else (0, asset.byte_size - 1)
+            if (bounds and observe(anchor, asset, download_mode, bounds[1] - bounds[0] + 1, selected=True)
+                    and request.resolver_match.url_name == "asset-edge-file"
+                    and request.headers.get("X-STL-Edge") == "probe-v1"):
+                response = HttpResponse(content_type="application/pdf")
+                response["X-STL-Size"] = str(asset.byte_size)
+                response["X-STL-Ready"] = asset.sha256
+                disposition = content_disposition_header(
+                    bool(download_mode), asset.edition.canonical_filename or Path(asset.file.name).name
+                )
+                if disposition:
+                    response["Content-Disposition"] = disposition
+                return _asset_file_headers(response, sha256=asset.sha256, access_status=access_status)
         try:
             path = Path(asset.file.path)
         except (NotImplementedError, ValueError):

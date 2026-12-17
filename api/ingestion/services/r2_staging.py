@@ -6,6 +6,7 @@ existing intake FileField/NAS pipeline remains the permanent storage path.
 
 from __future__ import annotations
 
+from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
 import math
@@ -169,17 +170,31 @@ def _validate_configuration() -> None:
 
 def r2_client():
     _validate_configuration()
-    return boto3.client(
+    # Reuse only transport connections. Auth/capacity is still checked on every
+    # request. Never pass a live pool across a Gunicorn or Celery fork.
+    return _pooled_client(os.getpid(), settings.R2_ENDPOINT, settings.R2_REGION,
+                          settings.R2_ACCESS_KEY_ID, settings.R2_SECRET_ACCESS_KEY,
+                          settings.R2_BUCKET, settings.STL_EDGE_STATE)
+
+
+@lru_cache(maxsize=1)
+def _pooled_client(pid, endpoint, region, key_id, secret, bucket, state):
+    client = boto3.session.Session().client(
         "s3",
-        endpoint_url=settings.R2_ENDPOINT,
-        region_name=settings.R2_REGION,
-        aws_access_key_id=settings.R2_ACCESS_KEY_ID,
-        aws_secret_access_key=settings.R2_SECRET_ACCESS_KEY,
+        endpoint_url=endpoint,
+        region_name=region,
+        aws_access_key_id=key_id,
+        aws_secret_access_key=secret,
         config=Config(
             signature_version="s3v4",
             retries={"mode": "standard", "max_attempts": 3},
+            connect_timeout=5, read_timeout=60, tcp_keepalive=True,
         ),
     )
+    if state:
+        from distribution.edge_budget import charge_s3
+        client.meta.events.register("before-send.s3", charge_s3)
+    return client
 
 
 def _normalize_etag(value: str) -> str:
@@ -230,6 +245,7 @@ def serialize_staging_session(item: UploadItem) -> dict:
         "file_last_modified": item.staging_file_last_modified,
         "part_size": item.staging_part_size,
         "total_parts": item.staging_total_parts,
+        "sign_part_batch_size": settings.R2_SIGN_PART_BATCH_SIZE,
         "completed_parts": completed,
         "staging_status": item.staging_status,
         "ingestion_status": item.status,
@@ -316,6 +332,10 @@ def create_r2_upload(
         total_parts = math.ceil(file_size / part_size)
         if total_parts < 1 or total_parts > MAX_R2_PARTS:
             raise R2StagingError("PDF 分片数量超出允许范围。")
+        client = r2_client()
+        if settings.STL_EDGE_STATE:
+            from distribution.edge_budget import check_staging
+            check_staging(file_size, client)
         item = UploadItem.objects.create(
             id=item_id,
             batch=batch,
@@ -333,7 +353,7 @@ def create_r2_upload(
         )
 
     try:
-        response = r2_client().create_multipart_upload(
+        response = client.create_multipart_upload(
             Bucket=settings.R2_BUCKET,
             Key=item.staging_object_key,
             ContentType="application/pdf",
@@ -366,7 +386,7 @@ def create_r2_upload(
             )
     except Exception:
         try:
-            r2_client().abort_multipart_upload(
+            client.abort_multipart_upload(
                 Bucket=settings.R2_BUCKET,
                 Key=item.staging_object_key,
                 UploadId=upload_id,
@@ -386,6 +406,12 @@ def sign_r2_parts(item: UploadItem, part_numbers: list[int]) -> list[dict]:
     if any(value < 1 or value > item.staging_total_parts for value in unique_numbers):
         raise R2StagingError("partNumber 超出该上传会话范围。")
     client = r2_client()
+    if settings.STL_EDGE_STATE:
+        from distribution.edge_budget import BudgetUnavailable, reserve
+        try:
+            reserve("a", 8 * len(unique_numbers))
+        except (OSError, KeyError, TypeError, ValueError, BudgetUnavailable) as exc:
+            raise R2UploadCapacityError("暂时无法签发免费分片。请稍后继续。") from exc
     return [
         {
             "part_number": number,
@@ -397,6 +423,7 @@ def sign_r2_parts(item: UploadItem, part_numbers: list[int]) -> list[dict]:
                     "Key": item.staging_object_key,
                     "UploadId": item.staging_upload_id,
                     "PartNumber": number,
+                    **({"ContentLength": _part_size(item, number)} if settings.STL_EDGE_STATE else {}),
                 },
                 ExpiresIn=settings.R2_PRESIGNED_URL_TTL_SECONDS,
                 HttpMethod="PUT",
@@ -438,8 +465,9 @@ def confirm_r2_part(item: UploadItem, *, part_number: int, etag: str, size: int)
         return locked
 
 
-def _remote_parts(item: UploadItem) -> list[dict]:
-    client = r2_client()
+def _remote_parts(item: UploadItem, *, client=None) -> list[dict]:
+    if client is None:
+        client = r2_client()
     marker = None
     rows = []
     while True:
@@ -504,9 +532,11 @@ def _submitted_parts(item: UploadItem, submitted: list[dict]) -> list[dict]:
     return [rows[number] for number in expected]
 
 
-def _head_completed_object(item: UploadItem) -> dict:
+def _head_completed_object(item: UploadItem, *, client=None) -> dict:
+    if client is None:
+        client = r2_client()
     try:
-        response = r2_client().head_object(
+        response = client.head_object(
             Bucket=settings.R2_BUCKET,
             Key=item.staging_object_key,
         )
@@ -533,13 +563,14 @@ def complete_r2_upload(item: UploadItem, submitted: list[dict]) -> tuple[UploadI
     if item.staging_status != UploadItem.StagingStatus.UPLOADING:
         raise R2StagingError("该上传会话当前不能完成 multipart upload。")
     client_parts = _submitted_parts(item, submitted)
+    client = r2_client()
     try:
-        remote_parts = _remote_parts(item)
+        remote_parts = _remote_parts(item, client=client)
     except Exception as exc:
         if not _is_missing(exc):
             raise
         # The completion response may have been lost after R2 committed it.
-        _head_completed_object(item)
+        _head_completed_object(item, client=client)
         remote_parts = [
             {
                 "part_number": row["part_number"],
@@ -554,7 +585,7 @@ def complete_r2_upload(item: UploadItem, submitted: list[dict]) -> tuple[UploadI
             remote = remote_map.get(row["part_number"])
             if remote is None or remote["etag"] != row["etag"]:
                 raise R2StagingError("浏览器提交的 ETag 与 R2 part 不一致。")
-        r2_client().complete_multipart_upload(
+        client.complete_multipart_upload(
             Bucket=settings.R2_BUCKET,
             Key=item.staging_object_key,
             UploadId=item.staging_upload_id,
@@ -565,7 +596,7 @@ def complete_r2_upload(item: UploadItem, submitted: list[dict]) -> tuple[UploadI
                 ]
             },
         )
-        _head_completed_object(item)
+        _head_completed_object(item, client=client)
 
     with transaction.atomic():
         locked = UploadItem.objects.select_for_update().get(pk=item.pk)

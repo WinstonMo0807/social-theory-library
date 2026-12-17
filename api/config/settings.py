@@ -1034,6 +1034,38 @@ R2_ENDPOINT = os.getenv(
     f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com" if R2_ACCOUNT_ID else "",
 ).strip().rstrip("/")
 R2_BUCKET = os.getenv("R2_BUCKET", "").strip()
+# No published CloudProvider records. Private edge copies are expendable.
+# On the native Mac a private symlink beside api/ is shared by the API and existing
+# queue processes. A broken link must not silently disable the R2 upload budget.
+_edge_link = BASE_DIR.parent / ".stl-edge"
+STL_EDGE_STATE = os.getenv("STL_EDGE_STATE", str(_edge_link) if _edge_link.is_symlink() else "").strip()
+STL_EDGE_PDF = env_bool("STL_EDGE_PDF", bool(STL_EDGE_STATE and (Path(STL_EDGE_STATE) / "pdf-enabled").is_file()))
+
+
+def _intake_setting(env, filename):
+    if env in os.environ:
+        return os.environ[env].strip()
+    if STL_EDGE_STATE and R2_BUCKET:
+        try:
+            return (Path(STL_EDGE_STATE) / filename).read_text().strip()
+        except (OSError, UnicodeError):
+            pass
+    return ""
+
+
+STL_INTELLIGENT_URL = _intake_setting("STL_INTELLIGENT_URL", "ai-url")
+STL_INTELLIGENT_SECRET = _intake_setting("STL_INTELLIGENT_SECRET", "ai-signing")
+if STL_EDGE_STATE:
+    CELERY_IMPORTS += ("catalog.intelligent_queue",)
+    CELERY_BEAT_SCHEDULE["stl-intelligent-review"] = {
+        "task": "catalog.intelligent_queue.tick", "schedule": 60,
+        "options": {"queue": "celery", "expires": 55},
+    }
+if STL_EDGE_PDF:
+    CELERY_BEAT_SCHEDULE["rotate-private-copies"] = {
+        "task": "distribution.tasks.rotate_private_copies", "schedule": 1800,
+        "options": {"queue": "celery", "expires": 300},
+    }
 R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID", "")
 R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY", "")
 R2_REGION = os.getenv("R2_REGION", "auto").strip() or "auto"

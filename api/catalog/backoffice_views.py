@@ -468,6 +468,7 @@ class AdminWorkPagePreviewView(PublicationReadView):
 
 
 class TopicPreviewCurationSerializer(serializers.Serializer):
+    association_notes = serializers.DictField(required=False)
     question_node_ids = serializers.ListField(child=serializers.UUIDField(), max_length=200, required=False)
     debate_node_ids = serializers.ListField(child=serializers.UUIDField(), max_length=200, required=False)
     concept_node_ids = serializers.ListField(child=serializers.UUIDField(), max_length=200, required=False)
@@ -483,8 +484,15 @@ class TopicPreviewCurationSerializer(serializers.Serializer):
         if not isinstance(data, dict) or set(data) - set(self.fields):
             raise ValidationError({"non_field_errors": ["主题预览只接受明确的编排字段。"]})
         values = super().to_internal_value(data)
-        return {key: [str(item) for item in value] if isinstance(value, list) else str(value) if value else None
-            for key, value in values.items()}
+        from catalog.services.public_topics import CURATION_IDS
+        from catalog.topic_associations import validate_association_notes
+        notes = values.pop("association_notes", None)
+        selection = {key: [str(item) for item in value] if isinstance(value, list) else str(value) if value else None
+                     for key, value in values.items()}
+        if notes is not None:
+            selection["association_notes"] = notes
+            validate_association_notes(selection, CURATION_IDS)
+        return selection
 
 
 class TopicPreviewRequestSerializer(serializers.Serializer):

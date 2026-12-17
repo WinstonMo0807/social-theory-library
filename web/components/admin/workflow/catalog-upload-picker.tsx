@@ -28,7 +28,7 @@ export function CatalogUploadPicker({owner,edition,disabled,onSelect,onChanged}:
     {selected?<p>{selected.filename} · {selected.status} {selected.status!=="已关联"&&<button type="button" disabled={disabled||busy} onClick={()=>void apply(selected,true)}>撤回选择</button>}</p>:<>
       <label>按文件名查找<input type="search" value={search} maxLength={160} onChange={event=>setSearch(event.target.value)}/></label>
       <button type="button" onClick={()=>{setKey("");onSelect?.(null);setQuery(search.trim());}}>查找收件</button>
-      <label>已上传或正在传输的 PDF<select disabled={disabled||busy} value={key} onChange={event=>{
+      <label>已上传或正在传输的 PDF<select data-stl-select disabled={disabled||busy} value={key} onChange={event=>{
         setKey(event.target.value);const row=options.find(option=>identity(option)===event.target.value);onSelect?.(row?{batch:row.batch,token:row.token}:null);
       }}><option value="">暂不关联</option>{options.map(row=><option key={identity(row)} value={identity(row)}>{row.filename} · {row.status}</option>)}</select></label>
       {edition&&<button type="button" disabled={!file||disabled||busy} onClick={()=>file&&void apply(file)}>关联到当前版本</button>}

@@ -16,6 +16,7 @@ import { useUnsavedForm } from "@/lib/use-unsaved-form";
 import { Dialog } from "@/components/ui/dialog";
 import { useCatalogCommand } from "./use-intake-command";
 import { CatalogUploadPicker, type FileChoice } from "./catalog-upload-picker";
+import { IntelligentDesk } from "./intelligent-desk";
 import { CurationSidebar } from "./curation-sidebar";
 import { CurationWebSearch } from "./curation-web-search";
 import { MaterialAssistantProvider } from "./material-assistant";
@@ -43,7 +44,8 @@ function PersonField({owner,row,onChange,disabled}:{owner:string;row:PersonRow;o
   const searching=name!==query||people.loading;
   return <div className={styles.person}>
     <div><input aria-label="责任者姓名" maxLength={240} disabled={disabled} value={row.name} onChange={event=>{onChange({...row,name:event.target.value,person_id:null,create_new:false});setPage(1);setOpened(true);}} placeholder="输入姓名，核对馆内人物"/><select data-stl-select aria-label="责任角色" disabled={disabled} value={row.role} onChange={event=>onChange({...row,role:event.target.value})}>{Object.entries(roles).map(([id,label])=><option value={id} key={id}>{label}</option>)}</select></div>
-    {row.person_id?<small>已选择馆内人物<button disabled={disabled} onClick={()=>{setPage(1);setOpened(true);}}>重新选择</button></small>:row.create_new?<small>保存时新建人物草稿，人物信息仍待核对</small>:null}
+    {row.person_id?<small>已选择馆内人物<button disabled={disabled} onClick={()=>{setPage(1);setOpened(true);}}>重新选择</button></small>:row.create_new?<small>保存时新建人物草稿，人物信息仍待核对</small>:
+      name&&!opened?<button type="button" disabled={disabled} onClick={()=>{setPage(1);setOpened(true);}}>核对馆内人物</button>:null}
     {opened&&name?<section className={styles.personResults} aria-label="人物候选">
       {searching?<LoadingState role="status">正在查找馆内人物…</LoadingState>:null}{people.error?<p role="alert">{people.error}<button disabled={disabled} onClick={people.reload}>重新读取人物</button></p>:null}
       {people.data?.people.map(person=><button key={person.id} disabled={disabled||searching||Boolean(people.error)} onClick={()=>{onChange({...row,person_id:person.id,name:person.name,create_new:false});setOpened(false);}}><strong>{person.name}</strong><small>{person.original_name} {person.context}</small></button>)}
@@ -120,15 +122,22 @@ function ManualBody({owner,canResearch}:{owner:string;canResearch:boolean}){
     }
     setDraft(next);setPrefills(pending);setNotice(`${count?`已填入 ${count} 项，尚未保存。`:"没有可填入的空字段。"}${skipped.length?`${skipped.join("、")}需手工核对，未直接填入。`:""}`);
   }
-  function undoPrefill(field:string){
-    const row=prefills[field];if(!row||locked)return;
-    const role=field==="authors"?"author":"translator",people=field==="authors"||field==="translators";
-    const value=people?form.contributors.filter(person=>person.role===role):prefillCurrent[field];
-    if(JSON.stringify(value)!==JSON.stringify(row.applied)){setNotice("这项填写在预填后又有修改，已保留。可手动修改，或移除本次预填来源后保存。");return;}
-    if(people)setDraft({...form,contributors:[...form.contributors.filter(person=>person.role!==role),...row.previous as PersonRow[]]});
-    else if(field in form.work)setDraft({...form,work:{...form.work,[field]:row.previous??""}});
-    else setDraft({...form,bibliography:{...form.bibliography,[field]:row.previous as string|number|null??null}});
-    const next={...prefills};delete next[field];setPrefills(next);setNotice("已撤销这项预填，其他填写保留。");
+  function undoPrefill(fields:string|string[]){
+    if(locked)return;
+    const next={...prefills},draft={...form};
+    let changed=false;
+    for(const field of typeof fields==="string"?[fields]:fields){
+      const row=next[field];if(!row)continue;
+      const role=field==="authors"?"author":"translator",people=field==="authors"||field==="translators";
+      const value=people?draft.contributors.filter(person=>person.role===role):prefillCurrent[field];
+      if(JSON.stringify(value)!==JSON.stringify(row.applied)){changed=true;continue;}
+      if(people)draft.contributors=[...draft.contributors.filter(person=>person.role!==role),...row.previous as PersonRow[]];
+      else if(field in draft.work)draft.work={...draft.work,[field]:row.previous??""};
+      else draft.bibliography={...draft.bibliography,[field]:row.previous as string|number|null??null};
+      delete next[field];
+    }
+    setDraft(draft);setPrefills(next);
+    setNotice(changed?"已保留预填后的手工修改，其余所选预填已撤销。":"已撤销预填，其他填写保留。");
   }
   function field(id:string,label:string,max=300){return <label key={id}>{label}<input data-manual-field={id} type={id==="publication_year"?"number":"text"} min={id==="publication_year"?1000:undefined} max={id==="publication_year"?2100:undefined} maxLength={max} disabled={locked||mode==="use_edition"} value={form.bibliography[id]??""} onChange={event=>editField(id,event.target.value)}/></label>;}
   const actions=<><Link href={returnHref}>取消</Link><button disabled={locked} onClick={()=>void save()}>保存草稿</button><button className={styles.primary} disabled={locked} onClick={()=>void save(true)}>保存并查看文件 <ArrowRight size={15}/></button></>;
@@ -137,7 +146,9 @@ function ManualBody({owner,canResearch}:{owner:string;canResearch:boolean}){
     {checking?<LoadingState className={styles.notice} role="status">正在核对馆内同名作品，当前填写保留…</LoadingState>:null}{notice?<p className={styles.notice} role="status">{notice}{source?<Link href={source.replace("?edition=", "/files?edition=")}>去文件处理 →</Link>:null}</p>:null}{localError||command.error?<p className={styles.error} role="alert">{localError||command.error}<button onClick={refresh}>重新核对当前书目</button><button onClick={()=>{setSearch(form.work.title.slice(0,160));setPage(1);}}>核对同名作品</button></p>:null}{workspace.error?<p className={styles.error} role="alert">{workspace.error}。已填写内容仍保留。<button onClick={workspace.reload}>重新读取</button></p>:null}{command.recovery?<section className={styles.notice}><p>保存结果尚未确认，请查询原请求，避免重复新建书目。</p><button disabled={command.busy} onClick={()=>void recover()}>查询原请求</button><button disabled={command.busy} onClick={()=>void recover(true)}>停止未执行请求</button>{command.canRetry?<button disabled={command.busy} onClick={()=>void command.send().then(result=>{if(result)accept(result);})}>重发原内容</button>:null}</section>:null}{current&&!current.editable?<p className={styles.notice}>此书目已进入后续流程。<Link href={source}>打开馆藏工作页</Link></p>:null}
     <div className={styles.columns}><div className={styles.form}><section><h2><b>1</b>材料类型</h2><div className={styles.types}>{["book","journal_article","chapter","other"].map(id=><button disabled={locked||shared||Boolean(current)} aria-pressed={id===kind||id==="other"&&["thesis","report","journal_issue"].includes(kind)} key={id} onClick={()=>editWork("document_type",id)}>{id==="book"?<BookOpen size={17}/>:<FileText size={17}/>} {kinds[id]}</button>)}</div>{["other","thesis","report","journal_issue"].includes(kind)?<label className={styles.subtype}>具体类型<select data-stl-select disabled={locked||shared||Boolean(current)} value={kind} onChange={event=>editWork("document_type",event.target.value)}>{["other","thesis","report","journal_issue"].map(id=><option key={id} value={id}>{kinds[id]}</option>)}</select></label>:null}</section>
     <section><h2><b>2</b>基本信息</h2><CatalogUploadPicker key={current?.session_id || "new"} owner={owner} disabled={locked} onSelect={setFileChoice}/><label className={styles.title}>题名 <span aria-hidden="true">*</span><input id="manual-title" data-manual-field="title" required maxLength={200} disabled={locked||shared} value={form.work.title} onChange={event=>editWork("title",event.target.value)} aria-invalid={Boolean(localError&&!form.work.title.trim())}/><small>{form.work.title.length}/200</small></label>{localError&&!form.work.title.trim()?<p className={styles.fieldError}>请输入题名</p>:null}<div className={styles.people} data-manual-field="authors"><span>责任者</span><div>{form.contributors.map((row,index)=><div className={styles.personRow} key={index}><PersonField owner={owner} row={row} disabled={locked||mode==="use_edition"} onChange={next=>setDraft({...form,contributors:form.contributors.map((person,i)=>i===index?next:person)})}/><button aria-label={`移除第${index+1}位责任者`} disabled={locked||mode==="use_edition"} onClick={()=>setDraft({...form,contributors:form.contributors.filter((_,i)=>i!==index)})}><X size={14}/></button></div>)}<button disabled={locked||mode==="use_edition"||form.contributors.length>=50} onClick={()=>setDraft({...form,contributors:[...form.contributors,{person_id:null,name:"",role:"author",create_new:false}]})}><Plus size={14}/> 添加其他责任者（译者、编者等）</button></div></div><MaterialAssistantProvider dirty={Boolean(draft)} disabled={locked}>
-    <CurationSidebar onNavigate={(_,key) => {
+    <CurationSidebar intakeTools={canResearch&&<IntelligentDesk key={current?.session_id||"manual"} kind="manual" owner={owner}
+      manual={{shared,pending:Object.keys(prefills),fill:applyPrefill,undo:undoPrefill}}
+      disabled={locked||mode==="use_edition"} values={prefillCurrent}/>} onNavigate={(_,key) => {
         if (!key) return;
         const target = document.querySelector<HTMLElement>(`[data-manual-field="${CSS.escape(key)}"]`);
         if (!target) return;

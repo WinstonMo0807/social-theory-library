@@ -1,4 +1,5 @@
 "use client";
+import {PageAssistant} from "../workflow/workspace-guide";
 
 
 import { LoadingState } from "@/components/ui/loading-state";
@@ -94,6 +95,9 @@ function Workspace({ workId, ownerId }: { workId: string; ownerId: string }) {
   const visibleTabs = Object.entries(tabs).filter(([key]) => key !== "impact" || tab === "files" || tab === "impact");
   const historyView = tab === "files" || tab === "impact";
   return <main className={styles.workspace} data-tab={tab}>
+    {edition&&<PageAssistant label="版本与文件" reason="先核对当前版本，再查看对应的原件和阅读文件。" disabled={!!busy}
+      guide={{section:"file",object:{kind:"work",id:workId,edition_id:edition.id},scope:edition.id+tab,
+        jump:{label:"查看本版文件",run:()=>editionFiles(edition.id)}}}/>}
     <Link className={styles.back} href={backHref}><ArrowLeft size={14} />{backHref.startsWith("/admin/publication") ? "返回发布检查" : backHref === "/admin/library?view=editions" ? "返回版本与文件" : "返回上一工作页"}</Link>
     <header className={styles.heading}><div><p className={styles.eyebrow}>收件与编目　›　版本、文件与阅读副本{historyView ? "　›　历史文件与引用影响" : ""}</p><h1>{historyView ? "历史文件与引用影响" : "版本、文件与阅读副本"}</h1><p>管理作品的出版版本和上传记录。新文件单独保存，原件和历史记录保留。</p></div><div className={styles.toolbar}>{historyView ? <><button onClick={() => change({ tab: "versions" })}>返回版本列表</button><button className={styles.primary} disabled={!canEdit || !current} onClick={replaceFile}>替换为新文件</button></> : <button aria-label="刷新版本与文件" disabled={!state} onClick={resource.reload}><RefreshCw size={14} /></button>}</div></header>
     {resource.error ? <p role="alert" className={styles.error}>{resource.error}<button onClick={resource.reload}>重新读取</button></p> : null}{message ? <p role="status" className={styles.notice}>{message}</p> : null}
