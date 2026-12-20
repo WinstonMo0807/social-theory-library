@@ -9,13 +9,19 @@ BEGIN
   DELETE FROM sessions;
   UPDATE identities SET enabled=0 WHERE enabled=1 AND actor NOT IN
     (SELECT key FROM json_each(NEW.payload,'$.users'));
-  INSERT INTO identities(actor,generation,handle,enabled,profile,policy)
+  INSERT INTO identities(actor,generation,handle,enabled,profile,policy,shelf)
     SELECT key,json_extract(value,'$.generation'),lower(hex(randomblob(32))),1,
-      json_extract(value,'$.profile'),json_extract(value,'$.policy')
+      json_extract(value,'$.profile'),json_extract(value,'$.policy'),json_extract(value,'$.shelf')
     FROM json_each(NEW.payload,'$.users') WHERE true
     ON CONFLICT(actor) DO UPDATE SET generation=excluded.generation,enabled=1,
-      profile=excluded.profile,policy=excluded.policy
-    WHERE enabled=0 OR policy IS NOT excluded.policy OR generation<>excluded.generation;
+      profile=excluded.profile,policy=excluded.policy,shelf=excluded.shelf
+    WHERE enabled=0 OR policy IS NOT excluded.policy OR generation<>excluded.generation OR shelf IS NOT excluded.shelf;
+  DELETE FROM reader_logins WHERE actor NOT IN (SELECT key FROM json_each(NEW.payload,'$.logins'))
+    OR NOT EXISTS(SELECT 1 FROM identities i WHERE i.actor=reader_logins.actor AND i.policy=reader_logins.policy);
+  INSERT INTO reader_logins(alias,actor,policy,salt,kdf,iterations,sealed)
+    SELECT a.value,i.actor,i.policy,l.value->>'$.salt',l.value->>'$.kdf',l.value->>'$.iterations',l.value->>'$.sealed'
+    FROM json_each(NEW.payload,'$.logins') l, json_each(l.value,'$.aliases') a
+    JOIN identities i ON i.actor=l.key WHERE i.enabled=1 ON CONFLICT(alias) DO NOTHING;
   UPDATE credentials SET enabled=0 WHERE enabled=1 AND NOT EXISTS
     (SELECT 1 FROM identities i WHERE i.actor=credentials.actor AND i.generation=credentials.generation AND i.enabled=1);
   -- Keep unchanged grants and note links in place. D1 bills rows and index writes.
@@ -24,7 +30,7 @@ BEGIN
   INSERT INTO grants(actor,generation,asset,document,work_id,edition,can_read,can_note,can_edit,expires,history,source_key,workspace_key,managed)
     SELECT g.value->>'$.actor',i.generation,g.value->>'$.asset',g.value->>'$.document',g.value->>'$.work',
       g.value->>'$.edition',1,g.value->>'$.note',g.value->>'$.edit',0,
-      g.value->>'$.history',g.value->>'$.source',g.value->>'$.workspace',1
+      NULL,g.value->>'$.source',g.value->>'$.workspace',1
     FROM json_each(NEW.payload,'$.grants') g JOIN identities i ON i.actor=g.value->>'$.actor' AND i.enabled=1
     WHERE true ON CONFLICT(actor,asset) DO UPDATE SET
       generation=excluded.generation, document=excluded.document, work_id=excluded.work_id,
@@ -36,12 +42,9 @@ BEGIN
        excluded.history,excluded.source_key,excluded.workspace_key);
   SELECT CASE WHEN (SELECT count(*) FROM grants)<>json_array_length(NEW.payload,'$.grants')
     THEN RAISE(ABORT,'unverified grants') END;
-  DELETE FROM prior_notes WHERE (actor,asset,history) NOT IN (
-    SELECT actor,asset,history FROM grants WHERE history IS NOT NULL);
-  INSERT INTO prior_notes(note_id,actor,asset,history)
-    SELECT n.value,g.value->>'$.actor',g.value->>'$.asset',g.value->>'$.history'
-    FROM json_each(NEW.payload,'$.grants') g, json_each(g.value,'$.notes') n
-    WHERE true ON CONFLICT(note_id) DO NOTHING;
+  SELECT CASE WHEN EXISTS(SELECT 1 FROM grants g JOIN identities i ON i.actor=g.actor
+    WHERE g.managed=1 AND (i.shelf IS NULL OR length(i.shelf)<>64))
+    THEN RAISE(ABORT,'incomplete shelf') END;
   DELETE FROM catalogue WHERE path NOT IN (SELECT key FROM json_each(NEW.payload,'$.public'));
   INSERT INTO catalogue(path,digest,mime)
     SELECT key,value->>'$.hash',value->>'$.type' FROM json_each(NEW.payload,'$.public') WHERE true

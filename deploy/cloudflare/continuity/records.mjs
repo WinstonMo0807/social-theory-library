@@ -1,5 +1,6 @@
 // Private service only. Enrolment must precede a change of writer for a document.
 import {authenticate,cookie,digest,readPost,hex} from "./identity.mjs";
+import {readerOperations} from "./reader-operations.mjs";
 const enc = new TextEncoder(), dec = new TextDecoder();
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const json = (data,status=200) => Response.json(data,{status,headers:{"cache-control":"private, no-store"}});
@@ -132,6 +133,10 @@ async function handle(req,env) {
   const url=new URL(req.url), post=req.method==="POST", db=env.DB;
   if(url.origin==="https://catalog-reader.invalid" && req.method==="GET" && /^\/api\/catalog\/works\/[\w.%~-]+\/$/.test(url.pathname))
     return workDetail(req,env,url);
+  if(url.origin==="https://books.winstonmo.com" && (url.pathname.startsWith("/api/reading/") ||
+    url.pathname==="/api/catalog/admin/library/works/") &&
+    await db.prepare("SELECT 1 FROM continuity_state WHERE singleton=1 AND epoch<>''").first())
+    return readerOperations(req,env,url,{json,check,seal,open,validateNote,snapshot});
   const edit=/^\/api\/catalog\/admin\/library\/works\/([a-f0-9-]{36})\/(edits\/)?$/.exec(url.pathname);
   const note=/^\/api\/reading\/annotations\/(?:([a-f0-9-]{36})\/)?$/.exec(url.pathname);
   if(url.origin==="https://books.winstonmo.com" && url.pathname.startsWith("/api/auth/"))return authenticate(req,env);
@@ -207,24 +212,40 @@ async function handle(req,env) {
   }
   const series=edit?"draft:"+grant.work_id:"note:"+asset+":"+owner+":"+body.request_id;
   const latest=await db.prepare("SELECT * FROM pending_journal WHERE series=? ORDER BY seq DESC LIMIT 1").bind(series).first();
-  let parent="";
   if(edit){
     check(data.context?.edition_id===id && data.context.work_id===grant.work_id,409);
-    parent=data.editing.edit_version;
-    if(latest){
-      const previous=await open(key,latest);
-      check(previous.document===grant.document && previous.edition===id,409);
-      data.data.work.abstract=previous.body.sections.work.abstract;
-      data.editing.edit_version=await digest(latest.operation);
+    const revisions=latest?(await db.prepare("SELECT * FROM pending_journal WHERE series=? AND epoch=? ORDER BY seq LIMIT 101")
+      .bind(series,grant.epoch).all()).results:[];
+    check(revisions.length<=100 && (revisions.at(-1)?.operation||"")===(latest?.operation||""),409);
+    let base=data.data;
+    for(const revision of revisions){
+      const previous=await open(key,revision);
+      check(previous.document===grant.document && previous.edition===id && previous.kind==="draft" &&
+        data.editing.edit_version===revision.parent,409);
+      if(revision.operation===body?.request_id)base=structuredClone(data.data);
+      for(const [step,patch] of Object.entries(previous.body.sections))Object.assign(data.data[step],patch);
+      data.editing.edit_version=await digest(revision.operation);
     }
     if(!post)return json(data);
-    const work=body.sections?.work;
-    check(work && Object.keys(body.sections).length===1 && !body.item_id &&
+    check(body.sections && !body.item_id &&
       [body.confirm_sections,body.suggestions,body.field_locks].every(v=>v===undefined || (Array.isArray(v)&&!v.length)));
-    check(typeof work.abstract==="string" && work.abstract.trim()===work.abstract && work.abstract.length<=10000);
-    check(Object.entries(work).every(([k,v])=>k==="abstract"||JSON.stringify(data.data.work[k])===JSON.stringify(v)));
+    const fields=grant.epoch?data.editing.offline_fields:{work:{abstract:10000}}, sections={};
+    for(const [step,items] of Object.entries(body.sections)){
+      check(fields && Object.hasOwn(fields,step) && items && typeof items==="object" && !Array.isArray(items));
+      for(const [name,value] of Object.entries(items)){
+        if(JSON.stringify(base[step]?.[name])===JSON.stringify(value))continue;
+        check(Object.hasOwn(fields[step],name));
+        const rule=data.editing.field_locks?.find(r=>r.name===name);
+        check(!grant.epoch || rule?.can_edit && !rule.locks.length,403);
+        if(name==="publication_year")check(value===null || Number.isInteger(value)&&value>=1000&&value<=2100);
+        else check(typeof value==="string" && value===value.trim() && !value.includes("\0") &&
+          value.length<=fields[step][name] && (value || !["title","language"].includes(name)));
+        (sections[step]??={})[name]=value;
+      }
+    }
+    check(Object.keys(sections).length && (revisions.length<100 || latest?.operation===body.request_id),409);
     check(/^[a-f0-9]{64}$/.test(body.edit_version));
-    body={edition_id:id,request_id:body.request_id,edit_version:body.edit_version,sections:{work:{abstract:work.abstract}}};
+    body={edition_id:id,request_id:body.request_id,edit_version:body.edit_version,sections};
   }
   const row={actor:owner,operation:body.request_id,series,parent:edit?body.edit_version:"",created:new Date().toISOString()};
   const event={generation:grant.generation,asset,document:grant.document,edition:grant.edition,work:grant.work_id,
@@ -248,9 +269,9 @@ async function handle(req,env) {
   check(saved && JSON.stringify(await open(key,saved))===JSON.stringify(event),409);
   if(!edit)return json(noteReceipt(body,saved.created,data.sha),201);
   check(insert.meta.changes || latest?.operation===saved.operation,409);
-  data.data.work.abstract=body.sections.work.abstract;
+  for(const [step,patch] of Object.entries(body.sections))Object.assign(data.data[step],patch);
   data.editing.edit_version=await digest(saved.operation);
-  data.save_result={request_id:saved.operation,saved_at:saved.created,sections:["work"],replayed:!insert.meta.changes};
+  data.save_result={request_id:saved.operation,saved_at:saved.created,sections:Object.keys(body.sections),replayed:!insert.meta.changes};
   return json(data);
 }
 export default {async fetch(request,env) {

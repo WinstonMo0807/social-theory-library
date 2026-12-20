@@ -14,6 +14,7 @@ export type SessionUser = {
   email_verified_at?: string | null;
   display_name: string;
   role: string;
+  library_offline?: boolean;
   locale?: string;
   reading_preferences?: Record<string, unknown>;
   is_library_owner?: boolean;

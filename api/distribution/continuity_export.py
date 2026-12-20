@@ -13,16 +13,18 @@ from django.db.models import Count, Max, Prefetch
 from accounts.serializers import UserSerializer
 from catalog.models import Asset, Page, TextBlock
 from catalog.services.admin_workspace import build_admin_workspace
+from catalog.services.field_locks import scoped_locks
 from catalog.services.publication_eligibility import active_document_q
 from catalog.services.workspace_edits import workspace_edit_version
 from catalog.views import PublicAssetManifestView, PublicPageContentView
 from common.capabilities import Capability, has_capability
-from reading.models import Annotation, Bookmark
+from reading.models import Annotation, Bookmark, ReadingProgress, ReadingHistory, SavedItem
 from reading.privacy import retention_enabled
 from reading.services import readable_assets_for_user
 
-from .continuity import require
-from .continuity_snapshot import prepare_reader
+from .continuity import require, EDITOR_FIELDS
+from .continuity_login import reader_login, login_stamp, seal_login
+from .continuity_snapshot import prepare_shelf
 from .edge import eligible
 
 
@@ -58,7 +60,9 @@ def catalogue_stamp():
         model = apps.all_models["catalog"].get(name.lower())
         if model and any(f.name == "updated_at" for f in model._meta.fields):
             stamps[name] = model.objects.aggregate(n=Count("pk"), last=Max("updated_at"))
-    return digest(stamps)
+    # The active publication revision owns the visible title. Editing the
+    # underlying Work alone does not withdraw a published revision.
+    return digest(stamps), digest({name:v for name,v in stamps.items() if name!="Work"})
 
 
 def selection(config):
@@ -75,27 +79,40 @@ def selection(config):
               and a.edition.active_catalog_revision.document_revision.asset_id == a.pk
               and a.edition.active_catalog_revision.document_revision.source_checksum == a.sha256
               and a.edition.reader_rendition_policy != "ocr" and eligible(a, a)}
-    actors = {}
+    actors, logins, locks = {}, {}, {}
     for user in users:
         profile = UserSerializer(user).data
         summary = {k: profile[k] for k in ("id", "role", "access_level", "display_name", "capabilities")}
         summary["generation"] = user.token_version
         readable = readable_assets_for_user(user).filter(pk__in=assets).order_by("pk").values_list("pk", flat=True)
         rule = {"profile": summary, "generation": user.token_version,
+                "history": int(retention_enabled(user, "reading_history")),
                 "note": int(retention_enabled(user, "personal_notes")),
                 "edit": int(has_capability(user, Capability.EDIT_METADATA) and
                             has_capability(user, Capability.ACCESS_BACK_OFFICE)),
                 "assets": [str(i) for i in readable]}
-        rule["policy"] = digest(rule)
+        if rule["edit"]:
+            for aid in rule["assets"]:
+                if aid not in locks:
+                    locks[aid] = list(scoped_locks(assets[aid].edition).order_by("pk").values_list(
+                        "id","field_name","updated_at"))
+            rule["lock_stamp"] = digest([locks[k] for k in rule["assets"]])
+        login = reader_login(user, config)
+        rule["policy"] = digest([rule, login_stamp(login) if login else None])
+        if login:
+            logins[str(user.pk)] = seal_login(login,str(user.pk),rule["policy"])
         actors[str(user.pk)] = rule
     versions = {k: [a.sha256, str(a.edition.active_catalog_revision_id),
                     str(a.edition.active_catalog_revision.document_revision_id), a.access_status,
                     workspace_edit_version(a.edition)] for k,a in assets.items()}
     contents = [model.objects.filter(asset_id__in=assets, user_id__in=ids).aggregate(n=Count("pk"), last=Max("updated_at"))
-                for model in (Annotation, Bookmark)]
+                for model in (Annotation, Bookmark, ReadingProgress, ReadingHistory)]
+    contents.append(SavedItem.objects.filter(user_id__in=ids, work_id__in=[a.edition.work_id for a in assets.values()])
+                    .aggregate(n=Count("pk"), last=Max("updated_at")))
+    public, visibility = catalogue_stamp()
     pages = [model.objects.filter(**{lookup: assets}).aggregate(n=Count("pk"), last=Max("updated_at"))
              for model,lookup in [(Page, "asset_id__in"), (TextBlock, "page__asset_id__in")]]
-    return SimpleNamespace(users=users, assets=assets, actors=actors, public=catalogue_stamp(),
+    return SimpleNamespace(users=users, assets=assets, actors=actors, logins=logins, public=public, visibility=visibility,
                            private=digest([actors,versions,contents,pages]), pages=digest(pages))
 
 
@@ -173,6 +190,12 @@ class Objects:
         for user in selected.users:
             actor = str(user.pk)
             rule = selected.actors[actor]
+            if not rule["assets"]:
+                continue
+            history = prepare_shelf(user,rule,selected.assets,key,previous.get(actor))
+            if "sealed" in history:
+                require(self.add(base64.b64decode(history.pop("sealed"))) == history["hash"])
+            self.history[actor] = history
             for aid in rule["assets"]:
                 asset = selected.assets[aid]
                 edition = asset.edition
@@ -180,9 +203,10 @@ class Objects:
                     sources[aid] = self.reader_source(asset, [stamp,selected.pages], readers.get(aid))
                 row = {"actor":actor, "asset":aid, "document":str(edition.active_catalog_revision.document_revision_id),
                        "work":str(edition.work_id), "edition":str(edition.pk), "source":sources[aid],
-                       "edit":rule["edit"], "note":rule["note"], "notes":[]}
+                       "edit":rule["edit"], "note":rule["note"]}
                 if rule["edit"]:
                     workspace = build_admin_workspace(edition, user=user, mode="maintenance")
+                    workspace["editing"]["offline_fields"] = EDITOR_FIELDS
                     require(workspace["editing"]["edit_version"] == workspace_edit_version(edition))
                     # The two availability fields share this object. Live probe times would
                     # create a new blob at every retry and don't describe the offline service.
@@ -191,12 +215,10 @@ class Objects:
                     for capability in availability["capabilities"]:
                         capability["runtime_verified"] = False
                     row["workspace"] = self.add(_snapshot_fields(workspace))
-                if rule["note"]:
-                    name = actor + "/" + aid
-                    history = prepare_reader(user, aid, key, previous.get(name))
-                    if "sealed" in history:
-                        require(self.add(base64.b64decode(history["sealed"])) == history["hash"])
-                    self.history[name] = {"stamp":history["stamp"], "hash":history["hash"]}
-                    row.update(history=history["hash"], notes=history["note_ids"])
                 grants.append(row)
-        return {"users": selected.actors, "grants": grants}
+        # Keep the encrypted history pointer on the account. A progress update should
+        # change one D1 row regardless of the number of titles in the collection.
+        users = {actor:{"profile":rule["profile"], "generation":rule["generation"],
+                        "policy":rule["policy"], "shelf":self.history.get(actor,{}).get("hash")}
+                 for actor,rule in selected.actors.items()}
+        return {"users": users, "grants": grants, "logins": selected.logins}

@@ -23,6 +23,27 @@ from reading.serializers import AnnotationSerializer
 
 
 ACTION = "continuity.applied"
+EDITOR_FIELDS = {
+    "work": {"title":600, "subtitle":600, "original_title":600, "uniform_title":600,
+             "language":16, "original_language":32, "abstract":10000},
+    "bibliography": {"publisher":300, "publication_place":200, "publication_year":0, "version_label":120,
+                     "journal_title":300, "volume":40, "issue":40, "page_range":80},
+}
+
+
+def check_draft(actor, edition, sections):
+    from catalog.services.field_locks import scoped_locks
+    from catalog.workflow_serializers import WorkSectionSerializer, BibliographySectionSerializer
+    from common.capabilities import has_capability, Capability
+    if not all(has_capability(actor,c) for c in (Capability.EDIT_METADATA,Capability.ACCESS_BACK_OFFICE)):
+        raise PermissionDenied("当前账户不能再编辑书目。")
+    locked = set(scoped_locks(edition).values_list("field_name",flat=True))
+    require(sections and set(sections)<=set(EDITOR_FIELDS))
+    for step, values in sections.items():
+        require(values and not locked.intersection(values) and set(values)<=set(EDITOR_FIELDS[step]))
+        form = (WorkSectionSerializer if step=="work" else BibliographySectionSerializer)(data=values, partial=True)
+        form.is_valid(raise_exception=True)
+        require(form.validated_data==values and len(values.get("abstract",""))<=10000)
 
 
 def require(ok):
@@ -53,7 +74,11 @@ def apply_record(row, key):
             str(revision.document_revision_id) == event["document"] and
             str(revision.reader_asset_id) == event["asset"])
     after = {"fingerprint": fingerprint}
-    if event["kind"] == "note":
+    if event["kind"] == "reader":
+        from .continuity_reader import apply_reader
+        require(event["sha"] == revision.reader_asset.sha256 == revision.document_revision.source_checksum)
+        apply_reader(actor,event,row,after)
+    elif event["kind"] == "note":
         require(event["sha"] == revision.reader_asset.sha256 == revision.document_revision.source_checksum)
         require(series == f"note:{event['asset']}:{actor_id}:{op}" and not parent and body["asset"] == event["asset"])
         serializer = AnnotationSerializer(data=body, context={"request": SimpleNamespace(user=actor)})
@@ -61,8 +86,8 @@ def apply_record(row, key):
         serializer.save()
     else:
         require(event["kind"] == "draft" and series == f"draft:{event['work']}" and
-                body["edition_id"] == event["edition"] and parent == body["edit_version"] and
-                list(body["sections"]) == ["work"] and list(body["sections"]["work"]) == ["abstract"])
+                body["edition_id"] == event["edition"] and parent == body["edit_version"])
+        check_draft(actor,edition,body["sections"])
         previous = AuditEvent.objects.filter(action=ACTION, object_id=str(edition.pk),
             object_type="continuity.draft", after__next_version=parent).first()
         expected = previous.after["applied_version"] if previous else parent

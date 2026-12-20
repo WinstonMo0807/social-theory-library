@@ -89,7 +89,7 @@ def public_release(config, stamp):
 
 
 def state(query,release):
-    rows = query("SELECT mode,epoch,revision,pending,covered,valid_until,healthy,fingerprint,"
+    rows = query("SELECT mode,epoch,revision,pending,covered,valid_until,healthy,fingerprint,catalogue_stamp,"
                  "COALESCE((SELECT MAX(seq) FROM journal),0) AS last,unixepoch() AS clock "
                  "FROM continuity_state WHERE singleton=1 AND release=?", [release])
     require(len(rows)==1)
@@ -114,11 +114,11 @@ def activate(query, release, before, fingerprint, payload, cursor):
     raw = encode(payload)
     require(len(raw) <= 950_000)
     return bool(query("UPDATE continuity_state SET epoch=?,payload=?,mode='prepared',covered=?,"
-        "valid_until=unixepoch()+604800,fingerprint=?,healthy=0,revision=revision+1 "
+        "valid_until=unixepoch()+604800,fingerprint=?,catalogue_stamp=?,healthy=0,revision=revision+1 "
         "WHERE singleton=1 AND release=? AND mode=? AND epoch=? AND revision=? AND pending=0 "
         "AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='install_snapshot') "
         "AND COALESCE((SELECT MAX(seq) FROM journal),0)=? RETURNING epoch",
-        [payload["epoch"],raw.decode(),cursor,fingerprint,release,before["mode"],before["epoch"],before["revision"],cursor]))
+        [payload["epoch"],raw.decode(),cursor,fingerprint,payload["catalogue_stamp"],release,before["mode"],before["epoch"],before["revision"],cursor]))
 
 
 def _storage():
@@ -134,9 +134,9 @@ def _unchanged(query, before, release, selected, storage):
              "WHERE enabled=0 AND actor IN (SELECT value FROM json_each(?)) LIMIT 1",
              [encode(list(selected.actors)).decode()]):
         return None
-    if before["mode"]=="stale":
+    if before["mode"] in ("stale","refreshing"):
         rows = query("UPDATE continuity_state SET mode='prepared',revision=revision+1 "
-                     "WHERE singleton=1 AND release=? AND mode='stale' AND epoch=? AND pending=0 "
+                     "WHERE singleton=1 AND release=? AND mode IN ('stale','refreshing') AND epoch=? AND pending=0 "
                      "AND revision=? AND valid_until>unixepoch() RETURNING mode",
                      [release,before["epoch"],before["revision"]])
         return {"state":"prepared" if rows else "changed"}
@@ -184,7 +184,7 @@ def synchronize(config,key,*,query=None,storage=None,ready=origin_healthy,render
     stamp = digest([release,selected.public,window])
     fingerprint = digest([release,selected.public,selected.private,config["database_id"]])
     refresh_only = False
-    if mode in ("prepared","stale") and before["fingerprint"]==fingerprint and before["valid_until"]>before["clock"]+86400:
+    if mode in ("prepared","refreshing","stale") and before["fingerprint"]==fingerprint and before["valid_until"]>before["clock"]+86400:
         result = _unchanged(query,before,release,selected,storage)
         # Midnight alone must not disarm the last good copy for a multi-minute
         # rebuild. A real writer or outage can still win the conditional update.
@@ -192,12 +192,13 @@ def synchronize(config,key,*,query=None,storage=None,ready=origin_healthy,render
                         and (before["valid_until"]-604800)//86400 != window)
         if result and not refresh_only:
             return result
-    if mode=="prepared" and not refresh_only:
-        changed = query("UPDATE continuity_state SET mode='stale' WHERE singleton=1 AND release=? AND epoch=? "
-                        "AND mode='prepared' AND revision=? RETURNING mode",[release,before["epoch"],before["revision"]])
+    if mode in ("prepared","refreshing") and not refresh_only:
+        target = "refreshing" if before["catalogue_stamp"]==selected.visibility and before["valid_until"]>before["clock"] else "stale"
+        changed = query("UPDATE continuity_state SET mode=? WHERE singleton=1 AND release=? AND epoch=? "
+                        "AND mode=? AND revision=? RETURNING mode",[target,release,before["epoch"],mode,before["revision"]])
         if not changed:
             return {"state":"changed"}
-        before["mode"]="stale"
+        before["mode"]=target
     folder = render(config, stamp)
     after = state(query,release)
     if any(after[k]!=before[k] for k in ("mode","epoch","revision","pending","last")):
@@ -209,6 +210,7 @@ def synchronize(config,key,*,query=None,storage=None,ready=origin_healthy,render
         readers = budget.load(READERS) if (budget.root()/READERS).is_file() else {}
         payload = batch.build(selected,key,previous,stamp,readers)
         payload["public"] = batch.public_files(folder)
+        payload["catalogue_stamp"] = selected.visibility
         payload["epoch"] = digest([before["epoch"],before["revision"],cursor,fingerprint,payload])
         require(len(encode(payload)) <= 950_000)
         if storage is None:
@@ -218,10 +220,13 @@ def synchronize(config,key,*,query=None,storage=None,ready=origin_healthy,render
             check = selection(config)
             if (check.private,check.public)!=(selected.private,selected.public):
                 restrict(query,check)
-                if refresh_only:
-                    query("UPDATE continuity_state SET mode='stale' WHERE singleton=1 AND mode='prepared' "
+                if check.visibility!=selected.visibility:
+                    query("UPDATE continuity_state SET mode='stale' WHERE singleton=1 AND mode IN ('prepared','refreshing') "
                           "AND release=? AND epoch=? AND revision=?", [release,before["epoch"],before["revision"]])
                 return {"state":"changed"}
+            if status in ("missing-reader","missing-history"):
+                query("UPDATE continuity_state SET mode='stale' WHERE singleton=1 AND mode IN ('prepared','refreshing') "
+                      "AND release=? AND epoch=? AND revision=?", [release,before["epoch"],before["revision"]])
             if status!="ready":
                 return {"state":status}
             if not ready(config):

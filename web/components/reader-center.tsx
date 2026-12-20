@@ -180,7 +180,7 @@ export function ReaderCenter() {
   const bootstrap = useSessionBootstrap();
   const params = useSearchParams();
   const key = bootstrap.state.status === "authenticated" ? String(bootstrap.state.user?.id) : bootstrap.state.status;
-  return params.get("section") === "lists" ? <ReaderBooklists /> : <ReaderCenterWorkspace key={key} bootstrap={bootstrap} />;
+  return params.get("section") === "lists" && !bootstrap.state.user?.library_offline ? <ReaderBooklists /> : <ReaderCenterWorkspace key={key} bootstrap={bootstrap} />;
 }
 
 function ReaderCenterWorkspace({ bootstrap }: { bootstrap: ReturnType<typeof useSessionBootstrap> }) {
@@ -205,10 +205,11 @@ function ReaderCenterWorkspace({ bootstrap }: { bootstrap: ReturnType<typeof use
   }
   const topicCommands = useTopicSaveCommands(session.status === "authenticated" && session.user ? String(session.user.id) : null);
   const section = searchParams.get("section");
-  const archiveView = searchParams.get("view") === "archive" && !section;
+  const offline = Boolean(session.user?.library_offline);
+  const archiveView = !offline && searchParams.get("view") === "archive" && !section;
   const [selectedTab, selectTab] = useState<{ section: string | null; label: string } | null>(null);
-  const active = selectedTab?.section === section ? selectedTab.label : section === "lists" ? "书单" : section === "settings" ? "账户设置" : section === "history" ? "阅读历史" : section === "saved" ? "收藏" : section === "submissions" ? "荐书投稿" : "概览";
-  const setActive = (label: string) => { if (label === "书单") router.push("/account/collections"); else if (["笔记", "书签", "高亮与划线"].includes(label)) router.push(`/account/notes?kind=${label === "书签" ? "bookmark" : label === "高亮与划线" ? "excerpt" : "note"}`); else selectTab({ section, label }); };
+  const active = selectedTab?.section === section ? selectedTab.label : offline ? (section === "saved" ? "收藏" : section === "notes" ? "笔记" : "阅读历史") : section === "lists" ? "书单" : section === "settings" ? "账户设置" : section === "history" ? "阅读历史" : section === "saved" ? "收藏" : section === "submissions" ? "荐书投稿" : "概览";
+  const setActive = (label: string) => { if (offline) selectTab({section,label}); else if (label === "书单") router.push("/account/collections"); else if (["笔记", "书签", "高亮与划线"].includes(label)) router.push(`/account/notes?kind=${label === "书签" ? "bookmark" : label === "高亮与划线" ? "excerpt" : "note"}`); else selectTab({ section, label }); };
   const [profile, setProfile] = useState<{ display_name: string; email: string } | null>(null);
   const [readerData, setReaderData] = useState<ReaderData>(emptyData);
   const [noteGroups, setNoteGroups] = useState<NoteGroupRow[]>([]);
@@ -279,7 +280,7 @@ function ReaderCenterWorkspace({ bootstrap }: { bootstrap: ReturnType<typeof use
         .then((results) => ({ key: "progress", label: "阅读进度", results })),
       readAllPages<SavedRow>("/reading/saved/", credential, controller.signal, owner)
         .then((results) => ({ key: "saved", label: "文献收藏", results })),
-      readAllPages<SavedTopicRow>("/reading/saved-topics/", credential, controller.signal, owner)
+      (offline ? Promise.resolve([]) : readAllPages<SavedTopicRow>("/reading/saved-topics/", credential, controller.signal, owner))
         .then((results) => ({ key: "savedTopics", label: "主题收藏", results })),
       readAllPages<AnnotationRow>("/reading/annotations/", credential, controller.signal, owner)
         .then((results) => ({ key: "annotations", label: "高亮与笔记", results })),
@@ -287,11 +288,11 @@ function ReaderCenterWorkspace({ bootstrap }: { bootstrap: ReturnType<typeof use
         .then((results) => ({ key: "noteGroups", label: "作品笔记", results })),
       readAllPages<BookmarkRow>("/reading/bookmarks/", credential, controller.signal, owner)
         .then((results) => ({ key: "bookmarks", label: "书签", results })),
-      readAllPages<ReadingListRow>("/reading/lists/", credential, controller.signal, owner)
+      (offline ? Promise.resolve([]) : readAllPages<ReadingListRow>("/reading/lists/", credential, controller.signal, owner))
         .then((results) => ({ key: "lists", label: "书单", results })),
       readAllPages<HistoryRow>("/reading/history/", credential, controller.signal, owner)
         .then((results) => ({ key: "history", label: "阅读历史", results })),
-      readAllPages<PlanRow>("/reading/reading-plans/", credential, controller.signal, owner)
+      (offline ? Promise.resolve([]) : readAllPages<PlanRow>("/reading/reading-plans/", credential, controller.signal, owner))
         .then((results) => ({ key: "plans", label: "阅读计划", results })),
     ];
 
@@ -357,7 +358,7 @@ function ReaderCenterWorkspace({ bootstrap }: { bootstrap: ReturnType<typeof use
       mounted = false;
       controller.abort();
     };
-  }, [active, resourceAttempt, session.status, session.user]);
+  }, [active, offline, resourceAttempt, session.status, session.user]);
 
 
   async function logout() {
@@ -506,7 +507,7 @@ function ReaderCenterWorkspace({ bootstrap }: { bootstrap: ReturnType<typeof use
         <nav className="reader-center-breadcrumb" aria-label="面包屑"><Link href="/home">首页</Link><ChevronRight size={12} /><span>{archiveView?"我的资料与研究档案":"读者中心"}</span></nav>
         <header className="reader-center-heading">
           <div><h1>{archiveView?"我的资料":active === "概览" ? "继续你的阅读与研究" : active} {!archiveView?<small className="reader-center-private"><LockKeyhole size={15} />仅本人可见</small>:null}</h1>{active === "概览" ? <p>{archiveView?"回到保存的问题、材料和笔记。":"从上次停下的地方继续。"}</p> : null}</div>
-          {!archiveView?<div className="reader-center-heading-actions">
+          {!archiveView && !offline?<div className="reader-center-heading-actions">
             <details data-action-menu className="reader-center-mobile-create"><summary><Plus size={17}/>新建研究 <ChevronRight size={15}/></summary><div data-menu-panel><Link href="/explore/opinions">新建研究</Link><Link href="/explore/original">新建笔记</Link><Link href="/account/plans">新建计划</Link></div></details>
             <div className="reader-center-create-links" aria-label="创建资料">
               <Link href="/explore/opinions"><Plus size={18} />新建研究</Link>
@@ -515,8 +516,9 @@ function ReaderCenterWorkspace({ bootstrap }: { bootstrap: ReturnType<typeof use
             </div>
           </div>:null}
         </header>
-        {active !== "概览" ? <ResearchCenterNav active={active === "书单" ? "lists" : undefined} counts={{ notes: resourceErrors.noteGroups ? undefined : noteGroups.length, plans: resourceErrors.plans ? undefined : readerData.plans.length, lists: resourceErrors.lists ? undefined : readerData.lists.length }} /> : null}
-        <section data-content-section className="reader-account-navigation" aria-label="阅读资料与账户"><header data-section-heading>阅读资料</header><nav aria-label="阅读资料">{tabs.filter(([, label]) => !["笔记", "书单", "账户设置"].includes(label)).map(([Icon, label]) => <button className={active === label ? "active" : ""} type="button" key={label} onClick={() => setActive(label)}><Icon size={15} />{label}</button>)}</nav><div className="reader-center-user"><button type="button" onClick={() => setActive("账户设置")} aria-current={active === "账户设置" ? "page" : undefined}><Settings size={15} />账户设置</button><span>{user.display_name}</span><small>{user.email}</small><ActionButton type="button" state={pendingAction === "logout" ? "pending" : "idle"} pendingLabel="正在退出" disabled={Boolean(pendingAction) && pendingAction !== "logout"} onClick={() => void logout()}><LogOut size={14} /> 退出</ActionButton></div></section>
+        {offline && session.user?.capabilities?.includes("can_edit_metadata") && <Link href="/admin/library">编辑馆藏书目 <ArrowRight size={14} /></Link>}
+        {offline ? <p className="form-message" role="status">馆内设备暂时离线。这里显示已同步的文献和阅读记录，新增和修改会在设备恢复后回传。</p> : active !== "概览" ? <ResearchCenterNav active={active === "书单" ? "lists" : undefined} counts={{ notes: resourceErrors.noteGroups ? undefined : noteGroups.length, plans: resourceErrors.plans ? undefined : readerData.plans.length, lists: resourceErrors.lists ? undefined : readerData.lists.length }} /> : null}
+        <section data-content-section className="reader-account-navigation" aria-label="阅读资料与账户"><header data-section-heading>阅读资料</header><nav aria-label="阅读资料">{tabs.filter(([, label]) => offline ? ["收藏","笔记","书签","高亮与划线","阅读历史"].includes(label) : !["笔记", "书单", "账户设置"].includes(label)).map(([Icon, label]) => <button className={active === label ? "active" : ""} type="button" key={label} onClick={() => setActive(label)}><Icon size={15} />{label}</button>)}</nav><div className="reader-center-user">{!offline && <button type="button" onClick={() => setActive("账户设置")} aria-current={active === "账户设置" ? "page" : undefined}><Settings size={15} />账户设置</button>}<span>{user.display_name}</span><small>{user.email}</small><ActionButton type="button" state={pendingAction === "logout" ? "pending" : "idle"} pendingLabel="正在退出" disabled={Boolean(pendingAction) && pendingAction !== "logout"} onClick={() => void logout()}><LogOut size={14} /> 退出</ActionButton></div></section>
         {Array.from(topicCommands.memory.current.entries()).filter(([id, operation]) => operation.owner === String(session.user?.id) && (active !== "收藏" || !readerData.savedTopics.some(row => row.topic === id))).map(([id]) => <section key={id} className="form-message"><p>上次收藏尚未确认，请查看处理结果。</p><SaveTopicButton topicId={id} commands={topicCommands} onChange={() => setResourceAttempt(value => value + 1)} /></section>)}
 
         {active !== "概览" && resourcesLoading ? <LoadingState className="form-message" role="status">正在读取个人阅读资料……</LoadingState> : null}
@@ -565,7 +567,7 @@ function ReaderCenterWorkspace({ bootstrap }: { bootstrap: ReturnType<typeof use
                 </span>
               </article>
             ))}
-            {!readerData.saved.length && !readerData.savedTopics.length ? <p className="empty-state">你还没有收藏文献或主题。</p> : null}
+            {!readerData.saved.length && !readerData.savedTopics.length ? <p className="empty-state">{offline ? "已同步的文献中暂无收藏。" : "你还没有收藏文献或主题。"}</p> : null}
           </DataPanel>
         ) : null}
 
@@ -598,6 +600,7 @@ function ReaderCenterWorkspace({ bootstrap }: { bootstrap: ReturnType<typeof use
 
         {active === "笔记" ? (
           <DataPanel title="笔记">
+            {offline && <Link href="/account/notes">检索与编辑笔记、摘录和书签 <ArrowRight size={14} /></Link>}
             {noteGroups.map((group) => {
               const work = group.work ? adaptWork(group.work) : null;
               return (

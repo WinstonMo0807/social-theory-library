@@ -42,10 +42,10 @@ export function ReaderNotebook({ assetId, initialKind = "all" }: { assetId?: str
   useEffect(() => { if (state.status === "unauthenticated") window.location.replace(`/login?next=${encodeURIComponent(next)}`); }, [state.status, next]);
   if (state.status === "forbidden" || state.status === "temporary_error") return <main className={styles.page}><h1>阅读记录暂时无法读取</h1><p role="alert">{state.message}</p><button onClick={retry}>重新核对登录</button></main>;
   if (state.status !== "authenticated" || !state.user) return <main className={styles.page}><LoadingState variant="screen" role="status">正在核对登录状态…</LoadingState></main>;
-  return <Notebook key={`${state.user.id}:${assetId || "all"}:${context.get("booklist") || ""}:${context.get("work") || ""}:${context.get("project") || ""}`} owner={String(state.user.id)} assetId={assetId} initialKind={initialKind} />;
+  return <Notebook offline={Boolean(state.user.library_offline)} key={`${state.user.id}:${assetId || "all"}:${context.get("booklist") || ""}:${context.get("work") || ""}:${context.get("project") || ""}`} owner={String(state.user.id)} assetId={assetId} initialKind={initialKind} />;
 }
 
-function Notebook({ owner, assetId, initialKind }: { owner: string; assetId?: string; initialKind: string }) {
+function Notebook({ owner, assetId, initialKind, offline }: { offline: boolean; owner: string; assetId?: string; initialKind: string }) {
   const search = useSearchParams();
   const [filters, setFilters] = useState({ q: "", kind: ["all", "note", "excerpt", "bookmark"].includes(search?.get("kind") || "") ? search!.get("kind")! : initialKind, order: "newest", booklist: /^[\da-f-]{36}$/i.test(search?.get("booklist") || "") ? search!.get("booklist")! : "", work: /^[\da-f-]{36}$/i.test(search?.get("work") || "") ? search!.get("work")! : "", project: /^[\da-f-]{36}$/i.test(search?.get("project") || "") ? search!.get("project")! : "", start: "", end: "" });
   const [page, setPage] = useState(1), [selected, setSelected] = useState<string[]>([]);
@@ -82,22 +82,23 @@ function Notebook({ owner, assetId, initialKind }: { owner: string; assetId?: st
     <nav className={styles.crumb} aria-label="面包屑"><Link href="/home">首页</Link><span>›</span><Link href="/account">读者中心</Link><span>›</span><span>笔记、摘录与书签</span></nav>
     <header className={styles.heading}><div><h1>笔记、摘录与书签</h1></div><small><LockKeyhole size={20} /><span>仅本人可见</span></small></header>
 
+    {offline && <p className={styles.notice}>馆内设备暂时离线。这里可检索、修改已同步的笔记和书签。需要删除记录时，请回到读者中心。</p>}
     {filters.booklist ? <div className={styles.notice}><p>当前范围：这份书单现有作品下的本人记录。移除作品不删除笔记。</p><Link href={`/account/collections/${filters.booklist}?tab=notes`}>返回书单 →</Link><button onClick={() => change("booklist", "")}>查看全部笔记</button></div> : null}
     <div className={styles.workspace}>
       <aside className={styles.filters} aria-label="筛选阅读记录"><div className={styles.sectionTitle}><strong>筛选条件</strong><button onClick={() => { setFilters({ q: "", kind: "all", order: "newest", booklist: "", work: "", project: "", start: "", end: "" }); setPage(1); setSelected([]); }}>清空</button></div>
         <form onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); change("q", String(new FormData(event.currentTarget).get("q") || "")); }} className={styles.search}><input key={filters.q} name="q" defaultValue={filters.q} maxLength={180} placeholder="书名、作者、笔记内容…" aria-label="搜索自己的阅读记录" /><button aria-label="搜索"><Search size={16} /></button></form>
         {assetId ? <p>当前限定此文件。<Link href="/account/notes">全部记录</Link></p> : null}
-        <ChoicePicker list owner={owner} kind="works" label="按作品" value={filters.work} onChange={value => change("work", value)} />
-        <ChoicePicker list owner={owner} kind="projects" label="按问题" value={filters.project} onChange={value => change("project", value)} />
+        {!offline && <ChoicePicker list owner={owner} kind="works" label="按作品" value={filters.work} onChange={value => change("work", value)} />}
+        {!offline && <ChoicePicker list owner={owner} kind="projects" label="按问题" value={filters.project} onChange={value => change("project", value)} />}
         <FilterGroup label="日期"><fieldset><label>开始日期<input type="date" value={filters.start} onChange={event => change("start", event.target.value)} /></label><label>结束日期<input type="date" value={filters.end} onChange={event => change("end", event.target.value)} /></label></fieldset></FilterGroup>
         <FilterGroup label="类型"><fieldset>{[["all", "全部记录"], ["excerpt", "原文摘录"], ["note", "本人笔记"], ["bookmark", "书签"]].map(([value, label]) => <label key={value}><input type="radio" name="record-kind" checked={filters.kind === value} onChange={() => change("kind", value)} />{label}</label>)}</fieldset></FilterGroup>
       </aside>
       <section className={styles.records} aria-label="阅读记录列表">
         <div className={styles.toolbar}><span>共 {data?.count ?? "—"} 条记录</span><label>排序<select data-stl-select value={filters.order} onChange={event => change("order", event.target.value)}><option value="newest">日期（新 → 旧）</option><option value="oldest">日期（旧 → 新）</option></select></label></div>
-        <div className={styles.selectAll}><label><input type="checkbox" checked={rows.length > 0 && chosen.length === rows.length} disabled={!rows.length} onChange={event => setSelected(event.target.checked ? rows.map(value => value.key) : [])} />选择本页</label><span>已选择 {chosen.length} 条</span></div>
-        <NotebookActions owner={owner} chosen={chosen} onChanged={reload} />
-        {list.error ? <Failure message={list.error} retry={list.reload} /> : !data ? <LoadingState role="status">正在读取本人记录…</LoadingState> : !rows.length ? <div className={styles.empty}><BookOpen size={30} /><h2>这里还没有阅读记录</h2><p>在原文中保存笔记、摘录或书签后，可在这里继续整理。</p><Link href="/explore">查找阅读材料</Link></div> : <ol className={styles.list}>{rows.map(value => <li key={value.key} data-selected={selected.includes(value.key)} data-focused={focus?.id === value.id && focus.category === value.category}>
-          <input type="checkbox" aria-label={`选择${value.work.title}的${labels[value.kind]}`} checked={selected.includes(value.key)} onChange={event => setSelected(current => event.target.checked ? [...current, value.key] : current.filter(key => key !== value.key))} />
+        {!offline && <div className={styles.selectAll}><label><input type="checkbox" checked={rows.length > 0 && chosen.length === rows.length} disabled={!rows.length} onChange={event => setSelected(event.target.checked ? rows.map(value => value.key) : [])} />选择本页</label><span>已选择 {chosen.length} 条</span></div>}
+        {!offline && <NotebookActions owner={owner} chosen={chosen} onChanged={reload} />}
+        {list.error ? <Failure message={list.error} retry={list.reload} /> : !data ? <LoadingState role="status">正在读取本人记录…</LoadingState> : !rows.length ? <div className={styles.empty}><BookOpen size={30} /><h2>这里还没有阅读记录</h2><p>在原文中保存笔记、摘录或书签后，可在这里继续整理。</p><Link href={offline?"/library":"/explore"}>查找阅读材料</Link></div> : <ol className={styles.list}>{rows.map(value => <li key={value.key} data-selected={selected.includes(value.key)} data-focused={focus?.id === value.id && focus.category === value.category}>
+          {offline ? <span /> : <input type="checkbox" aria-label={`选择${value.work.title}的${labels[value.kind]}`} checked={selected.includes(value.key)} onChange={event => setSelected(current => event.target.checked ? [...current, value.key] : current.filter(key => key !== value.key))} />}
           <button className={styles.record} disabled={Boolean(editing)} onClick={() => open(value)}><span className={styles.recordTop}><em data-kind={value.kind}>{labels[value.kind]}</em><time dateTime={value.updated_at}>{date(value.updated_at)}</time></span><strong>{value.work.title}</strong><p>{value.kind === "bookmark" ? value.label || "页面书签" : value.kind === "note" ? value.body || "尚未填写笔记" : value.saved_quote || "未保存摘录文字"}</p><small>{value.work.authors.join("、")}{value.work.year ? ` · ${value.work.year}` : ""} · PDF 第 {value.pdf_page} 页</small></button>
         </li>)}</ol>}
         <Pager page={page} total={data?.total_pages || 1} disabled={!data} onChange={paginate} />
@@ -111,10 +112,10 @@ function Notebook({ owner, assetId, initialKind }: { owner: string; assetId?: st
           <div className={styles.sourceCard}>{row.work.cover_url ? <MediaPlacement uses={row.work.cover_media?.display_uses} fallback={<BookOpen size={25} />}><Image src={row.work.cover_url} alt={`${row.work.title}封面`} width={58} height={82} unoptimized /></MediaPlacement> : <BookOpen size={25} />}<div><h3>{row.work.title}</h3><p>{row.work.authors.join("、") || "作者待核对"}{row.work.year ? ` · ${row.work.year}` : ""}</p><small>PDF 第 {row.pdf_page} 页{row.source.printed_label ? ` · 书内页码 ${row.source.printed_label}` : ""}</small>{row.work.href ? <Link href={row.work.href}>查看作品信息 →</Link> : null}</div></div>
           <div className={styles.sectionTitle}><h2>{row.kind === "bookmark" ? "书签名称" : "我的笔记"}</h2>{!editing ? <button onClick={() => { setAdding(false); setEditing(row); }}>编辑</button> : null}</div>
           {editing ? <NoteEditor key={`${editing.key}:${adding}`} owner={owner} original={editing} addNote={adding} onSaved={saved => { setEditing(null); setFocus({ category: saved.category, id: saved.id }); reload(); }} onCancel={() => setEditing(null)} /> : <><p className={styles.body}>{row.kind === "bookmark" ? row.label || "尚未命名" : row.body || "尚未写下自己的笔记。"}</p><div className={styles.tags}>{row.tags.map(tag => <span key={tag}>#{tag}</span>)}</div><small className={styles.muted}>最后编辑 · {date(row.updated_at)}</small>
-          {row.kind === "bookmark" ? <button onClick={() => { setAdding(true); setEditing(row); }}>在此位置添加笔记</button> : null}</>}
-          <DetailActions owner={owner} row={row} onPreview={() => setPreview(value => !value)} />
+          {!offline && row.kind === "bookmark" ? <button onClick={() => { setAdding(true); setEditing(row); }}>在此位置添加笔记</button> : null}</>}
+          {!offline && <DetailActions owner={owner} row={row} onPreview={() => setPreview(value => !value)} />}
           {preview ? <CitationSourcePreview reference={row.source} /> : null}
-          <p className={styles.privateNote}>独立笔记不会自动进入学术记忆或模型参考内容。加入研究仅关联所选来源及你明确填写的备注。</p>
+          {!offline && <p className={styles.privateNote}>独立笔记不会自动进入学术记忆或模型参考内容。加入研究仅关联所选来源及你明确填写的备注。</p>}
         </> : <div className={styles.empty}><BookOpen size={28} /><p>{focus ? "正在核对这条记录…" : "选择一条记录，查看摘录、笔记与来源。"}</p></div>}
       </aside>
     </div>

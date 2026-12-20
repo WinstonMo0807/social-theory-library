@@ -64,7 +64,27 @@ async function publishedRead(req, url, env, origin) {
   return live || new Response(null, {status:503,headers:{"cache-control":"no-store","retry-after":"60"}});
 }
 
-// A prepared snapshot can be used only until the next origin mutation.
+// Only private record changes and unpublished work drafts may keep a verified
+// release available during refresh. Anything affecting public visibility fails closed.
+const deferredWrite=/^\/api\/(?:reading\/(?:annotations|bookmarks|progress|saved|history)\/(?:[a-f0-9-]{36}\/)?|catalog\/admin\/library\/works\/[a-f0-9-]{36}\/edits\/)$/;
+async function plainDraft(request){
+  if(!request.body || Number(request.headers.get("content-length"))>32768 ||
+     request.headers.get("content-type")?.split(";")[0]!=="application/json")return false;
+  const stream=request.clone().body.getReader(), buffer=new Uint8Array(32768);
+  let size=0;
+  try{
+    for(;;){
+      const {done,value}=await stream.read();
+      if(done)break;
+      if(size+value.byteLength>buffer.length)return false;
+      buffer.set(value,size);size+=value.byteLength;
+    }
+    const data=JSON.parse(new TextDecoder().decode(buffer.subarray(0,size)));
+    return Boolean(data?.sections && Object.keys(data.sections).every(k=>["work","bibliography"].includes(k)) &&
+      !data.item_id && [data.confirm_sections,data.field_locks,data.suggestions].every(v=>v===undefined||Array.isArray(v)&&!v.length));
+  }catch{return false;}
+  finally{stream.cancel().catch(()=>{});}
+}
 // Decide before forwarding the request. Never replay an uncertain write.
 async function standby(req,url,env,origin){
   const db=env.STL_STATE, id=env.STL_RELEASE;
@@ -88,9 +108,10 @@ async function standby(req,url,env,origin){
   }
   if(down || !state.fresh){
     // Serializes a takeover against the first new edit in the origin.
-    const result=await db.prepare("UPDATE continuity_state SET mode=CASE WHEN ?=1 AND valid_until>unixepoch() "+
+    const result=await db.prepare("UPDATE continuity_state SET mode=CASE WHEN pending>0 THEN mode "+
+      "WHEN ?=1 AND valid_until>unixepoch() "+
       "AND NOT EXISTS(SELECT 1 FROM sessions WHERE credential IS NULL AND expires>unixepoch()) "+
-      "AND pending=0 THEN 'cloud' ELSE 'stale' END,healthy=0 WHERE singleton=1 AND release=? AND mode='prepared' RETURNING mode")
+      "THEN 'cloud' ELSE 'stale' END,healthy=0 WHERE singleton=1 AND release=? AND mode IN ('prepared','refreshing') RETURNING mode")
       .bind(+down,id).first();
     const mode=result?.mode || (await read())?.mode;
     return mode==="cloud"?"cloud":mode==="stale"?"origin":"paused";
@@ -121,12 +142,18 @@ export async function serve(req, env, origin = fetch) {
          /^\/api\/auth\/(?:login|logout|token\/refresh)\/$/.test(url.pathname))return origin(clean);
       // A build that overlaps an origin mutation cannot become eligible for takeover.
       const update=(sql)=>env.STL_STATE.prepare("UPDATE continuity_state SET "+sql+
-        " WHERE singleton=1 AND release=? AND mode IN ('prepared','stale') RETURNING revision")
+        " WHERE singleton=1 AND release=? AND mode IN ('prepared','refreshing','stale') RETURNING revision")
         .bind(env.STL_RELEASE).first();
-      if(!await update("mode='stale',pending=pending+1,revision=revision+1"))
+      // Field locks and workflow confirmations share the editor's save endpoint.
+      // Only a plain draft save can keep the previous release available.
+      const permitted=deferredWrite.test(url.pathname) && req.method==="POST" &&
+        (!url.pathname.endsWith("/edits/") || await plainDraft(clean));
+      const target=permitted?"CASE WHEN mode='stale' THEN 'stale' ELSE 'refreshing' END":"'stale'";
+      if(!await update("mode="+target+",pending=pending+1,revision=revision+1"))
         return new Response(null,{status:409,headers:{"cache-control":"no-store"}});
-      try{return await origin(clean);}
-      finally{await update("pending=pending-1,revision=revision+1");}
+      let success=false;
+      try{const response=await origin(clean);success=response.ok;return response;}
+      finally{await update((success?"":"mode='stale',")+"pending=pending-1,revision=revision+1");}
     }
   }
   // While Django still owns login and all edits, only the two enrollment POSTs
@@ -147,7 +174,7 @@ export async function serve(req, env, origin = fetch) {
     if (url.pathname.startsWith("/api/auth/passkeys/bind/")) return new Response(null,{status:403,headers:{"cache-control":"no-store"}});
     if (url.pathname.startsWith("/api/") && !publicImage.test(url.pathname)) return env.STL_RECORDS.fetch(clean);
     const viewerWork=/^\/works\/[\w.%~-]+$/.test(url.pathname) && /(?:^|;\s*)stl_access=/.test(req.headers.get("cookie")||"");
-    if (req.method === "GET" && (viewerWork || /^\/(?:login|(?:reader|admin\/library\/works)\/[a-f0-9-]{36})(?:\.rsc)?$/.test(url.pathname))) {
+    if (req.method === "GET" && (viewerWork || /^\/(?:login|admin\/library|account(?:\/notes)?|(?:account\/notes|reader|admin\/library\/works)\/[a-f0-9-]{36})(?:\.rsc)?$/.test(url.pathname))) {
       const response = await env.PUBLISHED_WEB.fetch(clean);
       const headers = new Headers(response.headers);
       headers.set("cache-control","private, no-store");

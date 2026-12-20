@@ -1,6 +1,7 @@
 // The binding and the verifier use the original site only. No password or JWT signing key on the Worker.
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,
   verifyAuthenticationResponse} from "@simplewebauthn/server";
+import {passwordAvailable,passwordStart,passwordFinish} from "./reader-login.mjs";
 
 const rpID="books.winstonmo.com", origin="https://"+rpID;
 const bytes=new TextEncoder();
@@ -92,12 +93,12 @@ async function profile(env,actor,generation) {
   }
   check(String(value.id)===actor && value.generation===generation,403);
   const {id,role,access_level,display_name,capabilities}=value;
-  return {id,role,access_level,display_name,capabilities};
+  return {id,role,access_level,display_name,capabilities,...(account.profile?{library_offline:true}:{})};
 }
 
-function issued(access,refresh,remember,until,user) {
+function issued(access,refresh,remember,until,user,signature) {
   const ttl=Math.max(1,until-now());
-  return reply(user?{session:"cookie",user}:{detail:"登录状态已续期。"},[
+  return reply(user?{session:"cookie",user,server_signature:signature}:{detail:"登录状态已续期。"},[
     set("stl_access",access,remember?Math.min(1200,ttl):null),
     set("stl_refresh",refresh,remember?ttl:null),clear(flowCookie),clear(grantCookie)]);
 }
@@ -150,7 +151,8 @@ export async function authenticate(req,env){
   const path=new URL(req.url).pathname.slice("/api/auth/".length);
   const db=env.DB;
   if(req.method==="GET"){
-    if(path==="login/")return reply({password_login:false,passkey_login:true,email_delivery_available:false});
+    if(path==="login/")return reply({password_login:passwordAvailable(env),reader_password:passwordAvailable(env),
+      passkey_login:true,email_delivery_available:false});
     check(path==="me/",404);
     check(cookie(req,"stl_access"));
     const s=await db.prepare("SELECT actor,generation FROM active_sessions WHERE access_hash=? AND expires>unixepoch()")
@@ -162,6 +164,16 @@ export async function authenticate(req,env){
   if(path==="login/")throw Response.json({detail:"馆内密码服务暂时无法连接，请使用已绑定的通行密钥。"},
     {status:503,headers:{"cache-control":"no-store"}});
   const body=await readPost(req);
+  if(path==="reader-login/start/" && passwordAvailable(env)){
+    const flow=random();
+    return reply(await passwordStart(req,env,body,flow),[set(flowCookie,flow,120)]);
+  }
+  if(path==="reader-login/finish/" && passwordAvailable(env)){
+    const access=random(),refresh=random(),remember=body.remember_me===true;
+    const until=now()+(remember?30*86400:12*3600);
+    const result=await passwordFinish(env,body,cookie(req,flowCookie),access,refresh,until,remember);
+    return issued(access,refresh,remember,until,await profile(env,result.actor,result.generation),result.signature);
+  }
   if(path==="passkeys/bind/options/"||path==="passkeys/login/options/")return start(req,env,path.includes("/bind/"));
   if(path==="passkeys/bind/finish/"||path==="passkeys/login/finish/")return finish(req,env,body,path.includes("/bind/"));
   if(path==="token/refresh/"){
@@ -171,7 +183,8 @@ export async function authenticate(req,env){
     if(!old)return expired();
     const access=random(), refresh=random();
     const next=await db.prepare("UPDATE sessions SET access_hash=?,refresh_hash=?,expires=MIN(unixepoch()+1200,renew_until) "+
-      "WHERE access_hash IN (SELECT access_hash FROM active_sessions WHERE refresh_hash=? AND credential IS NOT NULL) "+
+      "WHERE access_hash IN (SELECT access_hash FROM active_sessions WHERE refresh_hash=? "+
+      "AND (credential IS NOT NULL OR password_policy IS NOT NULL)) "+
       "RETURNING remember,renew_until").bind(await digest(access),await digest(refresh),await digest(old)).first();
     if(!next)return expired();
     return issued(access,refresh,next.remember,next.renew_until);

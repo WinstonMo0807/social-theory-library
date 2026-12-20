@@ -39,6 +39,7 @@ export function ReaderWorkspace({ children }: { children: ReactNode }) {
     const animation = body.animate([{ opacity: .65, transform: "translateY(4px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 180, easing: "cubic-bezier(.22,1,.36,1)" });
     return () => animation.cancel();
   }, [pathname, section]);
+  if (state.user?.library_offline) return <div className="page-shell">{children}</div>;
   const options = sections.flatMap(item => item.children).filter(([, label]) => !term || label.includes(term));
   const exactCurrent = (href: string) => href === current || href === pathname && !params.has("section") && !params.has("view") && !params.has("kind");
   return <div ref={root} className="reader-workspace" data-reader-section={groupId} data-collapsed={collapsed || undefined} onPointerDownCapture={() => { keyboard.current = false; if (root.current) root.current.dataset.input = "pointer"; }} onKeyDownCapture={() => { keyboard.current = true; if (root.current) root.current.dataset.input = "keyboard"; }}>

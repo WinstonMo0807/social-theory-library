@@ -12,7 +12,7 @@ const json = f => JSON.parse(read(f));
 const requests = [], misses = [], escape = [];
 const output=process.argv[4] && path.resolve(process.argv[4]);
 const integrated=process.env.STL_EXERCISE_RECORDS==="1";
-let live=false, storageDown=false, onlineWrites=0;
+let live=false, storageDown=false, onlineWrites=0, writeStatus=504;
 const files={};
 if(output) fs.mkdirSync(output,{mode:0o700});
 async function storeObject(bucket,key,value,type) {
@@ -39,7 +39,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({cf:false,workers:[
      if(u.origin!==origin) escape.push(u.origin);
      requests.push(u.pathname);
      if(integrated && live){
-       if(r.method==="POST"){onlineWrites++;return new Response(null,{status:504});}
+       if(r.method==="POST"){onlineWrites++;return new Response(null,{status:writeStatus});}
        if(storageDown && u.pathname==="/api/ready/" && r.headers.get("x-stl-storage-probe")==="1")
          return Response.json({status:"not_ready",database:true,pending_migrations:0},{status:503});
        return Response.json({status:"ready",database:true,pending_migrations:0});
@@ -94,6 +94,21 @@ async function takeover(){
   assert.equal((await mf.dispatchFetch(origin+"/home")).status,502);
   assert.equal(await state(),"stale");
   await db.prepare("UPDATE continuity_state SET mode='prepared',valid_until=unixepoch()+600").run();
+  live=true; writeStatus=200;
+  const draft=field_locks=>mf.dispatchFetch(origin+"/api/catalog/admin/library/works/12345678-1234-1234-1234-123456789012/edits/",
+    {method:"POST",body:JSON.stringify({sections:{work:{title:"合成修改"}},field_locks}),headers:{"content-type":"application/json"}});
+  assert.equal((await draft([{name:"title"}])).status,200);
+  assert.equal(await state(),"stale");
+  await db.prepare("UPDATE continuity_state SET mode='prepared'").run();
+  assert.equal((await draft([])).status,200);
+  assert.equal(await state(),"refreshing");
+  assert.equal((await post()).status,200);
+  assert.equal(await state(),"refreshing");
+  await db.prepare("UPDATE continuity_state SET pending=1").run();
+  live=false;
+  assert.equal((await mf.dispatchFetch(origin+"/home")).status,503);
+  assert.equal(await state(),"refreshing");
+  await db.prepare("UPDATE continuity_state SET pending=0").run();
   // Database and web service remain healthy. Only the storage probe reports a failure.
   live=true; storageDown=true;
   assert.equal((await mf.dispatchFetch(origin+"/api/ready/")).status,200);
@@ -104,7 +119,7 @@ async function takeover(){
   requests.length=0;
   storageDown=false;
   assert.equal((await post()).status,401);
-  assert.equal(onlineWrites,1);
+  assert.equal(onlineWrites,4);
   assert.equal(await state(),"cloud");
   assert.deepEqual(requests,[]);
   live=false;

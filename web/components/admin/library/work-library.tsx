@@ -44,6 +44,24 @@ export function WorkLibrary({ initialQuery = "", initialView = "all" }: { initia
     event.preventDefault();
     change({ q: String(new FormData(event.currentTarget).get("q") || "").trim() });
   }
+  if (page && "offline" in page && page.offline) return <div className="admin-page work-library-page">
+    <PageHeader eyebrow="馆藏维护" title="馆藏搜索" actions={<Link className="button" href="/account">读者中心</Link>} />
+    <p className={styles.scope}>馆内设备离线。可按同步时的题名和版本查找书目，修改基本信息和出版信息。保存的草稿会在设备恢复后回传，发布与文件处理需等待设备上线。</p>
+    <form className={styles.toolbar} onSubmit={submit}>
+      <label>题名或版本<input key={query} name="q" type="search" defaultValue={query} /></label>
+      <button type="submit" className="button">搜索</button>
+    </form>
+    <p className={styles.count} role="status">可编辑 {page.count} 个版本</p>
+    <section className={styles.rows} aria-label="可编辑版本">
+      {page.results.map(work => <article key={work.id} className={styles.row}>
+        <strong>{work.title}</strong><span>{work.label}</span>
+        <Link href={withAdminReturn(safeAdminHref(work.workbench_url, ""),returnTo)}>编辑书目 <ArrowRight size={14} /></Link>
+      </article>)}
+    </section>
+    <Pagination className={styles.pagination} label="馆藏分页" page={page.page} totalPages={page.total_pages}
+      previousHref={adminListHref(pathname, search.toString(), {page:Math.max(1,page.page-1)})}
+      nextHref={adminListHref(pathname, search.toString(), {page:page.page+1})} />
+  </div>;
   return <div className="admin-page work-library-page">
     {selected&&<PageAssistant label="馆藏版本" reason={selected.title}
       guide={{section:"file",scope:selected.id,object:{kind:"work",id:selected.work_id||selected.id,

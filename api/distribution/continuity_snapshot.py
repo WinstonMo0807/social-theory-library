@@ -16,7 +16,7 @@ from reading.serializers import AnnotationSerializer, BookmarkSerializer
 from reading.services import readable_assets_for_user
 
 
-def _rows(serializer_type, rows, owner):
+def _rows(serializer_type, rows, owner, *, versions=False):
     from types import SimpleNamespace
     serializer = serializer_type(context={"request": SimpleNamespace(user=owner)})
     # Only include the fields used in the reader. Don't export another copy of each work card.
@@ -26,6 +26,8 @@ def _rows(serializer_type, rows, owner):
         if len(data) == 1000 or item.page.asset_id != item.asset_id:
             raise ValidationError("记录过多或页码不一致，未生成快照。")
         data.append(serializer.to_representation(item))
+        if versions:
+            data[-1]['_version'] = row_version(item)
     return data
 
 
@@ -57,3 +59,67 @@ def prepare_reader(user, asset_id, key, previous=None):
     blob = iv + AESGCM(key).encrypt(iv, payload, aad)
     return {"hash": hashlib.sha256(blob).hexdigest(), "sealed": base64.b64encode(blob).decode(), "stamp": stamp,
             "note_ids": [item["id"] for item in notes]}
+
+
+def row_version(item):
+    return hashlib.sha256(f"{item.pk}/{item.updated_at.isoformat()}".encode()).hexdigest()
+
+
+@transaction.atomic
+def prepare_shelf(user, rule, assets, key, previous=None):
+    """One private object per account. Never export unreadable assets or unpublished cards."""
+    from types import SimpleNamespace
+    from reading.models import SavedItem, ReadingProgress, ReadingHistory
+    from reading.serializers import _reader_work_data
+    from reading.privacy import retention_enabled
+
+    owner = command_owner(user)
+    ids = rule["assets"]
+    if (readable_assets_for_user(owner).filter(pk__in=ids).count() != len(ids) or
+            rule["note"] != retention_enabled(owner, "personal_notes") or
+            rule["history"] != retention_enabled(owner, "reading_history")):
+        raise PermissionDenied("阅读权限或隐私设置已变更。")
+    context = {"request": SimpleNamespace(user=owner, build_absolute_uri=lambda url:url)}
+    files, cards = {}, {}
+    for aid in ids:
+        asset = assets[aid]
+        version = asset.edition
+        work = str(version.work_id)
+        files[aid] = dict(work=work, document=str(version.active_catalog_revision.document_revision_id),
+                          sha=asset.sha256, primary=version.is_primary)
+        if work not in cards:
+            cards[work] = _reader_work_data(version.work, context)
+        if rule["edit"]:
+            files[aid].update(title=(cards[work] or {}).get("title") or version.work.title,
+                              version=version.version_label or str(version.pk)[:8])
+    shelf = dict(files=files, cards=cards, history_enabled=bool(rule["history"]),
+                 progress=[], saved=[], history=[], annotations=[], bookmarks=[])
+    for name, model, fields in (
+        ("progress", ReadingProgress, ("asset_id","current_page","progress_ratio","last_position","updated_at")),
+        ("saved", SavedItem, ("work_id","created_at")),
+        ("history", ReadingHistory, ("asset_id","page_index","session_seconds","created_at","updated_at")),
+    ):
+        if name == "history" and not rule["history"]:
+            continue
+        allowed = {"work_id__in":list(cards)} if name == "saved" else {"asset_id__in":ids}
+        for item in model.objects.filter(user=owner, **allowed).order_by("-updated_at","id")[:1001]:
+            if len(shelf[name]) == 1000:
+                raise ValidationError("阅读记录超出当前离线范围。")
+            data = {k.removesuffix("_id"):getattr(item,k) for k in fields}
+            shelf[name].append(dict(data, id=item.pk, _version=row_version(item)))
+    if rule["note"]:
+        for name, model, serializer in (("annotations",Annotation,AnnotationSerializer),
+                                        ("bookmarks",Bookmark,BookmarkSerializer)):
+            shelf[name] = _rows(serializer, model.objects.filter(user=owner,asset_id__in=ids),owner,versions=True)
+    payload = json.dumps(shelf, ensure_ascii=False, allow_nan=False, cls=DjangoJSONEncoder,
+                         separators=(",", ":")).encode()
+    if len(payload)>4*1024*1024:
+        raise ValidationError("个人阅读快照超出限制。")
+    aad = json.dumps(["stl.shelf.v1",str(owner.pk),owner.token_version,rule["policy"]],
+                     separators=(",", ":")).encode()
+    stamp = hmac.digest(key, aad + payload, "sha256").hex()
+    if previous and previous["stamp"] == stamp:
+        return previous
+    iv = os.urandom(12)
+    blob = iv + AESGCM(key).encrypt(iv, payload, aad)
+    return dict(hash=hashlib.sha256(blob).hexdigest(), sealed=base64.b64encode(blob).decode(), stamp=stamp)

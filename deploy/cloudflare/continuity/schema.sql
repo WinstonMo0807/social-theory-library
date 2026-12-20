@@ -2,7 +2,8 @@
 -- Only the operator can arm a verified release. No row means no automatic takeover.
 CREATE TABLE continuity_state (
   singleton INTEGER PRIMARY KEY CHECK(singleton=1), release TEXT NOT NULL,
-  mode TEXT NOT NULL CHECK(mode IN ('prepared','stale','cloud','paused')), valid_until INTEGER NOT NULL,
+  mode TEXT NOT NULL CHECK(mode IN ('prepared','refreshing','stale','cloud','paused')), valid_until INTEGER NOT NULL,
+  catalogue_stamp TEXT NOT NULL DEFAULT '',
   epoch TEXT NOT NULL DEFAULT '', revision INTEGER NOT NULL DEFAULT 0,
   pending INTEGER NOT NULL DEFAULT 0 CHECK(pending>=0), covered INTEGER NOT NULL DEFAULT 0,
   healthy INTEGER NOT NULL DEFAULT 0, fingerprint TEXT NOT NULL DEFAULT '', payload TEXT
@@ -10,8 +11,14 @@ CREATE TABLE continuity_state (
 CREATE TABLE catalogue (path TEXT PRIMARY KEY, digest TEXT NOT NULL, mime TEXT NOT NULL);
 CREATE TABLE identities (
   actor TEXT PRIMARY KEY, generation INTEGER NOT NULL, handle TEXT UNIQUE NOT NULL,
-  enabled INTEGER NOT NULL DEFAULT 1, profile TEXT, policy TEXT
+  enabled INTEGER NOT NULL DEFAULT 1, profile TEXT, policy TEXT, shelf TEXT
 );
+CREATE TABLE reader_logins (
+  alias TEXT PRIMARY KEY, actor TEXT NOT NULL REFERENCES identities(actor), policy TEXT NOT NULL,
+  salt TEXT NOT NULL, kdf TEXT NOT NULL, iterations INTEGER NOT NULL, sealed TEXT NOT NULL
+);
+CREATE TABLE login_limits (key TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expires INTEGER NOT NULL);
+CREATE INDEX login_limits_expiry ON login_limits(expires);
 CREATE TABLE credentials (
   id TEXT PRIMARY KEY, actor TEXT NOT NULL REFERENCES identities(actor), generation INTEGER NOT NULL,
   public_key BLOB NOT NULL, counter INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
@@ -20,7 +27,7 @@ CREATE TABLE credentials (
 CREATE TABLE sessions (
   access_hash TEXT PRIMARY KEY, refresh_hash TEXT UNIQUE, actor TEXT NOT NULL REFERENCES identities(actor),
   generation INTEGER NOT NULL, credential TEXT REFERENCES credentials(id), expires INTEGER NOT NULL,
-  renew_until INTEGER NOT NULL, remember INTEGER NOT NULL
+  renew_until INTEGER NOT NULL, remember INTEGER NOT NULL, password_policy TEXT
 );
 CREATE INDEX session_expiry ON sessions(renew_until);
 CREATE TABLE challenges (
@@ -43,12 +50,15 @@ CREATE TABLE prior_notes (
 );
 CREATE INDEX prior_owner ON prior_notes(actor,asset,history);
 CREATE VIEW active_sessions AS
-  SELECT s.* FROM sessions s JOIN identities i ON i.actor=s.actor AND i.generation=s.generation
+  SELECT s.*,i.shelf FROM sessions s JOIN identities i ON i.actor=s.actor AND i.generation=s.generation
   LEFT JOIN credentials c ON c.id=s.credential AND c.actor=s.actor AND c.generation=s.generation
-  WHERE i.enabled=1 AND (s.credential IS NULL OR c.enabled=1) AND s.renew_until>unixepoch();
+  WHERE i.enabled=1 AND (s.credential IS NULL OR c.enabled=1) AND s.renew_until>unixepoch()
+  AND (s.password_policy IS NULL OR (s.password_policy=i.policy AND EXISTS
+    (SELECT 1 FROM continuity_state WHERE mode='cloud' AND valid_until>unixepoch())));
 CREATE VIEW active_grants AS
   SELECT s.access_hash AS session_hash,g.actor,g.generation,g.asset,g.document,g.work_id,g.edition,
-    g.can_read,g.can_note,g.can_edit,g.disabled,g.history,g.source_key,g.workspace_key,
+    g.can_read,g.can_note,g.can_edit,g.disabled,CASE WHEN g.managed THEN s.shelf ELSE g.history END AS history,
+    g.source_key,g.workspace_key,
     CASE WHEN g.managed THEN c.valid_until ELSE g.expires END AS expires,
     CASE WHEN g.managed THEN c.epoch ELSE '' END AS epoch
   FROM active_sessions s JOIN grants g ON s.actor=g.actor AND s.generation=g.generation
@@ -62,5 +72,6 @@ CREATE TABLE journal (
   epoch TEXT NOT NULL DEFAULT '', UNIQUE(epoch,series,parent)
 );
 CREATE INDEX by_series ON journal(series,seq);
+CREATE INDEX by_actor ON journal(actor,epoch,series,seq);
 CREATE VIEW pending_journal AS SELECT * FROM journal
   WHERE seq>COALESCE((SELECT covered FROM continuity_state WHERE singleton=1),0);
