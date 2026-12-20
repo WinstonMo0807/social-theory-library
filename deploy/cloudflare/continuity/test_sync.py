@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+import httpx
 from django.core.files.base import ContentFile
 
 from catalog.models import Asset, Edition, Page, Work, EditorialRevision
@@ -174,8 +175,20 @@ def test_full_cycle(local,tmp_path,reader_user,admin_user,monkeypatch):
         return query(sql,params)
     assert tick(sql=race)["state"]=="changed"
     assert state(query,"build")["mode"]=="cloud"
-    assert tick()["state"]=="returned"
+    assert budget.promised_space()>0
+    def lost_reply(sql,params):
+        result=query(sql,params)
+        if sql.startswith("UPDATE continuity_state SET epoch="):
+            raise TimeoutError("simulated restart after D1 committed")
+        return result
+    with pytest.raises(TimeoutError):
+        tick(sql=lost_reply)
     assert state(query,"build")["mode"]=="prepared"
+    assert budget.promised_space()>0 and (tmp_path/store.INSTALL).exists()
+    installed=state(query,"build")["epoch"]
+    assert tick()["state"]=="current"
+    assert budget.load(store.INDEX)["epoch"]==installed
+    assert not (tmp_path/store.INSTALL).exists() and budget.promised_space()==0
     assert set(decrypt_private_text(a.body_ciphertext) for a in Annotation.objects.all())=={"断源后","切回前一刻"}
     assert query("SELECT count(*) n FROM pending_journal")[0]["n"]==0
     assert tick()["state"]=="current"
@@ -185,6 +198,11 @@ def test_full_cycle(local,tmp_path,reader_user,admin_user,monkeypatch):
     reader=session(reader_user)
     rows=json.loads(check("/api/reading/annotations/?asset="+str(asset.pk),200,reader))
     assert rows["count"]==2
+    assert tick()["state"]=="checking-recovery"
+    query("UPDATE continuity_state SET healthy=unixepoch()-120")
+    assert tick()["state"]=="returned"
+    check("/home")
+    reader=session(reader_user)
     def check_cursor(sql,params):
         if sql.startswith("SELECT seq,actor") and not params[0]:
             pytest.fail("lost the cursor")
@@ -235,6 +253,35 @@ def test_shared_pool(tmp_path,settings):
 
 
 @pytest.mark.django_db
+def test_storage_only_outage_does_not_block_normal_boot_checks(tmp_path,settings,monkeypatch):
+    from django.test import Client
+    from distribution import continuity_sync
+    client=Client()
+    path=tmp_path/"boot.json"
+    settings.STL_CONTINUITY_BOOT_REPORT=str(path)
+    monkeypatch.setattr(continuity_sync,"_boot_id",lambda:"current")
+    def probe():
+        reply=client.get("/api/ready/",HTTP_X_STL_STORAGE_PROBE="1")
+        assert reply["Cache-Control"]=="no-store"
+        assert reply.json()["database"] is True
+        assert "boot_id" not in reply.json() and "checks" not in reply.json()
+        return reply.status_code
+    assert probe()==503
+    path.write_text(json.dumps(dict(boot_id="previous",checks={"nas":"ok","mounts":"ok"})))
+    assert probe()==503
+    path.write_text(json.dumps(dict(boot_id="current",checks={"nas":"TimeoutExpired","mounts":"ok"})))
+    assert probe()==503 and client.get("/api/ready/").status_code==200
+    path.write_text(json.dumps(dict(boot_id="current",checks={"nas":"ok","mounts":"ok"})))
+    assert probe()==200
+    os.utime(path,(1,1))
+    assert probe()==503
+    path.write_bytes(b"{")
+    assert probe()==503
+    settings.STL_CONTINUITY_BOOT_REPORT=""
+    assert client.get("/api/ready/",HTTP_X_STL_STORAGE_PROBE="1").status_code==200
+
+
+@pytest.mark.django_db
 def test_managed_tick_requests_rotation_and_reports_only_counts(tmp_path,settings,monkeypatch):
     from django.db import connection
     from distribution import tasks, continuity_sync
@@ -260,6 +307,77 @@ def test_managed_tick_requests_rotation_and_reports_only_counts(tmp_path,setting
     with pytest.raises(RuntimeError):
         tasks.recover_continuity()
     assert called==[1]
+
+
+@pytest.mark.django_db
+def test_managed_worker_from_configuration(local,tmp_path,settings,monkeypatch):
+    """Exercise the actual task, HTTP query encoder, boot probe and file cache together."""
+    from django.db import connection
+    from distribution import tasks, continuity_sync
+    from distribution.continuity_export import selection, digest
+    from ingestion.services import r2_staging
+    key,send,bucket=local
+    boot=tmp_path/"latest.json"
+    config=dict(target=str(connection.settings_dict["NAME"]),writer="managed",actors=[],assets=[],
+        account_id="0"*32,database_id=str(uuid4()),token=secrets.token_hex(),release="build",
+        boot_report=str(boot),record_key=base64.b64encode(key).decode())
+    private=tmp_path/"worker.json"
+    private.touch(mode=0o600)
+    private.write_text(json.dumps(config))
+    settings.STL_CONTINUITY_SYNC_FILE=str(private)
+    settings.STL_EDGE_PDF=True
+    monkeypatch.setattr(r2_staging,"r2_client",lambda:bucket)
+    monkeypatch.setattr(continuity_sync,"_boot_id",lambda:"current")
+    calls=[]
+    def http(request):
+        if request.url.host=="books.winstonmo.com":
+            assert request.url.path=="/api/ready/" and "Authorization" not in request.headers
+            return httpx.Response(200,json=dict(service="social-theory-library-api",status="ready",
+                                             database=True,pending_migrations=0))
+        assert request.url.host=="api.cloudflare.com" and request.method=="POST"
+        assert request.url.path=="/client/v4/accounts/{account_id}/d1/database/{database_id}/query".format(**config)
+        assert request.headers["authorization"]=="Bearer "+config["token"]
+        packet=json.loads(request.content)
+        calls.append(packet["sql"].split()[0])
+        return httpx.Response(200,json={"success":True,"result":[{"success":True,"results":send(**packet)}]})
+    client=httpx.Client
+    monkeypatch.setattr(httpx,"Client",lambda **kw:client(**{**kw,"transport":httpx.MockTransport(http)}))
+    def run():
+        return tasks.recover_continuity.apply(throw=True).get()["state"]
+    assert run()=="origin-unhealthy"
+    def healthy(value):
+        report={k:"ok" for k in ("services","mounts","nas","redis","lan","pdf")}
+        report["nas"]=value
+        boot.write_text(json.dumps(dict(boot_id="current",tunnels_up=["local"],checks=report)))
+    healthy("ok")
+    cache=tmp_path/"continuity-builds"
+    cache.mkdir()
+    day=send(sql="SELECT unixepoch()/86400 AS day",params=[])[0]["day"]
+    stamp=digest(["build",selection(config).public,day])
+    catalogue(cache/stamp,"托管联调")
+    assert run()=="prepared" and run()=="current"
+    # Force the scheduled daily refresh with no data change and lose the origin
+    # before transfer. The complete old release should still be able to take over.
+    send(sql="UPDATE continuity_state SET valid_until=valid_until-86400",params=[])
+    original=continuity_sync.Objects.public_files
+    def fail_refresh(self,folder):
+        assert send(sql="SELECT mode FROM continuity_state",params=[])==[{"mode":"prepared"}]
+        raise OSError("local disk temporarily unavailable")
+    monkeypatch.setattr(continuity_sync.Objects,"public_files",fail_refresh)
+    with pytest.raises(RuntimeError,match="OSError"):
+        run()
+    assert budget.load("continuity-health.json")["state"]=="failed"
+    monkeypatch.setattr(continuity_sync.Objects,"public_files",original)
+    assert "托管联调" in send(url="/home",actor="",cookie="")["text"]
+    assert run()=="checking-recovery"
+    healthy("pending")
+    assert run()=="origin-unhealthy"
+    healthy("ok")
+    assert run()=="checking-recovery"
+    send(sql="UPDATE continuity_state SET healthy=unixepoch()-120",params=[])
+    assert run()=="returned"
+    assert {"SELECT","UPDATE"}==set(calls)
+    assert budget.load("continuity-health.json")["state"]=="returned"
 
 
 @pytest.mark.django_db

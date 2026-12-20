@@ -1,5 +1,5 @@
 """Two-way synchronization for one Mac and one explicitly enrolled D1 deployment."""
-from functools import partial
+from functools import lru_cache, partial
 import json
 import os
 from pathlib import Path
@@ -15,24 +15,39 @@ import httpx
 from . import edge_budget as budget
 from .continuity import pull_batch, require, run_query
 from .continuity_export import Objects, digest, encode, selection
-from .continuity_storage import collect_retired, materialize, committed, INDEX, READERS
+from .continuity_storage import collect_retired, materialize, prepare_install, confirm_install, INDEX, READERS, INSTALL
+
+
+@lru_cache(maxsize=1)
+def _boot_id():
+    # The process cannot outlive the OS boot that started it.
+    return subprocess.check_output(["/usr/sbin/sysctl","-n","kern.bootsessionuuid"],text=True,timeout=2).strip()
+
+
+def boot_report(filename):
+    """Only read the independent checker's small local receipt. Never block a request on NFS."""
+    try:
+        path = Path(filename)
+        if not path.is_absolute() or not 0 <= time.time()-path.stat().st_mtime <= 420:
+            return None
+        report = json.loads(path.read_bytes())
+        if (isinstance(report,dict) and isinstance(report.get("checks"),dict)
+                and report.get("boot_id") and report["boot_id"] == _boot_id()):
+            return report
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        return None
 
 
 def origin_healthy(config):
-    # Read the independent startup probe. A responsive database alone is insufficient.
-    path = Path(config["boot_report"])
     try:
-        if not 0 <= time.time()-path.stat().st_mtime <= 420:
-            return False
-        boot = subprocess.check_output(["/usr/sbin/sysctl","-n","kern.bootsessionuuid"],text=True,timeout=5).strip()
-        report = json.loads(path.read_bytes())
-        if report["boot_id"] != boot or not report["tunnels_up"] or not all(
+        report = boot_report(config["boot_report"])
+        if not report or not report.get("tunnels_up") or not all(
             report["checks"].get(k)=="ok" for k in ("services","mounts","nas","redis","lan","pdf")):
             return False
         with httpx.Client(timeout=8, trust_env=False, follow_redirects=False) as client:
             response = client.get("https://books.winstonmo.com/api/ready/", headers={"Cache-Control":"no-cache"})
             info = response.json()
-            return response.status_code==200 and info.get("status")=="ready" and info.get("database") is True and (
+            return response.status_code==200 and isinstance(info,dict) and info.get("status")=="ready" and info.get("database") is True and (
                 info.get("pending_migrations")==0 and info.get("service")=="social-theory-library-api")
     except (OSError, ValueError, KeyError, httpx.HTTPError, subprocess.SubprocessError):
         return False
@@ -143,6 +158,9 @@ def synchronize(config,key,*,query=None,storage=None,ready=origin_healthy,render
         return {"state":"paused"}
     selected = selection(config)
     restrict(query,selected)
+    if (budget.root()/INSTALL).is_file():
+        with budget.lock("sync",wait=False):
+            confirm_install(before["epoch"])
     if before["pending"]:
         return {"state":"origin-writing"}
     if not ready(config):
@@ -164,18 +182,26 @@ def synchronize(config,key,*,query=None,storage=None,ready=origin_healthy,render
     require(cursor==before["last"])
     window = before["clock"] // 86400
     stamp = digest([release,selected.public,window])
-    fingerprint = digest([stamp,selected.private,config["database_id"]])
+    fingerprint = digest([release,selected.public,selected.private,config["database_id"]])
+    refresh_only = False
     if mode in ("prepared","stale") and before["fingerprint"]==fingerprint and before["valid_until"]>before["clock"]+86400:
         result = _unchanged(query,before,release,selected,storage)
-        if result:
+        # Midnight alone must not disarm the last good copy for a multi-minute
+        # rebuild. A real writer or outage can still win the conditional update.
+        refresh_only = (result is not None and result["state"]=="current"
+                        and (before["valid_until"]-604800)//86400 != window)
+        if result and not refresh_only:
             return result
-    if mode=="prepared":
+    if mode=="prepared" and not refresh_only:
         changed = query("UPDATE continuity_state SET mode='stale' WHERE singleton=1 AND release=? AND epoch=? "
                         "AND mode='prepared' AND revision=? RETURNING mode",[release,before["epoch"],before["revision"]])
         if not changed:
             return {"state":"changed"}
         before["mode"]="stale"
     folder = render(config, stamp)
+    after = state(query,release)
+    if any(after[k]!=before[k] for k in ("mode","epoch","revision","pending","last")):
+        return {"state":"changed"}
     with tempfile.TemporaryDirectory(dir=budget.root()) as scratch:
         batch = Objects(scratch)
         cache = budget.root() / "continuity-history.json"
@@ -192,13 +218,17 @@ def synchronize(config,key,*,query=None,storage=None,ready=origin_healthy,render
             check = selection(config)
             if (check.private,check.public)!=(selected.private,selected.public):
                 restrict(query,check)
+                if refresh_only:
+                    query("UPDATE continuity_state SET mode='stale' WHERE singleton=1 AND mode='prepared' "
+                          "AND release=? AND epoch=? AND revision=?", [release,before["epoch"],before["revision"]])
                 return {"state":"changed"}
             if status!="ready":
                 return {"state":status}
             if not ready(config):
                 return {"state":"origin-unhealthy"}
+            prepare_install(batch,payload["epoch"])
             if not activate(query,release,before,fingerprint,payload,cursor):
                 return {"state":"changed"}
-            committed(batch,payload["epoch"])
+            confirm_install(payload["epoch"])
         return {"state":"returned" if mode=="cloud" else "prepared", "cursor":cursor,
                 "grants":len(payload["grants"]), "public":len(payload["public"]), "pdfs":len(batch.pdfs)}

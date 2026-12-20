@@ -12,7 +12,7 @@ const json = f => JSON.parse(read(f));
 const requests = [], misses = [], escape = [];
 const output=process.argv[4] && path.resolve(process.argv[4]);
 const integrated=process.env.STL_EXERCISE_RECORDS==="1";
-let live=false, onlineWrites=0;
+let live=false, storageDown=false, onlineWrites=0;
 const files={};
 if(output) fs.mkdirSync(output,{mode:0o700});
 async function storeObject(bucket,key,value,type) {
@@ -40,6 +40,8 @@ const mf = new Miniflare(convertV4MiniflareOptions({cf:false,workers:[
      requests.push(u.pathname);
      if(integrated && live){
        if(r.method==="POST"){onlineWrites++;return new Response(null,{status:504});}
+       if(storageDown && u.pathname==="/api/ready/" && r.headers.get("x-stl-storage-probe")==="1")
+         return Response.json({status:"not_ready",database:true,pending_migrations:0},{status:503});
        return Response.json({status:"ready",database:true,pending_migrations:0});
      }
      return new Response(null,{status:502});
@@ -92,18 +94,21 @@ async function takeover(){
   assert.equal((await mf.dispatchFetch(origin+"/home")).status,502);
   assert.equal(await state(),"stale");
   await db.prepare("UPDATE continuity_state SET mode='prepared',valid_until=unixepoch()+600").run();
+  // Database and web service remain healthy. Only the storage probe reports a failure.
+  live=true; storageDown=true;
+  assert.equal((await mf.dispatchFetch(origin+"/api/ready/")).status,200);
   requests.length=0;
   assert.equal((await mf.dispatchFetch(origin+"/home")).status,200);
   assert.equal(await state(),"cloud");
   assert.deepEqual(requests,["/api/ready/"]);
   requests.length=0;
-  live=true;
+  storageDown=false;
   assert.equal((await post()).status,401);
   assert.equal(onlineWrites,1);
   assert.equal(await state(),"cloud");
   assert.deepEqual(requests,[]);
   live=false;
-  console.log("Takeover: unprepared, dirty and expired blocked; cloud remained sole writer after origin recovery");
+  console.log("Takeover: unprepared, dirty and expired blocked; NAS-only failure took over; cloud remained sole writer after origin recovery");
 }
 
 async function render(routes) {

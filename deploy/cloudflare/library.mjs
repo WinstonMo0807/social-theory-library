@@ -80,7 +80,8 @@ async function standby(req,url,env,origin){
   if(state.fresh){
     try{
       const r=await origin(new Request(url.origin+"/api/ready/",{
-        redirect:"manual",signal:AbortSignal.timeout(3000),headers:{accept:"application/json"}}));
+        redirect:"manual",signal:AbortSignal.timeout(3000),
+        headers:{accept:"application/json","cache-control":"no-cache","x-stl-storage-probe":"1"}}));
       down=outage(r.status);
       await r.body?.cancel().catch(()=>{});
     }catch{down=true;}

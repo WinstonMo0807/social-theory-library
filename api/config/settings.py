@@ -1061,10 +1061,13 @@ STL_CONTINUITY_PULL_FILE = os.getenv("STL_CONTINUITY_PULL_FILE", "").strip()
 STL_CONTINUITY_PINS = env_bool("STL_CONTINUITY_PINS", False)
 STL_CONTINUITY_OTHER_BYTES = int(os.getenv("STL_CONTINUITY_OTHER_BYTES", "0"))
 STL_CONTINUITY_SYNC_FILE = os.getenv("STL_CONTINUITY_SYNC_FILE", "").strip()
+STL_CONTINUITY_BOOT_REPORT = os.getenv("STL_CONTINUITY_BOOT_REPORT", "").strip()
 if STL_CONTINUITY_SYNC_FILE or STL_CONTINUITY_PULL_FILE:
     CELERY_BEAT_SCHEDULE["recover-continuity"] = {
         "task": "distribution.tasks.recover_continuity", "schedule": 120,
-        "options": {"queue": "celery", "expires": 110},
+        # The existing two-slot R2 worker can keep serving imports while a
+        # file-locked sync runs. Do not occupy the Mac's only general worker.
+        "options": {"queue": R2_STAGING_TASK_QUEUE if STL_CONTINUITY_SYNC_FILE else "celery", "expires": 110},
     }
 if STL_EDGE_STATE:
     CELERY_IMPORTS += ("catalog.intelligent_queue",)

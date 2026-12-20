@@ -53,6 +53,16 @@ def readiness_state():
 def ready(request):
     state = readiness_state()
     state.update({"scope": "infrastructure_database_and_schema", "application_functional": "not_evaluated", "external_access": "not_evaluated"})
+    # Only the standby gateway asks for storage. Normal readiness is an input
+    # to the boot checker itself and must not depend on the checker's output.
+    if settings.STL_CONTINUITY_BOOT_REPORT and request.headers.get("X-STL-Storage-Probe") == "1":
+        from distribution.continuity_sync import boot_report
+        report = boot_report(settings.STL_CONTINUITY_BOOT_REPORT)
+        if not report or any(report["checks"].get(k) != "ok" for k in ("mounts","nas")):
+            state["status"] = "not_ready"
+        state["scope"] = "infrastructure_database_schema_and_storage"
+        return JsonResponse(state, status=200 if state["status"] == "ready" else 503,
+                            headers={"Cache-Control":"no-store", "Vary":"X-STL-Storage-Probe"})
     return JsonResponse(state, status=200 if state["status"] == "ready" else 503)
 
 

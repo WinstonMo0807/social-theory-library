@@ -1,3 +1,7 @@
+## 2026 年 12 月 20 日　原站重启后的同步与切回（本地候选）
+
+新增源站 API 可选 STL_CONTINUITY_BOOT_REPORT，指向与任务相同的本机开机报告。受管同步使用已有 R2 中转队列。Mac 使用 beat-lan 和 r2-staging，后者取 ingestion 角色配置。独立队列演练通过，生产进程、配置、路由和数据未变。见[复核记录](../deploy/cloudflare/continuity/README.md)。
+
 ## 2026 年 12 月 20 日　原站自动同步、切回和 R2 共用（本地候选）
 
 候选调度器读取私有 STL_CONTINUITY_SYNC_FILE 后才投递任务。应先统一轮换、上传和同步进程的 R2 容量规则，核对其他桶用量，再配置新 D1、原站入口和内部服务。Mac 开机报告与公网就绪探测只读通过。D1 安装及 R2 写入限本地模拟器，未向云端部署，未改生产调度、路由和系统服务。见[规则与验证记录](../deploy/cloudflare/continuity/README.md)。

@@ -25,6 +25,7 @@ def _load(name):
 MAX_OBJECTS = 256
 INDEX = "continuity-objects.json"
 READERS = "continuity-readers.json"
+INSTALL = "continuity-install.json"
 
 
 def collect_retired(client, epoch, *, exclude=()):
@@ -124,13 +125,24 @@ def materialize(client, batch, epoch):
     return "copying-objects" if len(todo)>MAX_OBJECTS else "ready"
 
 
-def committed(batch, epoch):
-    """Run after a confirmed CAS. Unpin retired PDFs but never delete them here."""
-    pins = {k:a.byte_size for k,a in batch.pdfs.items()}
-    budget.save("continuity-protected.json", pins)
-    budget.save("continuity-reservation.json", {"bytes":0})
+def prepare_install(batch, epoch):
+    """Write a durable intent *before* D1 may install a version and lose its reply."""
     active = set(batch.files) | set(batch.reused) | {row["hash"] for row in batch.history.values()}
-    # Keep a grace period for reads already in progress. Only our own immutable blobs qualify.
+    budget.save(INSTALL, {"epoch":epoch, "pins":{k:a.byte_size for k,a in batch.pdfs.items()},
+                         "active":sorted(active)})
+
+
+def confirm_install(epoch):
+    """Idempotent under the rotation lock. Never unpin on an ambiguous result."""
+    plan = _load(INSTALL)
+    if not epoch or plan.get("epoch") != epoch:
+        return
+    active = set(plan["active"])
+    pins = plan["pins"]
+    for key in active:
+        _key(key)
+    current = budget.protected()
+    require(all(current.get(k)==size for k,size in pins.items()))
     previous = _load(INDEX).get("objects", {})
     now = int(time.time())
     keep = {k:0 for k in active}
@@ -138,3 +150,6 @@ def committed(batch, epoch):
         if digest not in active:
             keep[digest] = retired or now
     budget.save(INDEX, {"epoch":epoch, "objects":keep})
+    budget.save("continuity-protected.json", pins)
+    budget.save("continuity-reservation.json", {"bytes":0})
+    _path(INSTALL).unlink()

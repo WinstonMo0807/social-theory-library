@@ -76,7 +76,7 @@ def apply_record(row, key):
     return True
 
 
-def run_query(*, account_id, database_id, token, sql, params, transport=None):
+def run_query(sql, params, *, account_id, database_id, token, transport=None):
     require(re.fullmatch("[0-9a-f]{32}", account_id) and token)
     endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/d1/database/{UUID(database_id)}/query"
     with httpx.Client(transport=transport, timeout=20, trust_env=False, follow_redirects=False) as client:
