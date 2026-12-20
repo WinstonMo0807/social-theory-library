@@ -35,9 +35,26 @@ export async function serverRequest<T>(path: string, options: { forwardSession?:
     const value = (await cookies()).get(name)?.value;
     if (value && !/[;\r\n]/.test(value)) sessionCookie = `${name}=${value}`;
   }
+  if (process.env.STL_PUBLISHED_READS === "1") {
+    const { env } = await import("cloudflare:workers");
+    const workDetail = Boolean(sessionCookie && /^\/catalog\/works\/[\w.%~-]+\/$/.test(path));
+    const privateRead = workDetail || path === "/auth/me/" || /^\/catalog\/assets\/[a-f0-9-]{36}\/manifest\/$/.test(path);
+    const service = (privateRead ? env.STL_RECORDS : env.STL_CATALOG) as Fetcher | undefined;
+    if (!service || (!privateRead && !path.startsWith("/catalog/"))) throw new ServerApiError(503, path);
+    // Never send a user cookie to the anonymous catalogue or the origin token to either binding.
+    const host = workDetail ? "https://catalog-reader.invalid" : privateRead ? "https://books.winstonmo.com" : "https://catalog.invalid";
+    const result = await service.fetch(`${host}/api${path}`, {
+      redirect: "manual",
+      headers: privateRead && sessionCookie ? { cookie: sessionCookie } : {},
+    });
+    if (!result.ok) throw new ServerApiError(result.status, path);
+    return result.json() as Promise<T>;
+  }
   const response = await fetch(`${SERVER_API}${path}`, {
     cache: "no-store",
-    redirect: "error",
+    // workerd rejects "error". Manual also prevents following redirects and
+    // the response.ok check below rejects every 3xx before parsing its body.
+    redirect: "manual",
     signal: AbortSignal.timeout(options.timeoutMs ?? 45000),
     headers: {
       accept: "application/json",

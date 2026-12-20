@@ -1,3 +1,9 @@
+import hashlib
+import hmac
+import re
+import secrets
+import time
+
 from django.conf import settings
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -60,6 +66,7 @@ class RegistrationOutput(UserSerializer):
 
 
 class AuthEntryOutput(serializers.Serializer):
+    passkey_enrollment = serializers.BooleanField(required=False)
     csrf_ready = serializers.BooleanField()
     password_login = serializers.BooleanField()
     remember_days = serializers.IntegerField()
@@ -86,6 +93,15 @@ class RegisterView(AuthEntryView):
             "账户已创建。请使用邮箱或用户名和密码登录。"}, status=status.HTTP_201_CREATED)
 
 
+def passkey_enrollment(request):
+    key = settings.STL_PASSKEY_ENROLLMENT_KEY
+    return (bool(re.fullmatch("[0-9a-f]{64}", key)) and key != settings.SECRET_KEY
+            and request.is_secure() and request.get_host() == "books.winstonmo.com"
+            and settings.JWT_COOKIE_AUTH_ENABLED and not settings.JWT_RETURN_TOKENS_IN_BODY
+            and settings.JWT_ACCESS_COOKIE_NAME == "stl_access" and settings.JWT_REFRESH_COOKIE_NAME == "stl_refresh"
+            and settings.SESSION_COOKIE_SECURE and not getattr(request, "library_trusted_lan_http", False))
+
+
 class LoginView(AuthEntryView):
     throttle_scope = "login"
 
@@ -93,6 +109,7 @@ class LoginView(AuthEntryView):
     def get(self, request):
         expose_csrf_cookie(request)
         return Response({"csrf_ready": True, "password_login": True,
+            **({"passkey_enrollment": True} if passkey_enrollment(request) else {}),
             "remember_days": settings.SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"].days,
             "recovery_mode": "email_link", "recovery_minutes": 1440, "email_delivery_available": email_links.mail_available()})
 
@@ -118,6 +135,15 @@ class LoginView(AuthEntryView):
         from django.middleware.csrf import rotate_token
         rotate_token(request)
         expose_csrf_cookie(request)
+        if payload["bind_passkey"] and passkey_enrollment(request):
+            # A short one-use proof for the signed-in account, bound to this exact access cookie.
+            digest = hashlib.sha256(payload["access"].encode()).hexdigest()
+            fields = ".".join(("v1", str(payload["user"]["id"]), str(payload["generation"]),
+                               str(int(time.time()) + 120), secrets.token_hex(16), digest))
+            signature = hmac.digest(bytes.fromhex(settings.STL_PASSKEY_ENROLLMENT_KEY),
+                                    fields.encode(), "sha256").hex()
+            response.set_cookie("__Host-stl_bind", fields + "." + signature, max_age=120,
+                                secure=True, httponly=True, samesite="Strict", path="/")
         return response
 
 

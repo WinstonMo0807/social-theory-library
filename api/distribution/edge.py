@@ -206,6 +206,34 @@ def choose(weights, copies, ready, capacity=budget.HOT_BYTES):
     return chosen
 
 
+def continuity_copies(weights, copies, manifest):
+    """Keep enrolled reading copies in the existing private bucket, even with no recent reads."""
+    if not settings.STL_CONTINUITY_PINS:
+        return choose(weights, copies, manifest)
+    from .views import _reader_file_asset
+    pins = budget.load("continuity-pins.json")
+    if not pins or len(pins) > 2000 or not all(isinstance(v, str) and DIGEST.fullmatch(v) for v in pins.values()):
+        raise budget.BudgetUnavailable("离线阅读清单不完整。")
+    current = Asset.objects.filter(active_asset_q(asset_prefix=""), pk__in=pins, is_current=True,
+        access_status__in=["public", "registered"]).select_related("edition__active_catalog_revision__document_revision")
+    selected = {}
+    count = 0
+    for asset in current:
+        revision = asset.edition.active_catalog_revision
+        if (not eligible(asset, asset) or pins.get(str(asset.pk)) != asset.sha256
+                or revision.reader_asset_id != asset.pk or not revision.document_revision_id
+                or revision.document_revision.source_checksum != asset.sha256 or _reader_file_asset(asset)[0] != asset):
+            raise budget.BudgetUnavailable("阅读文件或版本已变更，须核对授权清单。")
+        selected[asset.sha256] = asset
+        count += 1
+    if count != len(pins):
+        raise budget.BudgetUnavailable("离线阅读清单中有版本已不可用。")
+    if sum(item.byte_size for item in selected.values()) > budget.offline_limit():
+        raise budget.BudgetUnavailable("离线阅读清单超过预留容量。")
+    selected.update(choose(weights, {k:v for k,v in copies.items() if k not in selected}, manifest))
+    return selected
+
+
 def put(client, asset):
     """One immutable object, no multipart remnants. Read the NAS once and verify before writing."""
     checksum = sha256()
@@ -233,19 +261,32 @@ def reconcile(*, apply=False):
     from ingestion.services.r2_staging import r2_client
     with budget.lock("sync", wait=False):
         client = r2_client()
-        hot, stage, pending = budget.inventory(client)
-        if any(not OBJECT.fullmatch(k) for k in hot) or sum(stage.values()) > budget.STAGE_BYTES:
+        objects, stage, pending = budget.inventory(client)
+        budget.check_protection(objects)
+        pins = budget.protected()
+        if sum(stage.values()) > budget.STAGE_BYTES:
             raise budget.BudgetUnavailable("发现未托管对象或中转超限。")
         manifest = budget.load("ready.json")
         weights, copies = candidates()
-        selected = choose(weights, copies, manifest)
+        if settings.STL_CONTINUITY_PINS:
+            selected = continuity_copies({}, {}, manifest)
+            pins.update({k: a.byte_size for k, a in selected.items()})
+        else:
+            selected = {}
+        hot, offline = budget.partition(objects, pins)
+        projected = {**offline, **{key(k): size for k, size in pins.items()}}
+        capacity = budget.capacity(sum(projected.values()), budget.promised_space())
+        selected.update(choose(weights, {k:v for k,v in copies.items() if k not in pins}, manifest, capacity))
         keep = {k: a.byte_size for k, a in selected.items()
-                if hot.get(key(k)) == a.byte_size == manifest.get(k)}
+                if objects.get(key(k)) == a.byte_size == manifest.get(k)}
+        keep.update({k: size for k, size in pins.items() if objects.get(key(k)) == size == manifest.get(k)})
         stale = set(hot) - {key(k) for k in keep}
         added = 0
         if apply:
             if not settings.STL_EDGE_PDF:
                 raise budget.BudgetUnavailable("未启用阅读副本。")
+            if pins:
+                budget.save("continuity-protected.json", pins)
             budget.save("ready.json", keep)
             # Delete only objects previously created by this manager. Never a staging object.
             for object_key in sorted(stale):
@@ -259,7 +300,9 @@ def reconcile(*, apply=False):
                 for digest, asset in selected.items():
                     if digest in keep:
                         continue
-                    if added >= 4 or sum(keep.values()) + asset.byte_size > budget.HOT_BYTES:
+                    if added >= 4:
+                        break
+                    if digest not in pins and sum(v for k,v in keep.items() if k not in pins) + asset.byte_size > capacity:
                         break
                     put(client, asset)
                     keep[digest] = asset.byte_size
@@ -269,5 +312,8 @@ def reconcile(*, apply=False):
                 match = re.fullmatch(r"heat-(\d+)(?:-[a-f0-9])?\.json", f.name)
                 if match and int(match.group(1)) <= budget.today()-WINDOW:
                     f.unlink(missing_ok=True)
+        hot_used = sum(v for k,v in keep.items() if k not in pins)
         return dict(applied=apply, eligible=len(copies), selected=len(selected), stale=len(stale),
+                    hot_capacity=capacity, hot_bytes=hot_used, borrowed_bytes=max(0,hot_used-budget.HOT_BYTES),
+                    offline_bytes=sum(offline.values()),
                     added=added, ready=len(keep), ready_bytes=sum(keep.values()), multipart=len(pending))

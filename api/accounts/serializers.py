@@ -253,6 +253,7 @@ class LoginSerializer(serializers.Serializer):
     email = serializers.CharField(max_length=254)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
     remember_me = serializers.BooleanField(default=True)
+    bind_passkey = serializers.BooleanField(default=False, write_only=True)
 
     def validate(self, attrs):
         identity = attrs["email"].strip()
@@ -278,6 +279,8 @@ class LoginSerializer(serializers.Serializer):
             "refresh": str(refresh),
             "user": UserSerializer(authenticated).data,
             "remember_session": attrs["remember_me"],
+            "bind_passkey": attrs["bind_passkey"],
+            "generation": authenticated.token_version,
         }
 
 

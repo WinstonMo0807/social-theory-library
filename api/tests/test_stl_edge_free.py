@@ -94,9 +94,9 @@ def test_2000_pdfs_fit_free():
     copies={str(n):SimpleNamespace(kind="ocr_pdf", byte_size=27473000) for n in range(2000)}
     ranked={str(n):(n+1)*1_000_000 for n in range(2000)}
     chosen=edge.choose(ranked,copies,{})
-    assert len(chosen)==289 and "1999" in chosen and "0" not in chosen
+    assert len(chosen)==218 and "1999" in chosen and "0" not in chosen
     assert sum(x.byte_size for x in chosen.values()) <= budget.HOT_BYTES
-    assert budget.HOT_BYTES + budget.STAGE_BYTES < 10**10
+    assert (budget.STAGE_BYTES, budget.HOT_BYTES, budget.OFFLINE_BYTES) == (10**9, 6*10**9, 3*10**9)
 
 
 @pytest.mark.django_db

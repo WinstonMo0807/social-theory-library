@@ -3104,11 +3104,15 @@ class PublicPageContentView(APIView):
         document_revision_id = Asset.objects.filter(
             active_document_q(asset_prefix=""), pk=asset.pk, edition__active_catalog_revision__document_revision__asset_id=asset.pk,
         ).values_list("edition__active_catalog_revision__document_revision_id", flat=True).first()
+        return Response(self.page_data(page, document_revision_id))
+
+    @staticmethod
+    def page_data(page, document_revision_id):
         text_available = document_revision_id is not None
         from catalog.services.page_label_metadata import structured_page_labels
-        return Response(
+        return (
             {
-                "asset_id": str(asset.id),
+                "asset_id": str(page.asset_id),
                 "document_revision_id": str(document_revision_id) if document_revision_id else None,
                 "page_id": str(page.id),
                 "page_index": page.index,
@@ -3135,7 +3139,8 @@ class PublicPageContentView(APIView):
                         **locator_geometry(block.bbox, page.geometry),
                         "confidence": block.confidence,
                     }
-                    for block in page.blocks.exclude(block_type__in=["header", "footer"])
+                    for block in (page.visible_blocks if hasattr(page, "visible_blocks")
+                                  else page.blocks.exclude(block_type__in=["header", "footer"]))
                 ] if text_available else [],
             }
         )

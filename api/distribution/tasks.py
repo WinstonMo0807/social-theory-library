@@ -20,6 +20,23 @@ from .backup_snapshot import capture_backup_snapshot
 from .services import sync_asset_to_cloud
 
 
+@shared_task(ignore_result=True, soft_time_limit=1200, time_limit=1230)
+def recover_continuity():
+    from .continuity import run_pull
+    try:
+        if settings.STL_CONTINUITY_SYNC_FILE:
+            result = run_pull(settings.STL_CONTINUITY_SYNC_FILE, sync=True)
+            if result.get("state") == "waiting-for-rotation" and settings.STL_EDGE_PDF:
+                # The reservation is durable and the sync lock has been released.
+                # Use the existing manager now instead of waiting up to half an hour.
+                rotate_private_copies()
+            return result
+        return run_pull(settings.STL_CONTINUITY_PULL_FILE)
+    except Exception as exc:
+        # Never print a private payload, credentials or an upstream exception message in worker logs.
+        raise RuntimeError(f"离线改动同步中止，下一轮从已提交位置恢复。{type(exc).__name__}") from None
+
+
 @shared_task(ignore_result=True, soft_time_limit=360, time_limit=420)
 def rotate_private_copies():
     if settings.STL_EDGE_PDF:

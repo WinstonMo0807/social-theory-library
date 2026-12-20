@@ -1,6 +1,7 @@
 """Single Mac shared by Gunicorn/Celery. Do not put counters on a NAS or in a user session."""
 import json
 import os
+import re
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -14,9 +15,12 @@ class BudgetUnavailable(RuntimeError):
     pass
 
 
-# Decimal GB. Leave room for object metadata, part overhead and billing rounding.
-HOT_BYTES = 7_950_000_000
-STAGE_BYTES = 1_980_000_000
+# Decimal GB. Upload staging is isolated. Only evictable hot copies can borrow idle reserve.
+HOT_BYTES = 6_000_000_000
+STAGE_BYTES = 1_000_000_000
+OFFLINE_BYTES = 3_000_000_000
+OFFLINE_PREFIX = "continuity-v1/"
+OFFLINE_OBJECT = re.compile(r"continuity-v1/[a-f0-9]{64}")
 DAILY_AI = 160
 PER_ADMIN = 40
 
@@ -79,9 +83,15 @@ def reserve(kind, amount=1, *, actor=None, observe=False):
                 raise ValueError("Missing administrator")
             who = "admin:" + str(actor)
             remaining = min(DAILY_AI - row.get(kind, 0), PER_ADMIN - row.get(who, 0))
+            if row.get("ai_stop"):
+                remaining = 0
+            if row.get("dialog"):
+                from .intelligent_budget import _read
+                remaining = min(remaining, _read(actor)[-1])
+            remaining = max(0, remaining)
         else:
-            # A includes presigned parts with retry allowance. Worker is separately
-            # limited to 1 GET per invocation on Workers Free (<=3.1M/month).
+            # Presigned parts include a retry allowance. Worker bindings do not go
+            # through this ledger and must be included in account-wide monitoring.
             remaining = {"a": 400000, "b": 1000000}[kind] - sum(r.get(kind, 0) for r in buckets.values())
         if observe:
             return max(0, remaining)
@@ -109,6 +119,61 @@ def charge_s3(request, **kwargs):
         raise R2UploadCapacityError("R2 额度暂时不可用，请选择书库中转。") from exc
 
 
+def offline_limit():
+    other = getattr(settings, "STL_CONTINUITY_OTHER_BYTES", 0)
+    if type(other) is not int or not 0 <= other <= OFFLINE_BYTES:
+        raise BudgetUnavailable("其他桶用量配置无效。")
+    return OFFLINE_BYTES - other
+
+
+def capacity(offline_bytes, promised=0):
+    """Only count physically distinct objects. Promised includes the next release in progress."""
+    limit = offline_limit()
+    if not 0 <= max(offline_bytes, promised) <= limit or min(offline_bytes, promised) < 0:
+        raise BudgetUnavailable("离线必需数据超过可用额度，保留上次完整版本。")
+    return HOT_BYTES + limit - max(offline_bytes, promised)
+
+
+def promised_space():
+    path = root() / "continuity-reservation.json"
+    value = load(path.name)["bytes"] if path.exists() else 0
+    if type(value) is not int or value < 0:
+        raise BudgetUnavailable("离线预留容量无效。")
+    return value
+
+
+def protected():
+    """Durable protection survives a restart, a disabled sync job and a partial publish."""
+    path = root() / "continuity-protected.json"
+    pins = load(path.name) if path.exists() else {}
+    if any(not re.fullmatch("[a-f0-9]{64}", k) or type(v) is not int or v <= 0 for k,v in pins.items()):
+        raise BudgetUnavailable("离线保护清单无效。")
+    return pins
+
+
+def partition(objects, pins=None):
+    pins = protected() if pins is None else pins
+    hot, offline = {}, {}
+    for name, size in objects.items():
+        pdf = re.fullmatch(r"reading-v1/([a-f0-9]{64})\.pdf", name)
+        if not pdf and not OFFLINE_OBJECT.fullmatch(name):
+            raise BudgetUnavailable("发现未计入预算的对象。")
+        if type(size) is not int or size < 0:
+            raise BudgetUnavailable("对象大小无效。")
+        if pdf and pdf[1] in pins and size != pins[pdf[1]]:
+            raise BudgetUnavailable("离线副本大小不符。")
+        target = hot if pdf and pdf[1] not in pins else offline
+        target[name] = size
+    return hot, offline
+
+
+def check_protection(objects):
+    if not (root() / "continuity-protected.json").exists() and (
+            any(OFFLINE_OBJECT.fullmatch(k) for k in objects) or
+            (root() / "continuity-reservation.json").exists()):
+        raise BudgetUnavailable("离线保护清单丢失，暂停轮换和写入。")
+
+
 def inventory(client):
     """Account deployment has one private bucket. Reject unknown prefixes and orphan uploads."""
     bucket = settings.R2_BUCKET
@@ -120,7 +185,7 @@ def inventory(client):
         for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket):
             for entry in page.get("Contents", []):
                 key = entry["Key"]
-                if key.startswith("reading-v1/"):
+                if key.startswith("reading-v1/") or OFFLINE_OBJECT.fullmatch(key):
                     hot[key] = entry["Size"]
                 elif key.startswith("staging/"):
                     staging[key] = entry["Size"]
@@ -161,7 +226,10 @@ def check_staging(file_size, client):
                 continue
             stage[key] = max(size, stage.get(key, 0))
             uploads.discard((key, upload))
-        if uploads or sum(hot.values()) > HOT_BYTES or sum(stage.values()) + file_size > STAGE_BYTES:
+        check_protection(hot)
+        hot, offline = partition(hot)
+        if (uploads or sum(hot.values()) > capacity(sum(offline.values()))
+                or sum(stage.values()) + file_size > STAGE_BYTES):
             raise BudgetUnavailable("中转容量不足或存在待核对的分片。")
     except Exception as exc:
         raise R2UploadCapacityError("暂时无法在免费容量内接收，请稍后继续或选择书库中转。") from exc

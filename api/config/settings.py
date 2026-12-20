@@ -379,6 +379,8 @@ JWT_RETURN_TOKENS_IN_BODY = env_bool(
 )
 JWT_ACCESS_COOKIE_NAME = os.getenv("JWT_ACCESS_COOKIE_NAME", "stl_access")
 JWT_REFRESH_COOKIE_NAME = os.getenv("JWT_REFRESH_COOKIE_NAME", "stl_refresh")
+# Optional proof of a fresh password login. Never reuse the Django signing key.
+STL_PASSKEY_ENROLLMENT_KEY = os.getenv("STL_PASSKEY_ENROLLMENT_KEY", "")
 
 CELERY_BROKER_URL = os.getenv(
     "CELERY_BROKER_URL",
@@ -1055,6 +1057,15 @@ def _intake_setting(env, filename):
 
 STL_INTELLIGENT_URL = _intake_setting("STL_INTELLIGENT_URL", "ai-url")
 STL_INTELLIGENT_SECRET = _intake_setting("STL_INTELLIGENT_SECRET", "ai-signing")
+STL_CONTINUITY_PULL_FILE = os.getenv("STL_CONTINUITY_PULL_FILE", "").strip()
+STL_CONTINUITY_PINS = env_bool("STL_CONTINUITY_PINS", False)
+STL_CONTINUITY_OTHER_BYTES = int(os.getenv("STL_CONTINUITY_OTHER_BYTES", "0"))
+STL_CONTINUITY_SYNC_FILE = os.getenv("STL_CONTINUITY_SYNC_FILE", "").strip()
+if STL_CONTINUITY_SYNC_FILE or STL_CONTINUITY_PULL_FILE:
+    CELERY_BEAT_SCHEDULE["recover-continuity"] = {
+        "task": "distribution.tasks.recover_continuity", "schedule": 120,
+        "options": {"queue": "celery", "expires": 110},
+    }
 if STL_EDGE_STATE:
     CELERY_IMPORTS += ("catalog.intelligent_queue",)
     CELERY_BEAT_SCHEDULE["stl-intelligent-review"] = {
