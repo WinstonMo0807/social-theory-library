@@ -151,13 +151,13 @@ async function render(routes) {
   return paths;
 }
 
-async function verifyRoutes(routes) {
+async function verifyRoutes(routes,expectedSource="published") {
   const failures=[];
   for(const uri of routes){
     const r=await mf.dispatchFetch(origin+uri);
     const s=await r.text();
     const error=s.match(/这部分内容没有正常载入|暂时无法展示书目|延伸阅读暂时无法读取|当前无法读取公开路径|阅读路径暂时无法读取|暂时无法加载|载入失败|"digest":"[0-9]+"/);
-    if(r.status!==200 || r.headers.get("x-stl-source")!=="published" || error ||
+    if(r.status!==200 || r.headers.get("x-stl-source")!==expectedSource || error ||
         (uri.includes(".rsc") ? !s.includes(':I[') : !s.includes("社会理论书库"))){
       failures.push([uri,r.status,error?.[0],s.length]);
     }
@@ -254,8 +254,12 @@ async function browserCheck(routes) {
     await seed();
     const routes=json("routes.json");
     const views=await render(routes);
+    // Original, anonymous client-rendered frames only. Account contents and
+    // staff actions still require an authenticated request to the record service.
+    const frames=await render(["/login","/login?next=%2Faccount","/account","/account/notes","/admin/library"]);
     if(integrated)await takeover();
     await verifyRoutes(views);
+    if(integrated)await verifyRoutes(frames,"published-shell");
     if(process.env.STL_RENDER_ONLY!=="1")await browserCheck(routes);
     assert.deepEqual(escape,[]);
     if(output){

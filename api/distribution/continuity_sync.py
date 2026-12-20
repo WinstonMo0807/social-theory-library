@@ -11,6 +11,7 @@ import time
 
 from django.conf import settings
 import httpx
+from catalog.services.work_editor import WorkflowEditConflict
 
 from . import edge_budget as budget
 from .continuity import pull_batch, require, run_query
@@ -169,7 +170,18 @@ def synchronize(config,key,*,query=None,storage=None,ready=origin_healthy,render
         return {"state":"origin-unhealthy"}
     cursor = before["covered"]
     if mode=="cloud":
-        result = pull_batch(**connection,key=key,query_fn=query)
+        try:
+            result = pull_batch(**connection,key=key,query_fn=query)
+        except WorkflowEditConflict:
+            # Never treat a reader receipt as proof the entire journal is durable.
+            # Once the conflict is resolved, the main pass verifies fingerprints
+            # and acknowledges these operations without applying them twice.
+            if before["healthy"]:
+                query("UPDATE continuity_state SET healthy=0 WHERE singleton=1 AND release=? "
+                      "AND mode='cloud' AND epoch=?", [release,before["epoch"]])
+            reading = pull_batch(**connection,key=key,query_fn=query,reading_only=True)
+            return {"state":"draft-conflict", "reading_cursor":reading["cursor"],
+                    "applied":reading["applied"], "received":reading["received"]}
         cursor = result["cursor"]
         if cursor != before["last"]:
             return {"state":"catching-up", **result}

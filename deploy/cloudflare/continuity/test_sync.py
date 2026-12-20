@@ -624,6 +624,40 @@ def test_reader_operations(managed):
 
 
 @pytest.mark.django_db
+def test_draft_conflict_does_not_block_readers_or_authorize_return(managed):
+    from ingestion.models import AuditEvent
+    from reading.models import Bookmark, SavedItem
+    m=managed
+    assert m.tick()=="prepared"
+    original=m.work.updated_at
+    m.work.title="馆内已改"
+    m.work.save(update_fields=["title","updated_at"])
+    m.send(url="/home")
+    editor,reader=m.editor(),m.login()
+    path=f"catalog/admin/library/works/{m.work.pk}/"
+    version=m.api(editor,path+"?edition="+str(m.edition.pk))["editing"]["edit_version"]
+    m.api(editor,path+"edits/",body={"edition_id":str(m.edition.pk),"request_id":str(uuid4()),
+          "edit_version":version,"sections":{"work":{"title":"离线草稿"}}})
+    m.api(reader,"reading/saved/",201,body={"work":str(m.work.pk)})
+    assert m.tick()=="draft-conflict"
+    assert SavedItem.objects.filter(user=m.reader_user,work=m.work).count()==1
+    m.api(reader,"reading/bookmarks/",201,body={"asset":str(m.asset.pk),"page":str(m.pages[0].pk),"label":"保留"})
+    assert m.tick()=="draft-conflict"
+    assert m.tick()=="draft-conflict"
+    assert not AuditEvent.objects.filter(action="continuity.cursor").exists()
+    assert not EditorialRevision.objects.filter(target_id=m.work.pk,status="draft").exists()
+    assert Work.objects.get(pk=m.work.pk).title=="馆内已改"
+    assert Bookmark.objects.get(user=m.reader_user).label=="保留"
+    assert m.query("SELECT mode,covered,healthy FROM continuity_state")==[{"mode":"cloud","covered":0,"healthy":0}]
+    # Restore the exact fixture baseline to simulate removing the conflict.
+    Work.objects.filter(pk=m.work.pk).update(title="原书",updated_at=original)
+    m.recover()
+    assert EditorialRevision.objects.get(target_id=m.work.pk,status="draft").patch["title"]=="离线草稿"
+    assert Bookmark.objects.filter(user=m.reader_user).count()==SavedItem.objects.filter(user=m.reader_user).count()==1
+    assert not m.query("SELECT 1 FROM pending_journal LIMIT 1")
+
+
+@pytest.mark.django_db
 def test_editor_and_locks(managed):
     m=managed
     assert m.tick()=="prepared"

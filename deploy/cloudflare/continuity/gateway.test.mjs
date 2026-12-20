@@ -8,6 +8,36 @@ const fail=async()=>new Response(null,{status:502});
 const pub=body=>new Response(body,{headers:{"content-type":"text/html; charset=utf-8"}});
 const services={STL_CATALOG:{fetch:async()=>pub("released")},PUBLISHED_WEB:{fetch:async()=>pub("filtered")}};
 
+test("only exact anonymous client pages can avoid a Web render during takeover",async()=>{
+  const visited=[];
+  const env={...services,STL_RECORDS_MODE:"rehearsal",STL_RECORDS:{},STL_CATALOG:{fetch:async(input,init)=>{
+    assert.equal(typeof input,"string");
+    assert.equal(init,undefined);
+    visited.push(input);
+    if(input.endsWith("/account/notes"))return new Response("reject",{headers:{"set-cookie":"x=1","content-type":"text/html"}});
+    if(input.endsWith("/account.rsc"))return new Response("navigation",{headers:{"content-type":"text/x-component; charset=utf-8"}});
+    return pub("shell");
+  }}};
+  for(const p of ["/account","/login","/login?next=%2Faccount","/admin/library","/account.rsc?_rsc=changing"]){
+    const res=await serve(request(p,{headers:{cookie:"stl_access=fixture"}}),env,fail);
+    assert.equal(res.headers.get("x-stl-source"),"published-shell");
+    assert.equal(res.headers.get("cache-control"),"private, no-store");
+    assert.equal(visited.at(-1),"https://catalog.invalid/render"+p.replace("?_rsc=changing",""));
+    assert.equal(await res.text(),p.includes(".rsc")?"navigation":"shell");
+  }
+  for(const p of ["/login?resume=1","/login?next=%2Fadmin","/admin/library?q=test","/account/notes?search=test",
+      "/reader/12345678-1234-1234-1234-123456789012"]){
+    const res=await serve(request(p),env,fail);
+    assert.equal(await res.text(),"filtered");
+  }
+  assert.equal(visited.length,5);
+  for(const p of ["/account/notes","/login.rsc"]){
+    const res=await serve(request(p),env,fail);
+    assert.equal(await res.text(),"filtered");
+    assert.equal(res.headers.has("set-cookie"),false);
+  }
+});
+
 test("standby keeps the original Django-authorized hot Range path online",async()=>{
   const sha="a".repeat(64);
   for (const mode of ["prepared","stale"]){

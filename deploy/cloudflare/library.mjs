@@ -16,6 +16,26 @@ const publicPage = /^\/(?:|home|welcome|about|help|library|theories|(?:works|top
 const publicImage = /^\/api\/catalog\/(?:works\/[\w-]+\/(?:cover|recommendation-image)|recommendation-issues\/[\w-]+\/items\/[a-f0-9-]{36}\/cover|people\/[\w-]+\/portrait|knowledge-media\/[\w-]+\/[\w-]+\/file|editorial-media\/[\w-]+)\/$/;
 const outage = status => [500,502,503,504,520,521,522,523,524,525,526,530].includes(status);
 
+// These original pages load identity and all user data in the browser. Only
+// use exact anonymous renders. Never put cookies, query variants or a live
+// Web response into the catalogue.
+async function clientPage(req, url, env) {
+  if (!env.STL_CATALOG || req.headers.has("authorization") || req.headers.has("range")) return;
+  const key = new URL(url);
+  const flight = key.pathname.endsWith(".rsc");
+  if (flight) key.searchParams.delete("_rsc");
+  const page = flight ? key.pathname.slice(0,-4) : key.pathname;
+  if (!["/login","/account","/account/notes","/admin/library"].includes(page)) return;
+  if (key.search && !(page==="/login" && key.search==="?next=%2Faccount")) return;
+  try {
+    const result = await env.STL_CATALOG.fetch("https://catalog.invalid/render"+key.pathname+key.search);
+    const mime = flight ? "text/x-component" : "text/html";
+    if (result.status===200 && result.headers.get("content-type")?.split(";")[0]===mime &&
+        !result.headers.has("set-cookie")) return result;
+    await result.body?.cancel();
+  } catch { /* An older snapshot can still use the original Web service. */ }
+}
+
 async function publishedRead(req, url, env, origin) {
   const image = publicImage.test(url.pathname);
   let live;
@@ -175,8 +195,10 @@ export async function serve(req, env, origin = fetch) {
     if (url.pathname.startsWith("/api/") && !publicImage.test(url.pathname)) return env.STL_RECORDS.fetch(clean);
     const viewerWork=/^\/works\/[\w.%~-]+$/.test(url.pathname) && /(?:^|;\s*)stl_access=/.test(req.headers.get("cookie")||"");
     if (req.method === "GET" && (viewerWork || /^\/(?:login|admin\/library|account(?:\/notes)?|(?:account\/notes|reader|admin\/library\/works)\/[a-f0-9-]{36})(?:\.rsc)?$/.test(url.pathname))) {
-      const response = await env.PUBLISHED_WEB.fetch(clean);
+      const shell = await clientPage(clean,url,env);
+      const response = shell || await env.PUBLISHED_WEB.fetch(clean);
       const headers = new Headers(response.headers);
+      if (shell) headers.set("x-stl-source","published-shell");
       headers.set("cache-control","private, no-store");
       headers.set("referrer-policy","same-origin");
       headers.set("x-frame-options","SAMEORIGIN");

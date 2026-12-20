@@ -52,12 +52,14 @@ def require(ok):
 
 
 @transaction.atomic
-def apply_record(row, key):
+def apply_record(row, key, *, reading_only=False):
     """Return only after a successful transaction. A conflict must never advance the pull cursor."""
     actor_id, op, series, parent, created = (row[k] for k in ("actor", "operation", "series", "parent", "created"))
     blob = base64.b64decode(row["sealed"], validate=True)
     aad = json.dumps([actor_id, op, series, parent, created], separators=(",", ":")).encode()
     event = json.loads(AESGCM(key).decrypt(blob[:12], blob[12:], aad))
+    if reading_only:
+        require(event["kind"] in ("note", "reader"))
     body = event["body"]
     require(body["request_id"] == op)
     actor = get_user_model().objects.select_for_update().filter(pk=actor_id, is_active=True).first()
@@ -111,15 +113,19 @@ def run_query(sql, params, *, account_id, database_id, token, transport=None):
     return data["result"][0]["results"]
 
 
-def pull_batch(*, account_id, database_id, token, key, transport=None, query_fn=None):
+def pull_batch(*, account_id, database_id, token, key, transport=None, query_fn=None, reading_only=False):
     """One bounded, resumable read of an enrolled D1 database. No public sync route."""
     require(re.fullmatch("[0-9a-f]{32}", account_id) and token and len(key) == 32)
     database = str(UUID(database_id))
-    receipts = AuditEvent.objects.filter(action="continuity.cursor", object_id=database, object_type="d1")
-    previous = receipts.order_by(Cast("after__seq", BigIntegerField()).desc()).values_list("after", flat=True).first()
+    # A draft conflict leaves the main cursor pinned. Keep reader operations in
+    # order, including progress created by a save and notes edited after creation.
+    action = "continuity.reading_cursor" if reading_only else "continuity.cursor"
+    scan = AuditEvent.objects.filter(action__in={"continuity.cursor", action}, object_id=database, object_type="d1")
+    previous = scan.order_by(Cast("after__seq", BigIntegerField()).desc()).values_list("after", flat=True).first()
     cursor = previous["seq"] if previous else 0
+    condition = " AND (series GLOB 'reader:*' OR series GLOB 'note:*')" if reading_only else ""
     query = ("SELECT seq,actor,operation,series,parent,created,hex(sealed) AS ciphertext "
-             "FROM journal WHERE seq > ? ORDER BY seq LIMIT 25")
+             f"FROM journal WHERE seq > ?{condition} ORDER BY seq LIMIT 25")
     rows = query_fn(query,[cursor]) if query_fn else run_query(account_id=account_id,database_id=database,token=token,
                                                           transport=transport,sql=query,params=[cursor])
     require(isinstance(rows, list) and len(rows) <= 25)
@@ -128,11 +134,11 @@ def pull_batch(*, account_id, database_id, token, key, transport=None, query_fn=
         require(type(item["seq"]) is int and item["seq"] > cursor)
         row = {**item, "sealed": base64.b64encode(bytes.fromhex(item["ciphertext"]))}
         with transaction.atomic():
-            count += int(apply_record(row, key))
+            count += int(apply_record(row, key, reading_only=reading_only))
             cursor = row["seq"]
             # Store a receipt only when the target data has been saved, in the same transaction.
-            receipts.get_or_create(action="continuity.cursor", object_id=database, object_type="d1",
-                                   request_id=row["operation"], defaults={"after": {"seq": cursor}})
+            AuditEvent.objects.get_or_create(action=action, object_id=database, object_type="d1",
+                                             request_id=row["operation"], defaults={"after": {"seq": cursor}})
     return {"applied": count, "cursor": cursor, "received": len(rows)}
 
 
@@ -165,7 +171,7 @@ def run_pull(path, *, sync=False):
                 return result
             finally:
                 # Only operational counters. No user, paths, payloads or exception strings.
-                allowed = {"state","cursor","applied","received","grants","public","pdfs"}
+                allowed = {"state","cursor","applied","received","grants","public","pdfs","reading_cursor"}
                 budget.save("continuity-health.json", {"checked_at":int(time.time()),
                             **{k:v for k,v in result.items() if k in allowed}})
         require(config["writer"] == "cloudflare")
