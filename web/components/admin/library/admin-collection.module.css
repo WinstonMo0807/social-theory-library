@@ -29,3 +29,9 @@
 .actions { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
 @media(max-width:1000px) { .row { grid-template-columns:repeat(2,minmax(0,1fr)); } .row > .cell:first-child { grid-column:1/-1; } }
 @media(max-width:560px) { .row { grid-template-columns:1fr; gap:12px; padding:14px; } .toolbar label { width:100%; } .previewFrame { min-height:480px; } .scopePanel { margin:12px; } }
+
+.rows .cell input.pick {
+  width: 16px; height: 16px; min-height: 0; margin: 0 9px 2px 0;
+  vertical-align: middle; accent-color: var(--action); cursor: pointer;
+}
+.rows .cell input.pick:disabled { cursor: default; }

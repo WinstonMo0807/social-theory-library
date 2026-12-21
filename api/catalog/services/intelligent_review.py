@@ -43,6 +43,9 @@ def parse_model(task, text, rows):
 
     from .intelligent_guide import LABELS, parse_choice
     if task in LABELS:
+        if task=="prose" and rows and rows[0].get("dialog") and "side" in rows[0]:
+            from .intelligent_dialog import recover_anchor
+            obj=recover_anchor(obj,rows)
         return parse_choice(task, obj, rows)
     if task == "plan":
         return parse_plan(obj, rows[0]["value"])
@@ -112,10 +115,14 @@ def snapshot(edition_id, version):
     if workspace_edit_version(edition) != version:
         raise Changed()
     asset = source.asset_for(edition)
+    return edition, asset, hashlib.sha256(ai.pack([version, file_identity(asset)])).hexdigest()
+
+
+def file_identity(asset):
     identity = [str(asset.pk), asset.sha256, asset.text_revision, asset.access_status] if asset else []
     if asset and asset.current_source:
         identity.extend([str(asset.current_source.pk), asset.current_source.text_checksum])
-    return edition, asset, hashlib.sha256(ai.pack([version, identity])).hexdigest()
+    return identity
 
 
 def check_source(data, fingerprint):
@@ -139,6 +146,8 @@ def model(task, rows, actor, fingerprint, notes, batch):
     try:
         from .intelligent_guide import LANE
         lane = task if task in ("catalog", "curation", "quality") else LANE.get(task, "curation")
+        if not batch and task=="prose" and all(r.get("dialog") is True for r in short):
+            lane = "dialog"
         result, note = ai.analyze(short, str(actor.pk), fingerprint, task, "batch" if batch else lane)
         if note not in notes:
             notes.append(note)

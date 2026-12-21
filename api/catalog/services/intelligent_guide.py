@@ -62,6 +62,8 @@ def parse_choice(task, obj, rows):
             or len(set(ids)) != len(ids)):
         raise ValueError("unusable choice")
     picked = [rows[i-1] for i in ids]
+    if any(row.get("draft") for row in picked):
+        raise ValueError("a draft is not a source")
     roles = [r["role"] for r in picked]
     texts = [r["text"] for r in picked]
     # GLM sometimes copies the wire label as well. Strip only a complete, selected
@@ -738,6 +740,11 @@ def collect(data, actor):
     context.source_details(src,task,src.rows)
     context.local_contrasts(src,task)
     context.finish(src,data)
+    from .intelligent_frame import include_frame, edition_warning
+    if task == "edition" and any(edition_warning(r["text"]) for r in src.rows if r["role"] == "incoming"):
+        src.local = True
+        src.notes.insert(0, "印次不能证明版次。请在版权页分别核对两个数字。")
+    include_frame(src, data)
     if src.path_blocked and task=="reading":
         src.local=True
     if src.local:
@@ -748,7 +755,8 @@ def collect(data, actor):
 
 def ready(task, rows):
     roles = {r["role"] for r in rows}
-    if len(rows) < 2 or not evidence.useful(task, rows):
+    evidence_rows = [r for r in rows if not r.get("draft")]
+    if len(evidence_rows) < 2 or not evidence.useful(task, evidence_rows):
         return False
     return {
         "edition": {"incoming", "edition"} <= roles,
@@ -777,6 +785,11 @@ def guide(data, actor):
         if ids[-1] > len(src.rows) or len(ids) != len(data["selected"]):
             raise Changed()
         picked = [src.rows[n-1] for n in ids]
+        if task=="reading" and any(r.get("draft") and r["allowed"] and i not in ids
+                                   for i,r in enumerate(src.rows,1)):
+            raise ValidationError("请勾选本次问题，或另填一个可公开的问题。")
+        if any(r.get("draft") for r in picked) and not data.get("allow_question"):
+            raise PermissionDenied("请先确认可以发送当前问题。")
         group_ids = {r["group"] for r in picked if r["group"]}
         if any(not r["allowed"] for r in picked) or src.local:
             raise PermissionDenied("所选资料只能在馆内核对。")
@@ -812,7 +825,9 @@ def guide(data, actor):
     if result and task in {"prose","reading"} and result.get("rows"):
         result["rows"]=[n for n in result["rows"] if src.rows[n-1]["role"] not in {"term","goal"}]
     context.interpret(src,task,result)
-    return {"rows": src.rows, "notes": src.notes, "choice": result or None, "pins": src.pins, "fingerprint": digest,
+    from .intelligent_skills import select
+    skills = select(data["section"],task,data.get("instruction",""))
+    return {"skills": skills, "rows": src.rows, "notes": src.notes, "choice": result or None, "pins": src.pins, "fingerprint": digest,
             "configured": ai.configured(), "quota": budget.status(str(actor.pk)),
             "ready": ready(task, [r for r in src.rows if r["allowed"]])}
 

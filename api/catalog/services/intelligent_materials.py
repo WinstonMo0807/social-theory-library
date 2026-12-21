@@ -58,13 +58,16 @@ def find(terms, actor):
         for term in terms:
             match |= Q(**{field+"__icontains": term})
             if kind == "scholar":
-                match |= Q(person__original_name__icontains=term) | Q(person__name_variants__name__icontains=term)
+                match |= Q(person__original_name__icontains=term) | Q(
+                    person__name_variants__name__icontains=term,
+                    person__name_variants__is_verified=True, person__name_variants__displayable=True)
             if kind == "node":
-                match |= Q(canonical_name_en__icontains=term) | Q(aliases__alias__icontains=term)
+                match |= Q(canonical_name_en__icontains=term) | Q(aliases__alias__icontains=term, aliases__is_verified=True)
             if kind == "topic":
                 match |= Q(search_aliases__icontains=term)
             if kind == "work":
                 match |= Q(editions__contributions__approved=True, editions__contributions__person__preferred_name__icontains=term)
+                match |= Q(original_title__icontains=term) | Q(uniform_title__icontains=term)
         for row in queryset(kind, actor).filter(match).distinct().order_by(field, "pk")[:6]:
             item = card(kind, row)
             item["published"] = getattr(row, "editorial_status", getattr(row, "status", "")) == "published"
@@ -107,7 +110,12 @@ def next_section(kind, row, works):
     return "打开编辑", ""
 
 
-def connections(groups):
+def connections(groups, *, identities=False, within_pair=False):
+    def identity(row):
+        if not identities:
+            return {}
+        return {"identity": [row._meta.model_name, str(row.pk), row.updated_at.isoformat(), row.relation_type]}
+
     output = []
     for kind, cls, name in (("scholar", ScholarRelation, "scholar"), ("node", KnowledgeRelation, "node")):
         source, target = "source_"+name, "target_"+name
@@ -115,21 +123,26 @@ def connections(groups):
         if not ids:
             continue
         query = Q(**{source+"_id__in": ids}) | Q(**{target+"_id__in": ids})
+        if within_pair:
+            if len(ids)!=2:
+                continue
+            query=Q(**{source+"_id":ids[0],target+"_id":ids[1]}) | Q(**{source+"_id":ids[1],target+"_id":ids[0]})
         paths = [s + ("__person" if kind == "scholar" else "") for s in (source, target)]
         for row in cls.objects.select_related(*paths).filter(query, status="published").order_by("pk")[:6]:
-            output.append({"left": card(kind, getattr(row, source)), "right": card(kind, getattr(row, target)),
+            output.append({**identity(row), "left": card(kind, getattr(row, source)), "right": card(kind, getattr(row, target)),
                            "direction": row.direction, "relation": row.get_relation_type_display() if kind == "node" else row.summary[:100],
                            "pin": str(row.evidence_span_id or ""), "revision": str(row.source_document_revision_id or "")})
     people = [s.person_id for s in groups.get("scholar", {}).values()]
     nodes = list(groups.get("node", {}))
-    if people or nodes:
+    if (people and nodes) or (not within_pair and (people or nodes)):
+        people_match, node_match = Q(person_id__in=people), Q(node_id__in=nodes)
         cross = PersonNodeRelation.objects.select_related("person__scholar_profile__person", "node").filter(
-            Q(person_id__in=people) | Q(node_id__in=nodes), status="published",
+            (people_match & node_match) if within_pair else (people_match | node_match), status="published",
             person__scholar_profile__editorial_status="published", node__status="published").order_by("pk")
         for row in cross[:6]:
             scholar = card("scholar", row.person.scholar_profile)
             node = card("node", row.node)
-            output.append({"left": node if row.node_is_source else scholar,
+            output.append({**identity(row), "left": node if row.node_is_source else scholar,
                            "right": scholar if row.node_is_source else node,
                            "direction": row.direction, "relation": row.relation_label or row.get_relation_type_display(),
                            "pin": str(row.evidence_span_id or ""), "revision": str(row.source_document_revision_id or "")})

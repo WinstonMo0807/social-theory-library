@@ -59,7 +59,7 @@ def _key(value):
     return re.sub(r"[\s《》]+", "", unicodedata.normalize("NFKC", value)).casefold()
 
 
-def _person(term):
+def _person(term, *, profile=False):
     url = WIKIDATA + "w/api.php"
     found = _read(url, action="wbsearchentities", format="json", language="zh", search=term, limit=12)
     ids = [p["id"] for p in found["search"] if re.fullmatch(r"Q[1-9]\d*", str(p.get("id", "")))
@@ -67,7 +67,8 @@ def _person(term):
     if not ids:
         return []
     entities = _read(url, action="wbgetentities", format="json", ids="|".join(ids),
-                     props="claims|labels", languages="en|zh")["entities"]
+                     props="claims|labels|descriptions|sitelinks" if profile else "claims|labels", languages="en|zh",
+                     **({"sitefilter":"zhwiki"} if profile else {}))["entities"]
     from datetime import date
     results = []
     for key in ids:
@@ -101,6 +102,19 @@ def _person(term):
                 facts.append("出生年有分歧" if prop == "P569" else "逝世年有分歧")
         facts.append(key)
         result = dict(label=term, text=" · ".join(filter(None, facts)), url=WIKIDATA+"wiki/"+key)
+        if profile:
+            note=_text(row.get("descriptions",{}).get("zh",{}).get("value"))
+            if public_line(note):
+                result["role"]=note
+            if row.get("sitelinks",{}).get("zhwiki",{}).get("title")==term:
+                result["exact_title"]=True
+                employers=list(dict.fromkeys(v for v in values("P108","id") if re.fullmatch(r"Q[1-9]\d*",str(v))))
+                if employers:
+                    result["employers"]=employers[:4]
+            ids_baidu={str(v.get("mainsnak",{}).get("datavalue",{}).get("value")) for v in row.get("claims",{}).get("P15014",[])
+                       if v.get("rank")!="deprecated"}
+            if len(ids_baidu)==1 and re.fullmatch(r"[1-9]\d{1,13}",str(next(iter(ids_baidu)))):
+                result["baidu"]="https://baike.baidu.com/item/"+ids_baidu.pop()
         if (len(ids) == 1 and not ambiguous and identity
                 and identity.get("birthYear", "") <= identity.get("deathYear", "9999")):
             result["identity"] = identity

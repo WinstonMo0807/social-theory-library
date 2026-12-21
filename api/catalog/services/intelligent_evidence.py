@@ -73,6 +73,22 @@ def useful(task, rows):
     return True
 
 
+def exact_timeline(text, rows, chosen):
+    """Permit multiple sentences only for an exact ordered list of dated, cited events."""
+    indexed = [r for r in rows if r.get("answer_event")]
+    selected = [r for r in chosen if r.get("answer_event")]
+    if len(indexed) < 2 or indexed != selected:
+        return False
+
+    def normalize(line):
+        line = re.sub(r"\s+", "", line)
+        return re.sub(r"^([0-9]{4})(?:年[，,]?|·)", r"\1·", line)
+
+    expected = [normalize(r["text"].rstrip("。")) for r in indexed]
+    actual = [normalize(s) for s in text.removesuffix("。").split("。")]
+    return actual == expected
+
+
 def validate(task, obj, rows, chosen):
     kind, cue = obj["kind"], obj["cue"]
     if task=="structure":
@@ -139,7 +155,10 @@ def validate(task, obj, rows, chosen):
             raise ValueError("task is not evidence")
         if any(r not in chosen and r["role"]=="candidate" and r["text"] in text for r in rows):
             raise ValueError("uncited title")
-        if task=="prose" and len(re.findall(r"[。！？]",text))>1:
+        if task=="prose" and any(r.get("answer_event") for r in rows):
+            if not exact_timeline(text, rows, chosen):
+                raise ValueError("timeline must preserve the source events and dates")
+        elif task=="prose" and len(re.findall(r"[。！？]",text))>1:
             raise ValueError("one sourced sentence only")
         if re.search("直接争论|影响了|开创了|奠定了|首次提出|主张|提出了|证明了|反驳了",text) and not any(text in t for t in proof):
             raise ValueError("unsupported historical assertion")

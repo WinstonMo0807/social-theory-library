@@ -73,7 +73,7 @@ export function TopicFieldsEditor({ topicId, name, section, value, onChange }: {
 }
 
 function TopicQuoteField({ topicId, value, onChange }: { topicId: string | null; value: string; onChange: (value: string) => void }) {
-  const evidence = useApiResource<PublishedEvidenceCuration>(topicId ? `/catalog/evidence-curation/topic/${topicId}/` : "", getServerSessionCredential());
+  const evidence = useApiResource<PublishedEvidenceCuration>(topicId ? `/catalog/admin/evidence-curation/topic/${topicId}/published/` : "", getServerSessionCredential());
   const sources = evidence.data?.items.filter(row => row.source.public_eligible) || [];
   return <><label><span>首屏原文引语</span><select data-stl-select value={value} disabled={evidence.loading} onChange={event => onChange(event.target.value)}>
     <option value="">不展示引语</option>{value && !sources.some(row => row.id === value) ? <option value={value}>原选择当前不可公开，需核对</option> : null}

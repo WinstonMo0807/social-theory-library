@@ -1,5 +1,6 @@
 """Private single-host spool. No page text, instructions or generated material in checkpoints."""
 import hashlib
+from uuid import uuid4
 from types import SimpleNamespace
 
 from celery import shared_task
@@ -10,7 +11,10 @@ from common.permissions import IsLibraryAdmin, CanEditMetadata, CanRunEnrichment
 from distribution import edge_budget as ledger
 from distribution.intelligent_budget import status
 from .models import Edition
-from .services.intelligent_review import review, snapshot, Changed
+from .services.intelligent_review import review, snapshot, Changed, file_identity
+from .services.knowledge_sources import digest
+from .services.intelligent_batch import finalize
+from .services.intelligent_sources import asset_for
 from .services.workspace_edits import workspace_edit_version
 
 PERMISSIONS = (IsLibraryAdmin, CanEditMetadata, CanRunEnrichment)
@@ -44,15 +48,51 @@ def preference(actor, edition, field="", scope="", hidden=False):
 
 def candidates():
     return Edition.objects.filter(state="draft", active_catalog_revision__isnull=True,
+                                  assets__access_status__in=["registered", "public", "inherit"],
                                   assets__is_current=True, assets__kind="normalized", assets__status="ready",
                                   assets__validation_status="valid").select_related("work").distinct().order_by("-updated_at")
+
+
+def load_job(path):
+    job = read(path)
+    if not job:
+        return job
+    if path != "review-queue-" + hashlib.sha256(job["actor"].encode()).hexdigest() + ".json":
+        raise Changed()
+    # A batch may have been paused before task history was installed.
+    if not job.get("batch"):
+        ids = [row["edition"] for row in job["items"]]
+        works = {str(k): str(w) for k, w in Edition.objects.filter(pk__in=ids).values_list("pk", "work_id")}
+        for row in job["items"]:
+            row["work"] = works.get(row["edition"])
+            # Only split an old stamp if the exact original draft and PDF are still readable.
+            try:
+                _, asset, stamp = snapshot(row["edition"], row["version"])
+            except (Changed, Edition.DoesNotExist):
+                continue
+            if asset and stamp == row.get("fingerprint"):
+                row["file"] = digest(file_identity(asset))
+        job["batch"] = str(uuid4())
+        ledger.save(path, job)
+    return job
+
+
+def link_task(path, job):
+    if job.get("state") == "complete" and not job.get("step"):
+        finalize(job)
+        ledger.save(path, job)
 
 
 def manage(actor, data):
     action = data["action"]
     if action == "list":
-        return {"choices": [{"id": str(e.pk), "title": e.work.title, "version": workspace_edit_version(e)}
-                            for e in candidates()[:20]],
+        selected = data.get("selected_editions")
+        rows = candidates()
+        if selected:
+            rows = rows.filter(pk__in=selected)
+        return {"choices": [{"id": str(e.pk), "work": str(e.work_id), "title": e.work.title,
+                             "detail": " · ".join(str(s) for s in (e.publisher, e.publication_year, e.version_label) if s),
+                             "version": workspace_edit_version(e)} for e in rows[:20] if asset_for(e)],
                 "scheduler": "stl-intelligent-review" in settings.CELERY_BEAT_SCHEDULE}
     path = "review-queue-" + identifier(actor) + ".json"
     if action == "start":
@@ -61,30 +101,43 @@ def manage(actor, data):
             edition, asset, stamp = snapshot(entry["id"], entry["version"])
             if not asset or edition.state != "draft" or edition.active_catalog_revision_id:
                 raise Changed()
-            items.append({"edition": str(edition.pk), "version": entry["version"], "fingerprint": stamp})
+            items.append({"edition": str(edition.pk), "work": str(edition.work_id), "version": entry["version"],
+                          "fingerprint": stamp, "file": digest(file_identity(asset))})
     with ledger.lock("review-queue"):
-        job = read(path)
+        job = load_job(path)
+        if job and job["actor"] != str(actor.pk):
+            raise Changed()
+        if action in ("pause", "resume", "resume_local", "cancel"):
+            if not job or str(data.get("batch")) != job["batch"] or job["state"] == "complete":
+                raise Changed("批次已变化，请先刷新进度。")
+        link_task(path, job)
         if action == "start":
-            if job and job["position"] < len(job["items"]):
+            if job and job["state"] != "complete":
                 raise Changed("已有未完成的批次。请继续或结束原批次。")
-            job = {"actor": str(actor.pk), "items": items, "position": 0, "results": [],
+            job = {"actor": str(actor.pk), "batch": str(uuid4()), "items": items, "position": 0, "results": [],
                    "online": data["online"], "cloud": data["cloud"], "state": "running"}
-        elif job and action in ("pause", "resume", "cancel") and job["position"] < len(job["items"]):
-            if action == "cancel":
-                job = {}
-            else:
-                job["state"] = "paused" if action == "pause" else "running"
-                if action == "resume":
-                    job.pop("after", None)
+        elif action == "cancel":
+            job = {}
+        elif action in ("pause", "resume", "resume_local"):
+            # A pause followed by a quick resume must still invalidate a result in flight.
+            job["generation"] = job.get("generation", 0) + 1
+            job["state"] = "paused" if action == "pause" else "running"
+            if action == "resume_local":
+                job["cloud"] = job["online"] = False
+            if action != "pause":
+                job.pop("after", None)
         if action != "status":
             ledger.save(path, job)
+        if not job:
+            return {"job": None}
         return {"job": {"state": job["state"], "done": job["position"], "total": len(job["items"]),
-                        "results": job["results"]} if job else None}
+                        "results": job["results"], "batch": job["batch"], "step": job.get("step"),
+                        "local": not (job["online"] or job["cloud"])}}
 
 
 def advance(path):
     with ledger.lock("review-queue"):
-        job = read(path)
+        job = load_job(path)
         if not job or job["state"] not in ("running", "tomorrow") or job.get("after", 0) > ledger.today():
             return False
         index = job["position"]
@@ -101,10 +154,12 @@ def advance(path):
             new_state = "tomorrow"  # hold the last ten slots for live work
         else:
             edition, asset, stamp = snapshot(item["edition"], item["version"])
-            if not asset or stamp != item["fingerprint"] or edition.state != "draft" or edition.active_catalog_revision_id:
+            if (not asset or stamp != item["fingerprint"] or edition.state != "draft"
+                    or str(edition.work_id) != item["work"] or edition.active_catalog_revision_id):
                 raise Changed()
             content = review({**item, "command": "", "kind": "catalog", "online": job["online"],
                               "cloud": job["cloud"]}, who, batch=True)
+            result["duplicate"] = any(link.get("kind") == "可能重复" for link in content.get("links", []))
             result["fields"] = sorted({r["field"] for r in content["entries"] if r["category"] == "review"})
             result.update(work=str(edition.work_id), review=sum(r["category"] == "review" for r in content["entries"]),
                           missing=sum(r["category"] == "missing" for r in content["entries"]),
@@ -127,6 +182,8 @@ def advance(path):
             if job["position"] == len(job["items"]):
                 job["state"] = "complete"
         ledger.save(path, job)
+        # Save completion before linking. The next status read can repair a lost link.
+        link_task(path, job)
     return True
 
 

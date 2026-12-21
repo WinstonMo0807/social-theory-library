@@ -151,6 +151,16 @@ class AdminEvidenceCurationView(EditorialErrorMixin, AdminPrivateResponseMixin, 
         return Response(service.save_curation(object_type, object_id, request.data, request.user))
 
 
+class PublishedEvidencePreviewView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
+    """A draft profile can select a quote from the active, readable curation only."""
+
+    permission_classes = [IsKnowledgeEditor]
+
+    @extend_schema(operation_id="catalog_admin_preview_published_evidence", responses=EvidenceCurationSerializer)
+    def get(self, request, object_type, object_id):
+        return Response(service.preview_published_curation(object_type, object_id, request=request))
+
+
 class PublishEvidenceCurationView(EditorialErrorMixin, AdminPrivateResponseMixin, APIView):
     permission_classes = [CanPublishAuthority]
 

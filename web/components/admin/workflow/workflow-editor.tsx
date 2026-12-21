@@ -1,5 +1,6 @@
 "use client";
 
+import {pageDraft} from "./page-context";
 import { confirmAction } from "@/lib/ui-dialog";
 
 
@@ -1481,6 +1482,9 @@ function OwnedWorkflowEditor({ mode, itemId, workId, editionId: requestedEdition
               owner={owner} edition={editionId} version={asString(payload.editing?.edit_version)} values={assistantFormContext}
               section={payload.workflow.steps.find(s=>s.key===guideSection)?.label}
               guide={{section:guideSection,edition:editionId,version:asString(payload.editing?.edit_version),
+                pageDraft:{...pageDraft(guideSection,guideSection,assistantFormContext,currentDirtyCount>0),
+                  current:payload.context.work_id&&editionId?{kind:"work",id:asString(payload.context.work_id),
+                    edition_id:editionId,version:asString(payload.editing?.edit_version)}:undefined},
                 hints:hintsFor(guideSection,assistantFormContext),
                 jump:guideSection==="publication"?{label:pageAdvice.publication.action,run:pageAdvice.publication.run}:
                   guideSection==="classification"?{label:pageAdvice.classification.action,run:pageAdvice.classification.run}:

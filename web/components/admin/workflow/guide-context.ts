@@ -23,10 +23,13 @@ export function scholarConflicts(fields:ScholarFields, facts:ScholarFacts, parti
     return "还有其他搜索结果。请先核实生卒年，再填外文名。";
   return conflicts.length?conflicts.map(k=>scholarLabels[k]+"已填“"+fields[k]+"”").join("，")+"，与来源不符。":"";
 }
-type Destination={label:string;value:string;change:(v:string)=>void};
+export type Destination={label:string;value:string;change:(v:string)=>void;maxLength?:number};
 export type GuideContext={
+  batchSelection?:RefItem[];
   section:string; event?:string; placement?:string; placement_kind?:string; candidate?:string; candidate_kind?:string;person?:string; prefer?:Task; intake?:string; publication_id?:string; media?:string; other?:string; other_version?:string; page?:number; asset?:string; passage?:string; revision?:string;
   edition?:string; version?:string; object?:RefItem; refs?:RefItem[]; hints?:Hint[];
+  pageDraft?:import("./page-context").PageDraft;
+  moreDestinations?:Destination[];
   scope?:string; destination?:Destination; readingDestination?:Destination; scholar?:ScholarFields;
   jump?:{label:string;run:()=>void};
 };
@@ -112,7 +115,7 @@ export function requestedTask(command:string,guide?:GuideContext){
   };
   return tasks(guide).find(t=>patterns[t]?.test(command));
 }
-export type Line={role:string;title:string;text:string;url:string;allowed:boolean;group:string};
+export type Line={role:string;title:string;text:string;url:string;allowed:boolean;draft?:boolean;group:string};
 export function selectLines(rows:Line[],current:number[],index:number){
   const group=rows[index-1].group;
   if(!rows[index-1].allowed)return current;
@@ -134,7 +137,7 @@ export function initialLines(rows:Line[],task?:Task){
     order.sort((a,b)=>priority(a[1].role)-priority(b[1].role));
   }
   for(const [i,r] of order){
-    if(!r.allowed||r.group||ids.length>=10)continue;
+    if(!r.allowed||r.draft||r.group||ids.length>=10)continue;
     const value=r.title+"｜"+r.text;
     if(new TextEncoder().encode(JSON.stringify([...values,value])).length>=2000)continue;
     ids.push(i+1);values.push(value);
@@ -167,6 +170,33 @@ export function firstPageMismatch(pages:PageLabel[],segments:{start:number;end:n
   }
 }
 
+// The server decides readiness. Suggest a single next step using only this page's public rows.
+export function missingEvidence(task:Task,rows:Line[],section:string,namedPair=false){
+  const publicRows=rows.filter(r=>r.allowed&&!r.draft);
+  const has=(...roles:string[])=>publicRows.some(r=>roles.includes(r.role));
+  if(namedPair)return "请核对两部作品的书名和版本，或从“更多”里手动选材。";
+  if(task==="structure")return "请打开原页，逐行对照目录标题和页码。";
+  if(task==="attribution")return "请打开原页，先看引号前后的说话人和出处。";
+  if(task==="edition"){
+    if(!has("incoming"))return "请先填本版书名和版次，再找馆藏版本比较。";
+    if(!has("edition"))return "还缺对照版本。请核对书名或其他译名，再查看馆藏。";
+    return "请核对两版的出版社、版次和出版年份。";
+  }
+  if(task==="identity")return has("person")?"请补充扉页上的署名，保留“著”“译”等分工。":"请按书上原样填写署名，例如“李明 译”。";
+  if(task==="taxonomy")return has("candidate")?"已有分类可供比较。请补一条公开说明，或引用讨论这一主题的原文。":"请在“检索词”里填一个馆内主题、学科或理论名称。";
+  if(task==="relation")return section==="timeline"?"请补充事件时间，再核对来源中的年代。":"请选出双方，再查谁在哪篇文献里回应了谁。";
+  if(task==="reading"){
+    if(has("candidate"))return "请补充一个阅读问题，说明想比较什么。";
+    return section==="issue"?"请先在本期选材中加入作品，再拟阅读问题。":"请加入对读材料，或选“名称”查找作品。";
+  }
+  if(task==="prose"){
+    if(section==="media")return "请补充图注，写明画面内容和来源。";
+    return has("description","role","caption","relation","passage","candidate")?"请在“目标”里写明想介绍什么。":"请在“公开说明”里补一条有出处的事实。";
+  }
+  if(section==="publication"&&!rows.length)return "请打开一条待发布记录，再对照书目信息和发布要求。";
+  return "请补充同一件事的两处说法，例如两条不同的初版年份。";
+}
+
 export function selectionProblem(task:Task,rows:Line[],ids:number[]){
   const selected=ids.map(id=>rows[id-1]);
   if(selected.some(r=>!r?.allowed))return "所选资料已变化，请重新选材。";
@@ -183,6 +213,7 @@ export function selectionProblem(task:Task,rows:Line[],ids:number[]){
     return "请选择一个分类和一条独立依据。";
   if(task==="reading"){
     if(!has("candidate"))return "请先选择一项材料。";
+    if(rows.some((r,i)=>r.draft&&r.allowed&&!ids.includes(i+1)))return "请勾选本次问题，或另填一个可公开的问题。";
     const titles=selected.filter(r=>r.role==="candidate").map(r=>r.text.split(" · ")[0].trim().toLowerCase());
     const compare=(r:Line)=>r.allowed&&r.role==="goal"&&/对读|比较两/.test(r.text);
     if(rows.some(compare)&&!selected.some(compare))return "请勾选对读问题，或先移除这条要求。";

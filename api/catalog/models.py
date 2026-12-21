@@ -6676,3 +6676,19 @@ from .knowledge_models import (  # noqa: E402,F401
     AssertionEvidence, KnowledgePage, KnowledgeLegacyMapping, KnowledgeBlockDependency, ResearchObjectProfile,
 )
 from .intelligence_models import CurationRun, CurationArtifact, ChangeSet, ChangeItem, ChangeReceipt, KnowledgeCompilation  # noqa: E402,F401
+
+
+class IntelligentStep(UUIDTimeStampedModel):
+    """Private, immutable task history. Catalogue revisions remain authoritative."""
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    parent = models.ForeignKey("self", null=True, on_delete=models.CASCADE, related_name="children")
+    operation = models.CharField(max_length=48)
+    request_id = models.UUIDField()
+    request_hash = models.CharField(max_length=64)
+    state = models.JSONField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "request_id"], name="intelligent_request_once")
+        ]
+        indexes = [models.Index(fields=["owner", "-created_at"], name="intelligent_owner_time")]

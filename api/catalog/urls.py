@@ -40,7 +40,7 @@ from .today_work_views import AdminSearchView, TodayWorkView, WorkNoticesView
 from .editorial_workbench_views import IssueHistoryView, IssueSourcesView, IssueSuggestionsView, IssuePresenceView
 from .editorial_assistance_views import EditorialAssistanceDetailView, EditorialAssistanceListView, EditorialAssistanceReceiptView
 from .shared_curation_views import (CurationSourcesView, AdminEvidenceCurationView, PublishEvidenceCurationView,
-    PublicEvidenceCurationView, AdminScholarRelationListView, AdminScholarRelationDetailView,
+    PublicEvidenceCurationView, PublishedEvidencePreviewView, AdminScholarRelationListView, AdminScholarRelationDetailView,
     PublishScholarRelationView, PublicScholarRelationListView, ArchiveScholarRelationView)
 from .bibliographic_candidate_views import BibliographicCandidatesView, CurationWebSearchView
 from .curator_avatars import PublicCuratorAvatarView, AdminCuratorAvatarView
@@ -276,8 +276,10 @@ from .theory_system_views import (
 
 from .intelligent import IntelligentView
 from .intelligent_views import ReviewView
+from .intelligent_tasks import TaskView
 
 urlpatterns = [
+    path("admin/intelligent/tasks/", TaskView.as_view(), name="stl-intelligent-tasks"),
     path("admin/intelligent/", ReviewView.as_view(), name="stl-intelligent-review"),
     path("admin/editions/<uuid:edition_id>/intelligent/", IntelligentView.as_view(), name="stl-intelligent"),
     path("admin/knowledge-compilations/<uuid:subscription_id>/", AdminKnowledgeCompilationView.as_view(), name="admin-knowledge-compilation"),
@@ -314,6 +316,8 @@ urlpatterns = [
     path("admin/index-maintenance/knowledge-terms/<uuid:node_id>/", KnowledgeTermsSourceView.as_view(), name="index-knowledge-terms-source"),
     path("admin/evidence-curation/sources/", CurationSourcesView.as_view(), name="admin-curation-sources"),
     path("admin/evidence-curation/<str:object_type>/<uuid:object_id>/", AdminEvidenceCurationView.as_view(), name="admin-evidence-curation"),
+    path("admin/evidence-curation/<str:object_type>/<uuid:object_id>/published/",
+         PublishedEvidencePreviewView.as_view(), name="admin-evidence-curation-published"),
     path("admin/evidence-curation/<str:object_type>/<uuid:object_id>/publish/", PublishEvidenceCurationView.as_view(), name="admin-evidence-curation-publish"),
     path("evidence-curation/<str:object_type>/<uuid:object_id>/", PublicEvidenceCurationView.as_view(), name="public-evidence-curation"),
     path("admin/scholar-relations/", AdminScholarRelationListView.as_view(), name="admin-scholar-relation-list"),

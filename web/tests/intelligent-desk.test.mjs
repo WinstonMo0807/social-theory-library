@@ -140,3 +140,38 @@ test("Scholar suggestions cannot bypass a conflict in a different field",()=>{
   assert.match(scholarConflicts(person,{deathYear:"1900"}),/晚于/);
   assert.match(scholarConflicts({...person,originalName:"手工输入"},{originalName:"Fei Xiaotong"}),/外文名/);
 });
+
+test("Simplified Chinese books get edition links without leaking draft fields",async()=>{
+  const {doubanEdition,compareEdition}=await import("../components/admin/workflow/intelligent-state.ts");
+  const v={document_type:"book",language:"zh-CN",title:"合成条目",isbn:"978-7-02-000220-7",translators:["甲"],publisher:"测试社",publication_year:2020,private:"不应带出"};
+  assert.equal(doubanEdition(v).url,"https://book.douban.com/isbn/9787020002207/");
+  assert.equal(doubanEdition({...v,language:"en"}),undefined);
+  assert.equal(doubanEdition({...v,document_type:"journal_article"}),undefined);
+  assert.match(doubanEdition({...v,isbn:"9787020002208"}).url,/subject_search/);
+  assert.equal(doubanEdition({...v,isbn:"",title:"内部草稿"}),undefined);
+  assert.match(compareEdition(v,{isbn:"9780306406157"}).message,/ISBN 不同/);
+  const result=compareEdition(v,{isbn:"9787020002207",translators:"乙",publisher:"测试社",publication_date:"2020-02",edition:"修订版"});
+  assert.deepEqual(result.rows.map(x=>x.label),["译者","版次"]);
+  assert.equal(doubanEdition({...v,isbn:"0-306-40615-2"}).isbn,"9780306406157");
+  assert.equal(doubanEdition({...v,isbn13:"9780306406157"}).isbn,"");
+});
+
+test("Only eligible public Chinese book keys and names start a lookup",async()=>{
+  const {entryTerm,referenceConflict}=await import("../components/admin/workflow/intelligent-state.ts");
+  const form={language:"zh-CN",document_type:"book",title:"乡土中国",isbn:"978-7-100-21557-2",abstract:"不要传给外部"};
+  assert.equal(entryTerm("manual",form),"9787100215572");
+  assert.equal(entryTerm("manual",{...form,isbn:""}),"乡土中国");
+  for(const fields of [{isbn:"9787100215573"},{isbn:"9787"},{title:"内部草稿"},{document_type:"journal_article"},{language:"en"}])
+    assert.equal(entryTerm("catalog",{...form,...fields}),"");
+  assert.equal(entryTerm("scholar",{title:"陈甲"}),"陈甲");
+  assert.equal(entryTerm("scholar",{title:"陈甲@邮箱"}),"");
+  assert.equal(entryTerm("topic",{title:"乡土中国"}),"");
+  assert.equal(entryTerm("manual",{title:"States and Social Revolutions",language:"en"}),"States and Social Revolutions");
+  assert.equal(entryTerm("manual",{isbn:"9780521294997",language:"en"}),"9780521294997");
+  assert.equal(entryTerm("manual",{isbn:"9780521294998",language:"en"}),"");
+  assert.equal(entryTerm("scholar",{title:"Émile Durkheim"}),"Émile Durkheim");
+  assert.equal(entryTerm("scholar",{title:"Private notes"}),"");
+  assert.ok(referenceConflict({title:"资料甲",authors:["甲"]},form));
+  assert.equal(referenceConflict({title:"《乡土中国》",authors:["费孝通"]},{...form,authors:["费孝通"]}),"");
+  assert.ok(referenceConflict({publication_year:"2022"},{...form,publication_year:2025}));
+});

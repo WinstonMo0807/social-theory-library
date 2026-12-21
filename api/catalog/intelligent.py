@@ -156,6 +156,28 @@ def configured():
                               settings.STL_INTELLIGENT_URL)))
 
 
+def signed_turn(body, actor, lane):
+    """One reservation for one authenticated round trip. No transparent retries."""
+    if not configured() or not body or len(body) > (15400 if lane=="study" else 2400):
+        raise BudgetUnavailable("请减少材料，或等待免费服务可用。")
+    payload = json.loads(body)
+    task = payload.get("task") if isinstance(payload,dict) else None
+    if (task in {"answer","study"} or lane in {"answer","study"}) and task!=lane:
+        raise BudgetUnavailable("请核对本次回答所需的额度。")
+    stamp = str(int(time.time()))
+    signature = hmac.new(settings.STL_INTELLIGENT_SECRET.encode(), stamp.encode()+b"."+body, "sha256").hexdigest()
+    receipt = budget.reserve_model(actor, lane)
+    response = httpx.post(settings.STL_INTELLIGENT_URL, content=body, follow_redirects=False, trust_env=False,
+        headers={"Content-Type":"application/json","X-STL-Time":stamp,"X-STL-Signature":signature},
+        timeout=httpx.Timeout(55.0 if lane=="study" else 42.0 if lane == "answer" else 20.0, connect=4.0))
+    if response.status_code == 429 or (isinstance(response.status_code, int) and response.status_code >= 400 and "3036" in response.text[:1024]):
+        budget.settle(receipt, actor, stop=True)
+        raise BudgetUnavailable("Cloudflare 已限流，今日停止模型请求。")
+    response.raise_for_status()
+    reply = response.json()
+    return receipt, reply
+
+
 def ask(rows, actor, task=None, lane="catalog"):
     from .services.intelligent_evidence import arrange
     order = arrange(task, rows)
@@ -164,17 +186,7 @@ def ask(rows, actor, task=None, lane="catalog"):
     body = pack({"task": task, "lines": lines} if task else lines)
     if not configured() or not rows or len(body) > 2400:
         raise BudgetUnavailable("请减少材料，或等待免费服务可用。")
-    stamp = str(int(time.time()))
-    signature = hmac.new(settings.STL_INTELLIGENT_SECRET.encode(), stamp.encode()+b"."+body, "sha256").hexdigest()
-    receipt = budget.reserve_model(actor, lane)
-    response = httpx.post(settings.STL_INTELLIGENT_URL, content=body, follow_redirects=False, trust_env=False,
-        headers={"Content-Type":"application/json","X-STL-Time":stamp,"X-STL-Signature":signature},
-        timeout=httpx.Timeout(20.0, connect=4.0))
-    if response.status_code == 429 or (isinstance(response.status_code, int) and response.status_code >= 400 and "3036" in response.text[:1024]):
-        budget.settle(receipt, actor, stop=True)
-        raise BudgetUnavailable("Cloudflare 已限流，今日停止模型请求。")
-    response.raise_for_status()
-    reply = response.json()
+    receipt, reply = signed_turn(body, actor, lane)
     if task:
         from .services.intelligent_review import parse_model
         result = parse_model(task, reply["text"], rows)

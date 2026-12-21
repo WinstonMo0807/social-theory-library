@@ -6,6 +6,7 @@ from rest_framework.exceptions import ValidationError
 
 from distribution.edge_budget import BudgetUnavailable
 from .editorial_read import AdminPrivateResponseMixin
+from .services.intelligent_frame import Frame
 from .services.intelligent_guide import HINTS, LABELS, SECTIONS, guide
 from .services.intelligent_materials import Reference, materials
 from .intelligent_queue import PERMISSIONS, manage, preference
@@ -39,6 +40,8 @@ class Citation(serializers.Serializer):
 
 
 class Input(serializers.Serializer):
+    frame = Frame(required=False)
+    allow_question = serializers.BooleanField(default=False)
     citations = Citation(many=True, min_length=1, max_length=8, required=False)
     pin = Pin(required=False)
     placement_kind = serializers.ChoiceField(choices=["site","issue","scholar","topic","node","discipline","subdiscipline","reading_path","timeline_event"],required=False)
@@ -63,11 +66,11 @@ class Input(serializers.Serializer):
     asset = serializers.UUIDField(required=False)
     page = serializers.IntegerField(min_value=1, required=False)
     hints = Hint(many=True, max_length=12, default=list)
-    selected = serializers.ListField(child=serializers.IntegerField(min_value=1, max_value=40), max_length=16, default=list)
+    selected = serializers.ListField(child=serializers.IntegerField(min_value=1, max_value=46), max_length=16, default=list)
     allow_excerpt = serializers.BooleanField(default=False)
     reference_kind = serializers.ChoiceField(choices=["book", "person", "subject"], required=False)
-    action = serializers.ChoiceField(choices=["citations", "references", "workload", "guide", "materials", "review", "verify", "preference", "list", "start", "status",
-                                             "pause", "resume", "cancel"], default="review")
+    action = serializers.ChoiceField(choices=["quota", "citations", "references", "workload", "guide", "materials", "review", "verify", "preference", "list", "start", "status",
+                                             "pause", "resume", "cancel", "resume_local"], default="review")
     kind = serializers.ChoiceField(choices=["catalog", "manual", "scholar", "topic", "theory", "issue"], default="catalog")
     edition = serializers.UUIDField(required=False, allow_null=True)
     version = serializers.CharField(max_length=160, required=False, allow_blank=True)
@@ -83,6 +86,7 @@ class Input(serializers.Serializer):
     hidden = serializers.BooleanField(required=False)
     object = Reference(required=False)
     refs = Reference(many=True, max_length=8, default=list)
+    selected_editions = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=20, required=False)
     items = BatchItem(many=True, min_length=1, max_length=20, required=False)
 
     def validate_values(self, value):
@@ -99,6 +103,15 @@ class Input(serializers.Serializer):
 
     def validate(self, data):
         action = data["action"]
+        if action == "quota":
+            if set(self.initial_data) != {"action"}:
+                raise ValidationError("查用量时不需要发送书目或问题。")
+            return data
+        frame = data.get("frame")
+        if frame and (action != "guide" or data.get("section") != frame["section"]):
+            raise ValidationError("页面已变化，请重新核对。")
+        if data["allow_question"] and (not frame or not data["cloud"]):
+            raise ValidationError("请先核对本次阅读问题。")
         if action == "citations":
             if (data.get("object", {}).get("kind") != "issue" or not data.get("version")
                     or not data.get("citations") or data["online"] or data["cloud"]
@@ -141,6 +154,10 @@ class Input(serializers.Serializer):
                 raise ValidationError("请先打开收件记录。")
             if data["cloud"] and not (data["selected"] and data.get("fingerprint")):
                 raise ValidationError("请先选好资料。")
+        if action in {"resume", "resume_local", "pause", "cancel"} and not data.get("batch"):
+            raise ValidationError("请刷新批次后再操作。")
+        if "selected_editions" in data and action != "list":
+            raise ValidationError("请先核对本页选中的版本。")
         if action == "start" and (not data.get("items") or len({i["id"] for i in data["items"]}) != len(data["items"])):
             raise ValidationError("请选择不同的草稿。")
         if action in ("review", "verify", "preference"):
@@ -161,13 +178,23 @@ class ReviewView(AdminPrivateResponseMixin, APIView):
     @extend_schema(request=Input, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         actor = actor_for(request)
+        if isinstance(request.data, dict) and request.data.get("action") == "entry":
+            from .services.intelligent_entry import entry
+            return Response({"owner_id": str(actor.pk), **entry(request.data, actor)})
+        if isinstance(request.data, dict) and request.data.get("action") == "answer":
+            from .services.intelligent_answers import answer
+            return Response({"owner_id": str(actor.pk), **answer(request.data, actor)})
         form = Input(data=request.data)
         form.is_valid(raise_exception=True)
         data = form.validated_data
         action, edition = data["action"], data.get("edition")
         payload = {"owner_id": str(actor.pk), "edition": str(edition or "")}
         try:
-            if action == "citations":
+            if action == "quota":
+                from distribution.intelligent_budget import status
+                from .intelligent import configured
+                payload.update(quota=status(str(actor.pk)), configured=configured())
+            elif action == "citations":
                 from .services.intelligent_citations import trace
                 payload.update(trace(data, actor))
             elif action == "references":

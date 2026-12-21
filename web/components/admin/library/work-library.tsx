@@ -1,4 +1,5 @@
 "use client";
+import {hasAdminCapability,useAdminSession} from "@/lib/admin-session";
 import {PageAssistant} from "../workflow/workspace-guide";
 
 
@@ -36,8 +37,17 @@ export function WorkLibrary({ initialQuery = "", initialView = "all" }: { initia
   if (search.get("work_id")) params.set("work_id", search.get("work_id")!);
   const resource = useApiResource<CollectionPage<WorkLibraryRow>>(`/catalog/admin/library/works/?${params}`, getServerSessionCredential());
   const page = resource.data;
-  const [focused,setFocused]=useState("");
-  const selected=page?.results.find(row=>row.id===focused);
+  const user=useAdminSession();
+  const canSelect=user&&hasAdminCapability(user,"can_edit_metadata")&&hasAdminCapability(user,"can_run_enrichment");
+  const scope=JSON.stringify([user?.id,params.toString()]);
+  const [focus,setFocus]=useState({scope,id:""});
+  const [selection,setSelection]=useState<{scope:string;ids:string[]}>({scope,ids:[]});
+  const active=selection.scope===scope?selection.ids:[];
+  const chosen=page?.results.filter(row=>active.includes(row.id))||[];
+  const refs=chosen.map(row=>({kind:"work",id:row.work_id||row.id,
+    edition_id:row.row_type==="edition"?row.id:undefined}));
+  const selected=chosen[0]||page?.results.find(row=>focus.scope===scope&&row.id===focus.id);
+  const setFocused=(id:string)=>setFocus({scope,id});
   const returnTo = `${pathname}${search.size ? `?${search}` : ""}`;
   const change = (values: Record<string, string | number | null>) => router.push(adminListHref(pathname, search.toString(), { page: 1, ...values }));
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -63,8 +73,10 @@ export function WorkLibrary({ initialQuery = "", initialView = "all" }: { initia
       nextHref={adminListHref(pathname, search.toString(), {page:page.page+1})} />
   </div>;
   return <div className="admin-page work-library-page">
-    {selected&&<PageAssistant label="馆藏版本" reason={selected.title}
-      guide={{section:"file",scope:selected.id,object:{kind:"work",id:selected.work_id||selected.id,
+    {selected&&!resource.loading&&<PageAssistant label={refs.length?"已选馆藏":"馆藏版本"}
+      reason={refs.length?"已选 "+refs.length+" 项，可保存为整理任务。":selected.title}
+      guide={{section:"file",scope:JSON.stringify([scope,selected.id,refs]),refs,batchSelection:refs,
+        object:refs.length?undefined:{kind:"work",id:selected.work_id||selected.id,
         edition_id:selected.row_type==="edition"?selected.id:undefined}}}/>}
     <PageHeader eyebrow="全局搜索" title={view === "editions" ? "出版版本与文件" : view === "quality" ? "需要检查的馆藏" : "馆藏搜索"}  actions={<Link className="button" href={withAdminReturn("/admin/uploads", returnTo)}>上传文件</Link>} />
     <form className={styles.toolbar} onSubmit={submit}>
@@ -76,6 +88,9 @@ export function WorkLibrary({ initialQuery = "", initialView = "all" }: { initia
     </form>
     {search.get("work_id") ? <p className={styles.scope}>当前仅显示所选作品的出版版本。<Link href={adminListHref(pathname, search.toString(), { work_id: null, page: 1 })}>查看全部作品的版本</Link></p> : null}
     {page ? <p className={styles.count} role="status">{`共 ${page.count} 项${view === "editions" ? "出版版本" : "作品"}，本页 ${page.results.length} 项。`}</p> : null}
+    {canSelect&&!!chosen.length&&<div className={styles.scope}><span role="status">
+      本页已选 {chosen.length} 项 · {chosen.length===20?"每次最多选 20 项":"打开 STL Intelligent 继续整理"}</span>{" "}
+      <button type="button" className="text-button" onClick={()=>setSelection({scope,ids:[]})}>清除选择</button></div>}
     {resource.error ? <div className={styles.error} role="alert">{resource.error}<button type="button" onClick={resource.retry}>重新读取馆藏</button></div> : null}
     {resource.loading ? <LoadingState variant="rows" role="status">正在读取当前页…</LoadingState> : null}
     <section hidden={resource.loading && !page} className={`${styles.rows} work-library-results`} aria-label={view === "editions" ? "出版版本列表" : "馆藏作品列表"}>
@@ -86,8 +101,12 @@ export function WorkLibrary({ initialQuery = "", initialView = "all" }: { initia
         const destination = safeAdminHref(work.workbench_url, "");
         const workId = work.work_id || (work.row_type === "work" ? work.id : "");
         const versionsHref = `/admin/library/works/${encodeURIComponent(workId)}/files${work.row_type === "edition" ? `?edition=${encodeURIComponent(work.id)}` : ""}`;
-        return <article className={`${styles.row} work-library-row`} key={work.id} data-record-id={work.id} onFocusCapture={()=>setFocused(work.id)} onClickCapture={()=>setFocused(work.id)} data-row-type={work.row_type}>
-          <div className={styles.cell}><small>作品</small><strong>{work.title || "未命名作品"}</strong><span>{documentLabels[work.document_type] || work.document_type} · {work.language || "语言待确认"}</span><small>{work.contributors?.join("、") || "责任者待确认"}</small></div>
+        return <article className={`${styles.row} work-library-row`} key={work.id} data-record-id={work.id} onFocusCapture={e=>{if(!(e.target instanceof HTMLInputElement))setFocused(work.id);}} onClickCapture={e=>{if(!(e.target instanceof HTMLInputElement))setFocused(work.id);}} data-row-type={work.row_type}>
+          <div className={styles.cell}><small>作品</small><strong>
+            {canSelect&&workId&&<input className={styles.pick} type="checkbox" aria-label={"选择 "+work.title+(work.row_type==="edition"?" "+(work.label||""):"")}
+              checked={active.includes(work.id)} disabled={resource.loading||(!active.includes(work.id)&&chosen.length>=20)}
+              onChange={()=>setSelection({scope,ids:!active.includes(work.id)?[...chosen.map(r=>r.id),work.id]:active.filter(id=>id!==work.id)})}/>}
+            {work.title || "未命名作品"}</strong><span>{documentLabels[work.document_type] || work.document_type} · {work.language || "语言待确认"}</span><small>{work.contributors?.join("、") || "责任者待确认"}</small></div>
           <div className={styles.cell}><small>出版版本</small><strong>{work.row_type === "edition" ? work.label || "出版信息待补" : work.primary_edition?.label || "未指定主版本"}</strong><span>{work.row_type === "edition" ? work.is_primary ? "主版本 · 用于作品列表" : "其他出版版本" : `${work.edition_count ?? 0} 个版本`}</span><Link href={versionsHref}>查看此作品的全部版本</Link></div>
           <div className={styles.cell}><small>是否公开</small><StatusBadge {...publication} /><span>{publicationDescription(work.publication)}</span>{publicHref ? <Link href={publicHref} target="_blank">查看读者页面</Link> : null}</div>
           <div className={styles.cell}><small>文件、知识与策展</small><span>文件：{statusLabels[work.asset_state || ""] || "见版本文件"}</span><span>知识：{statusLabels[work.knowledge_status || ""] || "见对象详情"}</span><span>策展：{statusLabels[work.curation_status || ""] || "见对象详情"}</span><time>{new Date(work.updated_at).toLocaleString("zh-CN", { timeZone: "Asia/Hong_Kong" })}</time></div>

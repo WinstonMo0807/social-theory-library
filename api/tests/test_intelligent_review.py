@@ -121,12 +121,15 @@ def test_scope_and_pause_checkpoint(book, admin_user, superadmin_user):
         assert post(action="preference", scope=scope, field="publisher", hidden=True, fingerprint=data["fingerprint"]).status_code == 200
     assert queue.preference(superadmin_user, asset.edition_id) == {"library":["publisher"],"object":[]}
     items = [{"id":base["edition"],"version":base["version"]}]
-    assert post(action="start", items=items, cloud=True).status_code == 200
+    started = post(action="start", items=items, cloud=True)
+    assert started.status_code == 200
+    batch = started.data["job"]["batch"]
     assert post(action="start", items=items).status_code == 409
-    post(action="pause")
+    assert post(action="pause").status_code == 400
+    assert post(action="pause", batch=batch).status_code == 200
     queue.tick()
     assert post(action="status").data["job"]["done"] == 0
-    post(action="resume")
+    assert post(action="resume", batch=batch).status_code == 200
     with patch.object(queue, "status", return_value={"tier":"stop", "calls":0}):
         queue.tick()
     assert post(action="status").data["job"]["state"] == "tomorrow"

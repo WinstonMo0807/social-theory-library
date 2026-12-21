@@ -1,3 +1,7 @@
+## 2026 年 12 月 21 日　STL Intelligent 任务、问答和学术复核已上线
+
+已验证数据库备份恢复与 0107 迁移，正式迁移只建任务表。沿用 --continuity 生成网关包，保留旧前端文件和所有绑定。先在独立端口预热和验权，网关暂时转发后再切换正式服务，最后恢复原配置。切换时 98 组首页与健康请求全部通过。临时发布授权已退出。回退时保留新增任务记录，按发布回执切换应用及对应版本。 见[发布与回退记录](stl4/STL_INTELLIGENT_RELEASE_20261221.md)。
+
 ## 2026 年 12 月 21 日　原书库已启用 Cloudflare 自动接管
 
 原站保留四条分发路由，全站接管路由指向同一网关。正式发版用 deploy/cloudflare/prepare.py 的 --continuity 模式，保留 D1、原私有 R2、两个内部服务及专用密钥。旧四路由包仅限历史场景。Mac 原 Beat 每 120 秒检查。回退先核对写入权、挂起请求与本地回执，不得遗弃云端记录。临时授权已退出，独立 D1 同步复核成功。见[运行、验证与回退说明](../deploy/cloudflare/continuity/README.md)。
@@ -21,6 +25,36 @@
 ## 2026 年 12 月 18 日　归档 12 月 17 日公网运行版本
 
 正式版于 12 月 17 日切换。API 和 Web 对照已发布包核实，Cloudflare 两个 Worker 分别保留文件分发和助手推理职责。仓库不收录运行凭据、部署授权、数据库或构建产物。
+
+## 2026 年 12 月 17 日　STL Intelligent 成稿查证与指定书目对读已上线
+
+上线 `09dfedde`，更新三个 API 模块和 Web，保留旧指纹文件。未修改数据库、后台任务、NAS、R2 或 Cloudflare Worker。私有发布目录 `intelligent-harness-20261217-2112`。回退时先核对后续变更，保留当前指纹资源，按网关切换流程恢复 previous-dist，再按本次清单运行 switch-api.py rollback reload。健康检查切换中一次 502，随后连续 25 组通过。详见工作区 `audit/STL_Intelligent_助手演示_20261217/正式上线/上线与上下文复核.md`。
+
+## 2026 年 12 月 17 日　STL Intelligent 原版浮窗已上线
+
+正式切换已完成。独立 `stl-intelligent` 版本 `d10c8c4f-0d46-482d-9fc9-c2868303fcfc`，签名仍由服务器处理。API 只更新校验清单内 20 个 Python 模块。Mac 的普通 Celery 工作进程接收 `catalog.intelligent_queue.tick`，Beat 的现用白名单新增此任务，已核实空队列调度及执行。Web 经临时服务切换，保留旧指纹资源，网关配置已恢复。既有发布与索引恢复代码、肖像样式、R2、NAS、上传和 `stl-library` 版本保留。没有数据库迁移。
+
+回退资料在 Mac 私有目录 `intelligent-rollout-20261217-1747`。先暂停新批次，恢复旧 Web，再按清单恢复 API 和调度，确认普通队列空闲后重载，必要时回退签名 Worker 到 `bd819c76-0949-437c-b6b2-e25465eca9a4`。保留共用额度账本、批次及密钥。备份和可选版本已核对，未实际回退。详见工作区 `audit/STL_Intelligent_上架与策展设计_20261217/正式上线/上线与回退.md`。
+
+## 2026 年 12 月 17 日　STL Intelligent 原版界面与上线前复核
+
+未部署，未推送。运行中 API 目录缺少新版 intelligent_views.py。独立候选已补收现有上传并发和续传代码、两项测试、边缘资源打包脚本及轮换管理命令。打包中使用占位桶名，仅验证两份 Wrangler 本地构建。不要把打包结果用作正式配置。获准后按 [原回退顺序](stl4/STL_INTELLIGENT_20261217.md) 处理。先核实 Workers Free、模型价格、共用计量目录和签名，再验证正式版降级路径、同一草稿与发布阻断和读者权限。保留原有上传、R2、NAS 和数据库设置。
+
+## 2026 年 12 月 17 日　STL Intelligent 逐页实走和五套离线界面
+
+本地候选和样稿未部署。只在隔离环境构建、遍历管理入口，使用单独的测试数据库。Wrangler 授权可用，通过本地签名模板和真实 REST 推理核对公开或合成样例。没有修改正式数据库、R2、NAS、Worker、DNS 或阅读权限。隔离 Web、API 与 PostgreSQL 已停止。 [查看验收范围](stl4/STL_INTELLIGENT_GUIDE_20261217.md)
+
+## 2026 年 12 月 17 日　STL Intelligent 外发修复与策展复测
+
+本轮只建立独立本地检查点。线上 Worker、Web、API 和任务服务未更新。没有变更数据库、R2、NAS、上传链路或阅读权限。Wrangler 在隔离目录完成授权与续期，使用本地候选 Worker 和测试适配器调用 Workers AI 的真实 REST，仅合成资料。没有保存密钥到仓库。用户要求暂不上线，本记录不构成发布许可。[复测与限制](stl4/STL_INTELLIGENT_GUIDE_20261217.md)
+
+## 2026 年 12 月 17 日　STL Intelligent 分栏核对与选材
+
+仅本地开发，未更新正式站。部署前必须验证账户免费条件、新提示和权限，先更新独立 Worker，再同步切换 API 和处理特别策划等任务的执行进程，最后更新 Web。旧任务进程不应接收带 cloud_titles 的新请求。回退时先停新入口并处理原请求回执。[逐项范围、测试与未完成项](stl4/STL_INTELLIGENT_GUIDE_20261217.md)
+
+## 2026 年 12 月 17 日　STL Intelligent 开发候选
+
+开发候选尚未上线。获批后先更新兼容手选书目行的独立 Worker，再切换 API、普通 Celery 与 Beat，最后更新 Web。复核免费套餐、共享额度账本及部署环境中的 Crossref、Open Library 请求，检查签名预填、撤销和人物核对。无需数据库迁移。保留原读取、上传、索引与回退路径。[功能、额度与验证记录](stl4/STL_INTELLIGENT_20261217.md)
 
 ## 2026 年 12 月 13 日　小页识别、检索限流与当前修订
 

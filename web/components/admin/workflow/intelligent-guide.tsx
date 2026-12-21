@@ -3,9 +3,10 @@
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {ArrowUpRight,ChevronRight,Undo2} from "lucide-react";
 import {subscribeToSessionChanges} from "@/lib/api";
+import {relevantDraft,selectedRefs} from "./page-context";
 import {post} from "./intelligent-client";
 import {References} from "./intelligent-references";
-import {initialLines,names,isNamedPair,selectLines,selectionProblem,taskHints,tasks,type GuideContext,type Hint,type Line,type Task} from "./guide-context";
+import {initialLines,missingEvidence,names,isNamedPair,selectLines,selectionProblem,taskHints,tasks,type GuideContext,type Hint,type Line,type Task} from "./guide-context";
 import type {Result} from "./intelligent-state";
 import css from "./intelligent-guide.module.css";
 
@@ -19,6 +20,7 @@ function readPin(owner:string):Anchor|null{
   }catch{return null;}
 }
 type Reply=Pick<Result,"quota"|"configured"|"fingerprint"|"notes">&{
+  skills?:{id:string;label:string;rule:string}[];
   pins?:Record<string,Anchor>;rows:Line[];ready:boolean;choice:{kind:string;rows?:number[];cue?:string;text?:string}|null;
 };
 const copy:Record<Task,[string,string,Hint["kind"]]>={
@@ -50,7 +52,7 @@ type Props={owner:string;context:GuideContext;instruction?:string;disabled?:bool
 export function IntelligentGuide({owner,context,disabled,close,instruction=""}:Props){
   const options=tasks(context);
   const [task,setTask]=useState<Task>(options[0]);
-  const [result,setResult]=useState<Reply|null>(null),[busy,setBusy]=useState(false);
+  const [last,setResult]=useState<(Reply&{key:string})|null>(null),[busy,setBusy]=useState(false);
   const [notice,setNotice]=useState(""),[extra,setExtra]=useState<Hint[]>([]),[value,setValue]=useState("");
   const [kind,setKind]=useState<Hint["kind"]>(context.section==="media"?"caption":context.section==="timeline"?"year":copy[task][2]);
   const [ids,setIds]=useState<number[]>([]),[consent,setConsent]=useState(false);
@@ -74,23 +76,27 @@ export function IntelligentGuide({owner,context,disabled,close,instruction=""}:P
       const items=JSON.parse(sessionStorage.getItem("stl:compare:"+owner)||"[]");
       const list=Array.isArray(items)?items.filter(r=>r?.id&&r.kind!=="issue"&&(!context.placement||r.kind==="work")&&
         (r.id!==context.object?.id||r.kind!==context.object?.kind||r.edition_id!==context.object?.edition_id)):[];
-      if(list.length+(context.refs?.length||0)>8){setNotice("一次最多使用 8 项。请先减少对读材料。");return;}
+      if(list.length+selectedRefs(context).length>8){setNotice("一次最多使用 8 项。请先减少对读材料。");return;}
       if(!list.length){setNotice("请先返回，在“更多”里选择材料对读。");return;}
       setMaterial(list);setShelf(true);changed();
     }catch{setNotice("请重新选择对读材料。");}
   }
   const controller=useRef<AbortController|null>(null);
-  const {jump,destination:prose,readingDestination,scholar,scope,hints,...args}=context;
+  const {jump,destination:prose,readingDestination,scholar,scope,hints,pageDraft,...args}=context;
   const namedPair=task==="reading"&&isNamedPair(instruction,context);
   const destination=task==="reading"?readingDestination:task==="prose"?prose:undefined;
-  const combined=[...(context.refs||[]),...(shelf?material:[])].filter((r,i,a)=>a.findIndex(v=>v.id===r.id&&v.kind===r.kind&&v.edition_id===r.edition_id)===i);
+  const combined=[...selectedRefs(context),...(shelf?material:[])].filter((r,i,a)=>a.findIndex(v=>v.id===r.id&&v.kind===r.kind&&v.edition_id===r.edition_id)===i);
   const relevant=taskHints(task,hints);
   if(task==="reading"&&(/对读/.test(instruction)||(shelf&&combined.length>=2))&&!context.placement&&
       !relevant.some(h=>h.kind==="goal"&&h.value.includes("对读")))
     relevant.unshift({kind:"goal",value:"为两项材料拟一个对读问题"});
-  const body={action:"guide",...args,task,instruction,...(usePin&&canBring&&anchor?{pin:anchor}:{}),refs:combined.slice(0,8),hints:[...relevant,...extra].slice(0,12),
+  const facts=relevantDraft(context,task,instruction,extra);
+  const frame=pageDraft?{section:context.section,tab:/^[A-Za-z0-9_-]{1,64}$/.test(pageDraft.tab)?pageDraft.tab:undefined,dirty:pageDraft.dirty,facts,total:namedPair?0:combined.length}:undefined;
+  const body={action:"guide",...args,task,instruction,frame,...(usePin&&canBring&&anchor?{pin:anchor}:{}),refs:namedPair?[]:combined.slice(0,8),hints:[...relevant,...extra].slice(0,12),
     command:extra.filter(h=>h.kind==="term"||h.kind==="name").at(-1)?.value||""};
-  const requestKey=JSON.stringify([body,owner,scope]);
+  const requestKey=JSON.stringify([body,owner,scope,pageDraft?.tab,pageDraft?.selected]);
+  const result=last?.key===requestKey?last:null;
+  const includesQuestion=result?.rows.some((r,i)=>r.draft&&ids.includes(i+1));
   const latest=useRef({disabled,destination,requestKey});
   useLayoutEffect(()=>{latest.current={disabled,destination,requestKey};});
   async function check(mode:"local"|"cloud"|"apply"){
@@ -99,7 +105,7 @@ export function IntelligentGuide({owner,context,disabled,close,instruction=""}:P
     controller.current=ctrl;setBusy(true);setNotice("");
     const cloud=mode==="cloud";
     try{
-      const reply=await post<Reply>(owner,{...body,cloud,selected:cloud?ids:[],allow_excerpt:cloud&&consent,
+      const reply=await post<Reply>(owner,{...body,cloud,selected:cloud?ids:[],allow_excerpt:cloud&&consent,allow_question:!!(cloud&&includesQuestion&&consent),
         fingerprint:mode==="local"?undefined:result?.fingerprint},ctrl.signal);
       if(ctrl.signal.aborted||latest.current.requestKey!==requestKey)return;
       if(mode==="apply"){
@@ -110,7 +116,7 @@ export function IntelligentGuide({owner,context,disabled,close,instruction=""}:P
         }else setNotice("栏目已有内容或已锁定。请对照短稿手动编辑。");
         return;
       }
-      setResult(reply);
+      setResult({...reply,key:requestKey});
       if(!cloud){setIds(initialLines(reply.rows,task));setConsent(false);}
       else setConsent(false);
       if(cloud&&!reply.choice)setNotice("没能核实这条建议。请打开来源核对。");
@@ -125,14 +131,14 @@ export function IntelligentGuide({owner,context,disabled,close,instruction=""}:P
   useLayoutEffect(()=>{load.current=check;});
   useEffect(()=>{
     const stop=subscribeToSessionChanges(()=>{controller.current?.abort();setResult(null);setIds([]);setApplied("");setBusy(false);setNotice("账户已切换。请重新打开助手。");});
-    const timer=window.setTimeout(()=>void load.current("local"),0);
+    const timer=window.setTimeout(()=>void load.current("local"),facts.length?320:0);
     return ()=>{window.clearTimeout(timer);controller.current?.abort();stop();};
-  },[requestKey]);
+  },[requestKey,facts.length]);
   const choice=result?.choice;
   const group=result?.rows.some((r,i)=>r.group&&ids.includes(i+1));
   const quota=result?.quota;
   const problem=result?selectionProblem(task,result.rows,ids):"";
-  const enabled=Boolean(result?.configured&&quota?.calls&&result.ready&&!problem&&(!group||consent));
+  const enabled=Boolean(result?.configured&&quota?.calls&&result.ready&&!problem&&(!(group||includesQuestion)||consent));
   const changed=()=>{controller.current?.abort();setConsent(false);setNotice("");setResult(null);};
   // Once the editor changes a suggestion, retyping it must not restore undo.
   if(applied&&destination?.value!==applied)setApplied("");
@@ -159,7 +165,10 @@ export function IntelligentGuide({owner,context,disabled,close,instruction=""}:P
       const t=e.target.value as Task;changed();setUsePin(false);setTask(t);setApplied("");setExtra([]);setValue("");setKind(copy[t][2]);
     }}>{options.map(t=><option value={t} key={t}>{t==="prose"&&prose?"起草"+prose.label:names[t]}</option>)}</select>:<strong>{mainLabel}</strong>}
       <button type="button" onClick={close}>返回</button></header>
+    {facts.length>0&&<small>已带入{facts.length}项表单内容。{task==="reading"&&result?.rows.some(r=>r.draft&&r.allowed)?"发送前请勾选要用的问题。":"只在馆内核对。"}</small>}
     {instruction&&<small>本次要求 · {instruction}</small>}
+    {!!result?.skills?.length&&<details data-disclosure="collection"><summary>本次核对标准</summary>
+      {result.skills.map(s=><p key={s.id}>{s.rule}</p>)}</details>}
     {busy&&<p role="status">{result?"正在核对所选资料…":"正在查找馆内资料…"}</p>}
     {notice&&<p role="status">{notice}</p>}
     {result?.notes[0]&&<p className={css.first}>{result.notes[0]}</p>}
@@ -192,8 +201,7 @@ export function IntelligentGuide({owner,context,disabled,close,instruction=""}:P
     </div>}
     {applied&&destination?.value===applied&&<button type="button" disabled={disabled||busy} onClick={()=>{destination.change("");setApplied("");}}><Undo2 size={14}/>撤销填入</button>}
     {!choice&&result&&<>
-      <p>{context.placement?"选一项公开作品，对照当前推荐位。":namedPair?"这里只按书名选材。想比较什么，可以补充阅读问题。":copy[task][0]}</p>
-      {task==="taxonomy"&&!result.ready&&<small>只有题名时，请补充一条可公开的说明，或引用原文。</small>}
+      <p>{context.placement?"选一项公开作品，对照当前推荐位。":namedPair?"先核对两本书，再确认这次想比较什么。":copy[task][0]}</p>
       {result.rows.length>0&&<div className={css.lines}>{result.rows.map((r,i)=>row(r,i,true))}</div>}
       <details data-disclosure="collection" open={!result.rows.length||extra.length>0}>
         <summary>{task==="reading"?"补充阅读问题":"补充资料"}</summary>
@@ -206,18 +214,11 @@ export function IntelligentGuide({owner,context,disabled,close,instruction=""}:P
       </div>
       {extra.map((h,i)=><button type="button" key={i} onClick={()=>{changed();setExtra(extra.filter((_,j)=>i!==j));}}>移除“{h.value}”</button>)}
       </details>
-      {!result.ready?<small>{task==="edition"?"还没有两版可供比较。请补充书名，或在收件页选择馆藏。":
-          task==="attribution"?"需要可公开的原文和上下文。你仍可在馆内核对。":
-          task==="relation"?"请选出双方和出处。只知道名称还不能确定关系。":
-          task==="structure"?"请在原页核对目录。受限文件的文字只在馆内显示。":
-          task==="identity"?"可联网查姓名和年代。核对分工时，请补充书上的署名。":
-          namedPair?"请返回核对书名，或在“更多”里手动选材。":
-          task==="reading"?"请先加入对读材料，或选“名称”查找作品。":
-          "还缺少可用的依据。请补充公开资料，或在原页核对。"}</small>:
+      {!result.ready?<small>{missingEvidence(task,result.rows,context.section,namedPair)}</small>:
         !result.configured?<small>尚未连接 Workers AI。可以继续查阅馆内资料。</small>:
         !quota?.calls?<small>免费额度暂不可用。可以继续在馆内核对。</small>:<>
           {problem&&<small role="status">{problem}</small>}
-          {group&&!problem&&<label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>我有权发送所选原文和上下文</label>}
+          {(group||includesQuestion)&&!problem&&<label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>{includesQuestion?(group?"确认可以发送问题、原文和上下文":"确认可以发送勾选的阅读问题"):"我有权发送所选原文和上下文"}</label>}
           {!problem&&<small>只把勾选的 {ids.length} 行发给 Cloudflare。请先确认可以公开。</small>}
           <button className={css.submit} type="button" disabled={!enabled||busy||disabled||!!value.trim()} onClick={()=>void check("cloud")}>请 AI 核对</button>
         </>}

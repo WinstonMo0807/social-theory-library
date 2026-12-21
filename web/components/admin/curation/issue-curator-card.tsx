@@ -2,8 +2,9 @@
 
 import { getServerSessionCredential } from "@/lib/api";
 import type { IssueBlock, RecommendationIssue } from "@/lib/api/recommendation-issues.types";
+import {pageDraft} from "../workflow/page-context";
 import { CitationAssistant } from "../workflow/citation-assistant";
-import { citations, type Check } from "../workflow/citation-check";
+import { batch, citations, type Check } from "../workflow/citation-check";
 import { post } from "../workflow/intelligent-client";
 import { firstMissingSource, forSection } from "../workflow/guide-context";
 import { IntelligentDesk } from "../workflow/intelligent-desk";
@@ -31,17 +32,20 @@ export function IssueCuratorCard({draft, tab, owner, dirty, allowWeb, onNavigate
 }) {
   const advice = issueAdvice(draft, tab);
   const context = {title: draft.title};
-  const refs=draft.items.filter(i=>i.kind==="catalog"&&i.work_id).slice(0,8).map(i=>({kind:"work",id:i.work_id!,edition_id:i.edition_id||undefined}));
+  const refs=draft.items.filter(i=>i.kind==="catalog"&&i.work_id).map(i=>({kind:"work",id:i.work_id!,edition_id:i.edition_id||undefined}));
+  const {queries}=batch(citations(draft.body_blocks).slice(0,8));
   const issue=firstMissingSource(draft.body_blocks)??draft.body_source_problems?.find(p=>p.block_id);
   const scope = `${draft.id}:${tab}`;
   return <MaterialAssistantProvider dirty={dirty}>
     <CurationSidebar intakeTools={allowWeb&&<IntelligentDesk key={owner+":"+draft.id} owner={owner} kind="issue"
+      citation={tab==="body"&&queries.length&&draft.edit_version?{action:"citations",version:draft.edit_version,
+        object:{kind:"issue",id:draft.id},citations:queries}:undefined}
       manuscript={tab==="body"&&citations(draft.body_blocks).length>0&&
         <CitationAssistant blocks={draft.body_blocks} focus={focusBlock} version={draft.edit_version}
           disabled={composing} change={changeBlock}
           inspect={(inputs,signal,fingerprint)=>post<Check>(owner,{action:"citations",version:draft.edit_version,
             object:{kind:"issue",id:draft.id},citations:inputs,fingerprint},signal)}/>}
-      guide={{section:"issue",object:{kind:"issue",id:draft.id},refs,prefer:issue?"consistency":forSection(tab),scope:scope+draft.edit_version+(issue?.block_id||""),
+      guide={{section:"issue",pageDraft:pageDraft("issue",tab,{introduction:draft.introduction},dirty,refs),object:{kind:"issue",id:draft.id},prefer:issue?"consistency":forSection(tab),scope:scope+draft.edit_version+(issue?.block_id||""),
         jump:issue?.block_id?{label:"查看问题段落",run:()=>focusBlock(issue.block_id!)}:tab!=="selection"?{label:"调整选材",run:()=>onNavigate("selection")}:undefined,
         destination:insertIntroduction?{label:"导语",value:draft.introduction||"",change:insertIntroduction}:undefined}}
       values={context} object={{kind:"issue",id:draft.id}} section={advice.label} advice={issue?.detail||advice.reason} insertIntroduction={draft.introduction?.trim()?undefined:insertIntroduction}/>} step="curation" stepLabel="特别策划" formContext={context} dirty={dirty} issues={[]}

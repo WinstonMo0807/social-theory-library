@@ -12,7 +12,7 @@ import { EntityPicker, RepeatableField } from "../forms/workflow-fields";
 const sourceFields = { preferred_name: "标准名称", original_name: "原名", birth_year: "出生年", death_year: "逝世年", biography: "传记", short_description: "页面简介", nationalities: "国别", occupations: "研究身份", affiliations: "机构", key_concerns: "关注领域" };
 export type ScholarProfileFields = { profileSources: ScholarProfileSource[]; nationalities: string[]; occupations: string[]; featuredSourceId: string; readingPathIds: string[] };
 export function ScholarProfileFieldsEditor({ profileId, value, onChange, section = "all" }: { section?: "all" | "identity" | "sources" | "paths"; profileId: string | null; value: ScholarProfileFields; onChange: (patch: Partial<ScholarProfileFields>) => void }) {
-  const evidence = useApiResource<PublishedEvidenceCuration>(profileId && (section === "all" || section === "sources") ? `/catalog/evidence-curation/scholar/${profileId}/` : "", getServerSessionCredential());
+  const evidence = useApiResource<PublishedEvidenceCuration>(profileId && (section === "all" || section === "sources") ? `/catalog/admin/evidence-curation/scholar/${profileId}/published/` : "", getServerSessionCredential());
   const sources = evidence.data?.items.filter(row => row.id && row.source.public_eligible) || [];
   return <>
     {section === "all" || section === "identity" ? <section data-editor-section="identity"><ScholarTagInput label="身份标签" value={value.occupations} onChange={occupations=>onChange({occupations})}/></section> : null}
