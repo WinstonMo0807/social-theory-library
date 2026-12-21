@@ -39,10 +39,14 @@ final class Delegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterD
         ).frame(minWidth: 800, minHeight: 520)
         .task {
           await store.refresh()
+          var cycle = 0
           while !Task.isCancelled {
             do { try await Task.sleep(nanoseconds: 30_000_000_000) } catch { return }
+            cycle += 1
+            guard NSApp.isActive && NSApp.windows.contains(where: { $0.occlusionState.contains(.visible) })
+              || (store.notify && cycle % 4 == 0) else { continue }
             await store.refresh()
-            await store.loadView()
+            if NSApp.isActive { await store.loadView(poll: true) }
           }
         }
     }.defaultSize(width: 1160, height: 800)
@@ -66,10 +70,12 @@ final class Delegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterD
           }
         }
         CommandMenu("工作台") {
-          ForEach(Array(SectionID.allCases.enumerated()), id: \.offset) { i, tab in
+          ForEach(Array(SectionID.allCases.prefix(9).enumerated()), id: \.offset) { i, tab in
             Button(tab.rawValue) { store.go(tab) }.keyboardShortcut(
               KeyEquivalent(Character(String(i + 1))), modifiers: .command)
           }
+          Button("Intelligent") { store.go(.intelligent) }
+          Button("账户活动") { store.go(.activity) }
           Divider()
           Button("刷新") { store.requestRefresh() }.keyboardShortcut("r", modifiers: .command)
         }

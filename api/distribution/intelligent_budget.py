@@ -3,8 +3,8 @@ import math
 import secrets
 from datetime import datetime, timezone
 
-from . import edge_budget as ledger
-from .edge_budget import BudgetUnavailable
+from distribution import edge_budget as ledger
+from distribution.edge_budget import BudgetUnavailable
 
 # 1 unit = 0.0001 Neurons. GLM 4.7 Flash, including the bounded system template.
 UNIT = 10_000
@@ -41,6 +41,12 @@ def _read(actor, lane=None):
     if not isinstance(usage, dict) or not isinstance(usage.get(str(day), {}), dict):
         raise BudgetUnavailable("额度账本无法核对。")
     row = usage.setdefault(str(day), {})
+    who, used, left = measure(row, actor, lane)
+    return state, row, who, used, left
+
+
+def measure(row, actor, lane=None):
+    """Same calculation for one atomic reservation and a read-only historic snapshot."""
     who = "admin:" + str(actor)
     calls = row.get("ai", 0)
     if type(calls) is not int or calls < 0:
@@ -66,7 +72,7 @@ def _read(actor, lane=None):
     else:
         left = min(ledger.PER_ADMIN - (row.get(who, 0)-mine), ledger.DAILY_AI - (calls-shared),
                    (LIMIT - used) // _maximum(lane))
-    return state, row, who, used, max(0, left)
+    return who, used, max(0, left)
 
 
 def status(actor, lane=None):

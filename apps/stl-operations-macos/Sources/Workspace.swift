@@ -193,6 +193,7 @@ struct Workspace: View {
             case .services: Services()
             case .runs: TaskView(command: $command)
             case .events: EventsView()
+            case .intelligent, .activity: IntelligencePanel()
             }
           }.padding(.horizontal, 28).padding(.vertical, 24).frame(
             maxWidth: 1350, alignment: .leading
@@ -223,7 +224,16 @@ struct Workspace: View {
       Text(s.detail?.run.title ?? "")
     }
     .task(id: s.viewKey) { await s.loadView() }
-    .task(id: s.hours) { await s.refreshHostRange() }
+    .onChange(of: s.hours) { _, _ in Task { await s.refreshHostRange() } }
+    .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.sessionDidResignActiveNotification)) { _ in
+      Task { await s.signOut() }
+    }
+    .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("com.apple.screenIsLocked"))) { _ in
+      Task { await s.signOut() }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+      if s.account != nil { Task { await s.loadView(poll: true) } }
+    }
     .onReceive(NotificationCenter.default.publisher(for: .openEvents)) { _ in s.go(.events) }
   }
 }
@@ -232,6 +242,7 @@ struct Overview: View {
   @EnvironmentObject var s: Store
   var body: some View {
     Readouts(host: s.host)
+    if s.account != nil { AssistantAlerts() }
     Card(title: "CPU 使用率", icon: "waveform.path.ecg") {
       Plot(host: s.host, metric: "CPU")
       Button("查看 Mac 资源") { s.go(.resources) }.buttonStyle(.link)

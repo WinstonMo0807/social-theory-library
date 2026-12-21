@@ -49,7 +49,8 @@ final class LocalClient: @unchecked Sendable {
           var answer = Data()
           while answer.last != 10 {
             let chunk = output.availableData
-            guard !chunk.isEmpty, answer.count < 8_000_000 else {
+            guard !chunk.isEmpty, answer.count + chunk.count <= 8_000_000 else {
+              if process.isRunning { process.terminate() }
               throw LocalError(code: 401, text: "本机书库连接已断开，请重新登录。")
             }
             answer.append(chunk)

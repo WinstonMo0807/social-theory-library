@@ -61,9 +61,53 @@ def actor():
     return user
 
 
+reader = None
+
+
+def stop_reader():
+    global reader
+    if reader:
+        reader.stdin.close()
+        if reader.poll() is None:
+            reader.terminate()
+        reader.wait(timeout=3)
+        reader = None
+
+
+def monitor(request):
+    import select
+    import subprocess
+    global reader
+    if not isinstance(request, dict) or len(json.dumps(request)) > 4096:
+        raise Problem(400, "请缩短查询条件。")
+    if not reader or reader.poll() is not None:
+        reader = subprocess.Popen([sys.executable, "-B", "-u", str(resources / "monitor.py"), str(runtime)],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        token = str(RefreshToken(refresh).access_token)
+        reader.stdin.write(json.dumps([token, request]).encode() + b"\n")
+        reader.stdin.flush()
+        if not select.select([reader.stdout], [], [], 12)[0]:
+            raise TimeoutError
+        line = reader.stdout.readline(4_000_002)
+        if not line.endswith(b"\n"):
+            raise OSError
+        result = json.loads(line)
+    except (ValueError, OSError):
+        stop_reader()
+        raise Problem(503, "当前站点不支持此版本或读取超时，请检查本机服务。")
+    if "value" not in result:
+        code = result.get("code", 503)
+        raise Problem(code, {401:"登录已过期。", 403:"没有读取权限。", 400:"请核对查询条件和接口版本。",
+                     404:"记录不存在或来源权限已变化。", 429:"查询过于频繁。", 413:"详情超出单次传输限制。"
+                     }.get(code, "暂时无法读取，请核对当前站点版本与数据库。"))
+    return result["value"]
+
+
 def signout():
     global refresh
     old, refresh = refresh, None
+    stop_reader()
     if old:
         try:
             token = RefreshToken(old)
@@ -132,6 +176,8 @@ def dispatch(data):
         paths = {"audit": str(records), "candidate": str(records / "candidate.env")}
         return desk.display(data, user, read_index, paths)
     user = actor()
+    if name == "intelligent":
+        return monitor(data.get("query"))
     if name == "deskSample":
         from catalog.services.operations_sampling import sample_op
         return sample_op(data,user)
@@ -182,7 +228,12 @@ def dispatch(data):
 for line in sys.stdin:
     try:
         close_old_connections()
-        result = {"value": dispatch(json.loads(line))}
+        data = json.loads(line)
+        if not isinstance(data, dict) or not isinstance(data.get("op"), str):
+            raise Problem(400, "无法识别这项请求。")
+        result = {"value": dispatch(data)}
+    except json.JSONDecodeError:
+        result = {"code": 400, "error": "请求格式有误。"}
     except Problem as exc:
         result = {"code": exc.code, "error": exc.message}
     except ValidationError as exc:

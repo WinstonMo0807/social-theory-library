@@ -21,6 +21,7 @@ struct Resources: View {
         Facts(values: [
           ("物理内存", gib(m.capacity)), ("内存用量（估算）", gib(m.memory)), ("已用交换空间", gib(m.swap)),
           ("系统盘可用空间", gib(m.disk_free)), ("系统盘总容量", gib(m.disk_total)),
+          ("网络接收（en 接口）", rate(m.net_in_bps)), ("网络发送", rate(m.net_out_bps)),
           ("磁盘读取", rate(m.disk_read_bps)), ("磁盘写入", rate(m.disk_write_bps)),
         ])
         Subtle("读数来自整台 Mac。采样中断时，趋势图会留出空白。")
@@ -283,6 +284,7 @@ struct EventsView: View {
       Button(s.notify ? "关闭本机通知" : "开启本机通知") { Task { await s.notifications() } }
       Subtle("应用运行时提醒严重告警和恢复事件。")
     }
+    if s.account != nil { AssistantAlerts() }
     if s.account == nil {
       Card(title: "主机告警", icon: "bell") {
         let items = (s.host?.events ?? []).sorted { $0.last > $1.last }
@@ -370,6 +372,12 @@ private func runFacts(_ r: Run) -> [(String, String)] {
     ("执行器", r.executor.isEmpty ? "无关联记录" : r.executor), ("最近心跳", dateText(r.heartbeat)),
     ("执行次数", r.attempt.map(String.init) ?? "无记录"), ("任务编号", r.id),
   ]
+  if let created = r.created.flatMap(parseDate), let end = r.started.flatMap(parseDate) ?? (r.status == "pending" ? Date() : nil), end >= created {
+    values.append(("创建至开始或当前", String(Int(end.timeIntervalSince(created))) + " 秒"))
+  }
+  if let started = r.started.flatMap(parseDate), let end = r.ended.flatMap(parseDate) ?? (r.status == "running" ? Date() : nil), end >= started {
+    values.append(("运行间隔（含暂停）", String(Int(end.timeIntervalSince(started))) + " 秒"))
+  }
   if let code = r.error_code, !code.isEmpty { values.append(("错误代码", code)) }
   return values
 }

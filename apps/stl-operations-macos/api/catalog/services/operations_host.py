@@ -170,6 +170,17 @@ def disk_counters():
     return counters
 
 
+def network_counters():
+    # Link-level counters only. Exclude loopback and tunnels to avoid double counting.
+    result = {}
+    for line in command("/usr/sbin/netstat", "-ibn").decode(errors="replace").splitlines():
+        cols = line.split()
+        if len(cols) >= 10 and re.fullmatch(r"en[0-9]+", cols[0]) and cols[2].startswith("<Link#"):
+            if cols[6].isdigit() and cols[9].isdigit():
+                result[cols[0]] = [int(cols[6]), int(cols[9])]
+    return result
+
+
 def public_metrics(sample):
     fields = (
         "cpu",
@@ -182,6 +193,7 @@ def public_metrics(sample):
         "disk_total",
         "disk_read_bps",
         "disk_write_bps",
+        "net_in_bps", "net_out_bps",
     )
     return {field: sample.get(field) for field in fields}
 
@@ -219,7 +231,18 @@ def sample(previous):
             deltas = [values[i] - old_io[key][i] for key, values in io.items()]
             if min(deltas) >= 0:
                 rates[i] = round(sum(deltas) / seconds)
+    network = network_counters()
+    old_net = previous.get("network", {})
+    net_rates = [None, None]
+    if network and network.keys() == old_net.keys() and 0 < seconds <= 180:
+        for i in range(2):
+            changes = [v[i] - old_net[k][i] for k, v in network.items()]
+            if min(changes) >= 0:
+                net_rates[i] = round(sum(changes) / seconds)
     return {
+        "network": network,
+        "net_in_bps": net_rates[0],
+        "net_out_bps": net_rates[1],
         "at": at,
         "ticks": ticks,
         "cpu": cpu,

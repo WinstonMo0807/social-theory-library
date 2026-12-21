@@ -63,7 +63,9 @@ with tempfile.TemporaryDirectory(dir=app.parent) as directory:
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination)
     shutil.copy2(api / "catalog/services/operations_host.py", resources)
-    for filename in ("host.py", "bridge.py"):
+    shutil.copy2(root / "api/distribution/intelligent_budget.py", resources / "ops_meter.py")
+    shutil.copy2(root / "api/distribution/intelligent_monitor.py", resources)
+    for filename in ("host.py", "bridge.py", "monitor.py"):
         shutil.copy2(src / filename, resources)
     plist = dict(
         CFBundleIdentifier="com.winston.stl.operations.mac",
@@ -71,8 +73,8 @@ with tempfile.TemporaryDirectory(dir=app.parent) as directory:
         CFBundleDisplayName="书库运行台",
         CFBundleExecutable="STLOperations",
         CFBundlePackageType="APPL",
-        CFBundleShortVersionString="1.4",
-        CFBundleVersion="5",
+        CFBundleShortVersionString="1.5",
+        CFBundleVersion="6",
         CFBundleDevelopmentRegion="zh_CN",
         CFBundleLocalizations=["zh_CN"],
         CFBundleIconFile="Operations",

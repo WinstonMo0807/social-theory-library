@@ -23,3 +23,9 @@
 ### P0 测量
 
 固定基线提取 api 并覆盖应用 api 后，在独立 PostgreSQL 18.7 Unix socket 上执行 python -m pytest tests/test_native_*.py，52 通过。首次隔离配置错误指向 localhost 被拒，改用 URL 编码 socket 后重跑。旧应用资源目录加载固定测试管理员，数据库强制只读，预热一次再测 20 次，summary 含前五任务中位 29.05 ms、p95 41.60 ms，当前任务 18.99 / 25.17 ms。home、compile、outputs 读入口可返回。未在正式库操作任务或审核。
+
+## P1 监控
+
+私有 op=intelligent 的 query 使用 version=1、kind=snapshot、days=1/7/30、page 从 1 开始、threshold 为 50 至 100。当前服务按原身份规则验证，每页 20 个账号。generated、modified、reset、at 使用 Unix 秒，天按 UTC 切分。quota 缺失即未知，history 的空日不插值。used、limit、remaining、pending_max 以 Neurons 表示。calls 是预留次数，pending 未结算，estimated_calls 是旧计量缺口。remaining 是账面差额，lanes.calls 才是单条通道在当前账号下的预留上界。告警与恢复复用本机通知，变化仅保留本次登录最近 20 条。未接外部账单。
+
+1.5（6）首轮构建并严格签名通过。固定测试管理员只读 30 次，监控聚合中位 3.28 ms、p95 6.37 ms（不含进程冷启动），9 条通道与已部署预算计算核对一致，读取前后文件哈希一致。发现历史非数字标识，按未归属展示。隔离库 python -m pytest --reuse-db tests/test_intelligent_monitor.py tests/test_intelligent_review.py tests/test_intelligent_dialog.py 72 项通过。node --test deploy/cloudflare/worker-tests.mjs 16 项通过。未调用模型。

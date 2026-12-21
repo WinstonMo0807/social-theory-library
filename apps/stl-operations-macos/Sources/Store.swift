@@ -36,9 +36,20 @@ import UserNotifications
   private var primedHost = false
   private var noticeSince: Date?
   private var refreshing = false
+  private var hostBusy = false
+  @Published var monitor: AssistantSnapshot?
+  @Published var monitorError = ""
+  @Published var days = 1
+  @Published var accountPage = 1
+  @Published var threshold = UserDefaults.standard.integer(forKey: "operationsThreshold").clampedWarning
+  @Published var alertChanges: [String] = []
+  @Published var monitorBusy = false
+  private var attempts = 0
+  private var nextPoll = Date.distantPast
+  private var lastWarnings: [String: String]?
   var viewKey: String {
     [
-      tab.rawValue, scope, status, kind, query, String(page), eventStatus, String(eventPage),
+      tab.rawValue, String(days), String(accountPage), String(threshold), scope, status, kind, query, String(page), eventStatus, String(eventPage),
       selectedRun?.ref ?? "", account ?? "", String(revision),
     ].joined(separator: "|")
   }
@@ -50,6 +61,7 @@ import UserNotifications
     feedback = ""
     businessError = ""
     tab = next
+    if [.overview, .services].contains(next) { Task { await refresh() } }
   }
   func showBusiness(_ route: String, _ key: String = "") {
     go(.knowledge)
@@ -96,6 +108,13 @@ import UserNotifications
     account = nil
     deskEntry = nil
     summary = nil
+    monitor = nil
+    monitorError = ""
+    accountPage = 1
+    alertChanges = []
+    lastWarnings = nil
+    nextPoll = .distantPast
+    attempts = 0
     runs = nil
     events = nil
     detail = nil
@@ -129,16 +148,9 @@ import UserNotifications
     refreshing = true
     defer { refreshing = false }
     let id = generation
-    let range = hours
-    do {
-      let h = try await client.host(hours: range)
-      if range == hours {
-        host = h
-        hostError = ""
-        hostNotices(h.events)
-      }
-    } catch { hostError = "未能更新主机读数，请刷新重试。" }
+    await refreshHostRange()
     guard account != nil, id == generation else { return }
+    guard notify || [.overview, .services, .events].contains(tab) || summary == nil else { return }
     do {
       let next = try await client.call(Summary.self, ["op": "summary"])
       guard generation == id else { return }
@@ -148,19 +160,71 @@ import UserNotifications
     } catch { if generation == id { fail(error) } }
   }
   func refreshHostRange() async {
+    guard !hostBusy else { return }
+    hostBusy = true
+    let hostRange = hours
+    defer {
+      hostBusy = false
+      if hostRange != hours { Task { await refreshHostRange() } }
+    }
     let range = hours
     do {
       let h = try await client.host(hours: range)
       if range == hours {
         host = h
+        hostNotices(h.events)
         hostError = ""
       }
     } catch { hostError = "未能更新主机读数，请刷新重试。" }
   }
-  func loadView() async {
+  private func loadMonitor(poll: Bool) async {
+    guard !monitorBusy, !poll || Date() >= nextPoll else { return }
+    let key = viewKey, id = generation
+    monitorBusy = true
+    defer {
+      monitorBusy = false
+      if key != viewKey && account != nil { Task { await loadView() } }
+    }
+    do {
+      let query: [String: Any] = ["kind":"snapshot", "version":1, "days":days, "page":accountPage, "threshold":threshold]
+      let value = try await client.call(AssistantSnapshot.self, ["op":"intelligent", "query":query])
+      guard id == generation, key == viewKey, !Task.isCancelled else { return }
+      guard value.version == 1 else { throw LocalError(code: 503, text: "当前接口版本不受支持。") }
+      monitor = value
+      monitorError = ""
+      updateAlerts(value.warnings)
+      attempts = value.quota == nil ? min(attempts + 1, 4) : 0
+    } catch {
+      guard id == generation, key == viewKey, !Task.isCancelled else { return }
+      if let e = error as? LocalError, [401,403].contains(e.code) { fail(error); return }
+      monitorError = (error as? LocalError)?.text ?? "读取失败，请检查本机站点。"
+      attempts = min(attempts + 1, 4)
+      updateAlerts((lastWarnings ?? [:]).merging(["connection":"无法更新助手读数"]) { _, n in n })
+    }
+    nextPoll = Date().addingTimeInterval(28 * Double(1 << attempts))
+  }
+
+  private func updateAlerts(_ current: [String: String]) {
+    let old = lastWarnings ?? [:]
+    for key in Set(current.keys).union(old.keys).sorted() where old[key] != current[key] {
+      let message = current[key] ?? old[key] ?? ""
+      let state = current[key] == nil ? "resolved" : "open"
+      if key != "connection" && current["ledger"] != nil && current[key] == nil { continue }
+      emit("assistant/" + key, state, "Intelligent · " + message, primed: lastWarnings != nil)
+      if lastWarnings != nil {
+        alertChanges.insert(dateText(Date().timeIntervalSince1970) + "  " + label(state) + " · " + message, at: 0)
+      }
+    }
+    alertChanges = Array(alertChanges.prefix(20))
+    lastWarnings = current
+  }
+
+  func loadView(poll: Bool = false) async {
     let key = viewKey
     let id = generation
     guard account != nil else { return }
+    if [.activity, .intelligent, .events, .overview].contains(tab) || (notify && poll) { await loadMonitor(poll: poll) }
+    guard id == generation, key == viewKey else { return }
     do {
       if tab == .runs, let run = selectedRun {
         let next = try await client.call(

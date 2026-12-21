@@ -102,6 +102,7 @@ struct LibrarySidebar: View {
             children: .combine)
           Hairline()
           nav("知识工作", [.knowledge, .index, .compilation, .outputs])
+          nav("智能助手", [.intelligent, .activity])
           nav("运行管理", [.overview, .runs, .services, .resources, .events])
         }.padding(.horizontal, 12)
       }

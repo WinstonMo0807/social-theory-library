@@ -2,7 +2,7 @@ import Foundation
 
 struct Metrics: Decodable {
   var cpu, gpu, memory, capacity, swap, disk_free, disk_total, disk_read_bps,
-    disk_write_bps: Double?
+    disk_write_bps, net_in_bps, net_out_bps: Double?
   var pressure: String?
 }
 struct Point: Decodable {
@@ -59,7 +59,7 @@ struct ProgressCount: Decodable {
 struct Run: Decodable, Identifiable {
   let id, source, label, title, status, stage, activity, executor: String
   let error_code: String?
-  let updated, started, ended, heartbeat: String?
+  let created, updated, started, ended, heartbeat: String?
   let attempt: Int?
   let progress: ProgressCount?
   var ref: String { source + "/" + id }
@@ -111,6 +111,8 @@ enum SectionID: String, CaseIterable, Identifiable {
   case services = "后台服务"
   case resources = "Mac 资源"
   case events = "告警记录"
+  case intelligent = "Intelligent"
+  case activity = "账户活动"
   var deskRoot: String? {
     switch self {
     case .knowledge: return "home"
@@ -132,6 +134,8 @@ enum SectionID: String, CaseIterable, Identifiable {
     case .services: return "server.rack"
     case .resources: return "cpu"
     case .events: return "bell"
+    case .intelligent: return "gauge.with.dots.needle.50percent"
+    case .activity: return "person.2"
     }
   }
 }
