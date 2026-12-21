@@ -6709,6 +6709,7 @@ class IntelligentInteraction(UUIDTimeStampedModel):
     elapsed_ms = models.PositiveIntegerField(null=True)
     submitted = models.JSONField(default=dict)
     visible = models.JSONField(default=dict)
+    bindings = models.JSONField(default=dict)
     policy = models.CharField(max_length=40)
     expires_at = models.DateTimeField(db_index=True)
     hidden_at = models.DateTimeField(null=True)
