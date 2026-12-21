@@ -1,6 +1,6 @@
 ## 2026 年 12 月 21 日　原书库已启用 Cloudflare 自动接管
 
-已在 books.winstonmo.com 原站发布。8 个既有账号、58 份 PDF 和 464 条授权完成首版核验。Mac 每 120 秒自动检查并回收，退出临时授权后定时同步仍正常。普通读者可用原密码，编辑和管理员须先在登录页本人绑定通行密钥。断源和交还已在真实云端隔离测试，未对生产设备强制断电。仅存本地检查点，未推送。见[运行、验证与回退说明](deploy/cloudflare/continuity/README.md)。
+已在 books.winstonmo.com 原站发布。8 个既有账号、58 份 PDF 和 464 条授权完成首版核验。Mac 每 120 秒自动检查并回收，退出临时授权后定时同步仍正常。普通读者可用原密码，编辑和管理员须先在登录页本人绑定通行密钥。断源和交还已在真实云端隔离测试，未对生产设备强制断电。已将上线代码检查点 [ff8974ae](https://github.com/WinstonMo0807/social-theory-library/commit/ff8974aee85692c4d7bbd32e631bdf33b96196a9) 推送至 GitHub 主分支。见[运行、验证与回退说明](deploy/cloudflare/continuity/README.md)。
 
 ## 2026 年 12 月 21 日　原站在 Cloudflare 隔离验证
 
