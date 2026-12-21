@@ -142,6 +142,33 @@ def pull_batch(*, account_id, database_id, token, key, transport=None, query_fn=
     return {"applied": count, "cursor": cursor, "received": len(rows)}
 
 
+def managed_d1_token(config):
+    """One private Wrangler profile. Never borrow credentials from the Celery environment."""
+    import subprocess
+    import tomllib
+    from pathlib import Path
+    home, node, cli = (Path(config[k]) for k in ("wrangler_home","node","wrangler_cli"))
+    require("token" not in config and all(p.is_absolute() for p in (home,node,cli)))
+    profile = home / ".config/.wrangler/config/default.toml"
+    for path, directory in ((home,True),(profile,False)):
+        info = path.lstat()
+        require((stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode))
+                and info.st_uid == os.geteuid() and not (info.st_mode & 0o077))
+    require(profile.resolve() == home.resolve() / profile.relative_to(home))
+    with profile.open("rb") as source:
+        scopes = tomllib.load(source).get("scopes", [])
+    require(set(scopes)=={"d1:write", "offline_access"})
+    env = {"HOME":str(home), "XDG_CONFIG_HOME":str(home/".config"),
+           "PATH":str(node.parent)+":/usr/bin:/bin", "CI":"true", "WRANGLER_SEND_METRICS":"false"}
+    # The normal CLI refreshes expired OAuth grants. No token on argv or a task queue.
+    result = subprocess.run([node,cli,"auth","token","--json"],cwd=home,env=env,
+                            stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=25)
+    require(result.returncode==0 and 0<len(result.stdout)<65536)
+    data = json.loads(result.stdout)
+    require(data.get("type")=="oauth" and isinstance(data.get("token"),str) and data["token"])
+    return data["token"]
+
+
 def run_pull(path, *, sync=False):
     """Mac worker only. A beat tick never carries credentials or a target chosen by its sender."""
     if not path:
@@ -167,6 +194,8 @@ def run_pull(path, *, sync=False):
             require(config["writer"]=="managed" and len(key)==32)
             result = {"state":"failed"}
             try:
+                if "wrangler_home" in config:
+                    config["token"] = managed_d1_token(config)
                 result = synchronize(config,key)
                 return result
             finally:

@@ -65,6 +65,31 @@ def row_version(item):
     return hashlib.sha256(f"{item.pk}/{item.updated_at.isoformat()}".encode()).hexdigest()
 
 
+def shelf_card(card):
+    """Only the reader centre and notebook summary, never a second full work page."""
+    if not card:
+        return None
+    summary = {k:card.get(k) for k in ("id", "title", "subtitle", "document_type", "language",
+                                      "cover", "recommendation_image")}
+    for category in ("topics", "theories"):
+        summary[category] = [{"name":v.get("name"), "slug":v.get("slug")} for v in (card.get(category) or [])[:1]]
+    for name in ("cover_media", "recommendation_media"):
+        media = card.get(name)
+        if media:
+            summary[name] = {k:media.get(k) for k in ("display_uses","alt_text")}
+            summary[name]["renditions"] = [dict(media["renditions"][0])] if media.get("renditions") else []
+    version = card.get("edition")
+    if version:
+        edition = {k:version.get(k) for k in ("id", "public_slug", "publication_year", "version_label",
+                                               "access_state", "readable_asset")}
+        edition["contributors"] = [{"role":"author", "person":{
+            k:(row.get("person") or {}).get(k) for k in ("preferred_name","scholar_slug")
+        }} for row in version.get("contributors", []) if row.get("role")=="author"
+           and (row.get("scope") or {}).get("kind")!="chapter" and row.get("person")]
+        summary["edition"] = edition
+    return summary
+
+
 @transaction.atomic
 def prepare_shelf(user, rule, assets, key, previous=None):
     """One private object per account. Never export unreadable assets or unpublished cards."""
@@ -88,7 +113,7 @@ def prepare_shelf(user, rule, assets, key, previous=None):
         files[aid] = dict(work=work, document=str(version.active_catalog_revision.document_revision_id),
                           sha=asset.sha256, primary=version.is_primary)
         if work not in cards:
-            cards[work] = _reader_work_data(version.work, context)
+            cards[work] = shelf_card(_reader_work_data(version.work, context))
         if rule["edit"]:
             files[aid].update(title=(cards[work] or {}).get("title") or version.work.title,
                               version=version.version_label or str(version.pk)[:8])

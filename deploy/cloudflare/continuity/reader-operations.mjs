@@ -23,13 +23,19 @@ export async function readerOperations(req,env,url,{json,check,seal,open,validat
   check(access,401);
   const session=await digest(access), owner=req.headers.get("X-Reader-Owner");
   if(!get)check(req.headers.get("origin")===url.origin && owner,403);
-  const grants=(await db.prepare("SELECT g.*,i.policy FROM active_grants g JOIN identities i ON i.actor=g.actor "+
-    "WHERE session_hash=? AND disabled=0 AND can_read=1 AND expires>unixepoch() AND epoch<>''")
-    .bind(session).all()).results;
-  const first=grants[0];
+  // D1 returns one verified session and a compact list of only its current grants.
+  // Avoid transferring identical policy, digest and session fields per edition.
+  const source=post ? "g.source_key" : "NULL";
+  const first=await db.prepare("SELECT g.actor,g.epoch,g.generation,g.history,i.policy,"+
+    "json_group_array(json_array(g.asset,g.document,g.work_id,g.edition,g.can_note,g.can_edit,"+source+")) AS items "+
+    "FROM active_grants g JOIN identities i ON i.actor=g.actor "+
+    "WHERE g.session_hash=? AND g.disabled=0 AND g.can_read=1 AND g.expires>unixepoch() AND g.epoch<>'' "+
+    "GROUP BY g.actor,g.epoch,g.generation,g.history,i.policy").bind(session).first();
   check(first && (!owner || first.actor===owner),403);
-  if(catalogue)check(grants.some(g=>g.can_edit),403);
   const {actor,epoch,generation,history,policy}=first;
+  const grants=JSON.parse(first.items).map(([asset,document,work_id,edition,can_note,can_edit,source_key])=>
+    ({asset,document,work_id,edition,can_note,can_edit,source_key,epoch}));
+  if(catalogue)check(grants.some(g=>g.can_edit),403);
   const key=await crypto.subtle.importKey("raw",Uint8Array.from(atob(env.RECORD_KEY),c=>c.charCodeAt(0)),
     "AES-GCM",false,["encrypt","decrypt"]);
   const object=await env.PRIVATE.get("continuity-v1/"+history);
@@ -43,7 +49,7 @@ export async function readerOperations(req,env,url,{json,check,seal,open,validat
   const works=new Map();
   for(const g of grants){
     const meta=shelf.files[g.asset];
-    check(meta?.document===g.document && meta.work===g.work_id && g.history===history,409);
+    check(meta?.document===g.document && meta.work===g.work_id,409);
     if(meta.primary)works.set(meta.work,g);
   }
   if(catalogue){

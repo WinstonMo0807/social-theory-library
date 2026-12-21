@@ -31,9 +31,9 @@ const base = {compatibilityDate:"2026-05-22",outboundService:r=>{
 const mf = new Miniflare(convertV4MiniflareOptions({cf:false,workers:[
   {...base,name:"gateway",modules:true,script:fs.readFileSync(path.join(__dirname,"../library.mjs"),"utf8"),
    assets:{directory:path.join(web,"dist/client"),binding:"ASSETS",routerConfig:{has_user_worker:true},assetConfig:{html_handling:"none"}},
-   bindings:integrated?{STL_RECORDS_MODE:"standby-rehearsal",STL_RELEASE:"check"}:{},
+   bindings:integrated?{STL_RECORDS_MODE:"standby-rehearsal",STL_RELEASE:"check",STL_STATIC_PAGES:"1"}:{},
    ...(integrated?{d1Databases:{STL_STATE:"fixture-state"}}:{}),
-   serviceBindings:{PUBLISHED_WEB:"web",STL_CATALOG:"published",...(integrated?{STL_RECORDS:"records"}:{})},
+   serviceBindings:{...(integrated?{}:{PUBLISHED_WEB:"web"}),STL_CATALOG:"published",...(integrated?{STL_RECORDS:"records"}:{})},
    outboundService:r=>{
      const u=new URL(r.url);
      if(u.origin!==origin) escape.push(u.origin);
@@ -47,7 +47,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({cf:false,workers:[
      return new Response(null,{status:502});
    }},
   {...base,name:"web",modulesRoot:root,modules,compatibilityFlags:["nodejs_compat","nodejs_compat_populate_process_env"],
-   bindings:{STL_PUBLISHED_READS:"1",ALLOW_DEMO_FALLBACK:"false"},
+   bindings:{STL_CLIENT_PAGES:"1",STL_PUBLISHED_READS:"1",ALLOW_DEMO_FALLBACK:"false"},
    serviceBindings:{STL_CATALOG:"published",...(integrated?{STL_RECORDS:"records"}:{})}},
   ...(integrated?[{...base,name:"records",modules:true,script:require("./bundle.cjs")(web),
     serviceBindings:{STL_CATALOG:"published"},d1Databases:{DB:"fixture-state"},r2Buckets:["PRIVATE","READING"]}]:[]),
@@ -256,10 +256,16 @@ async function browserCheck(routes) {
     const views=await render(routes);
     // Original, anonymous client-rendered frames only. Account contents and
     // staff actions still require an authenticated request to the record service.
-    const frames=await render(["/login","/login?next=%2Faccount","/account","/account/notes","/admin/library"]);
+    const id="00000000-0000-4000-8000-000000000000";
+    const frames=await render(["/login","/login?next=%2Faccount","/login?resume=1","/account","/account/notes",
+      "/admin/library","/reader/"+id,"/account/notes/"+id,"/admin/library/works/"+id]);
+    const filters=await render(["/library?q=stl-filter"]);
     if(integrated)await takeover();
     await verifyRoutes(views);
-    if(integrated)await verifyRoutes(frames,"published-shell");
+    if(integrated){
+      await verifyRoutes(frames,"published-shell");
+      await verifyRoutes(filters,"published-filter");
+    }
     if(process.env.STL_RENDER_ONLY!=="1")await browserCheck(routes);
     assert.deepEqual(escape,[]);
     if(output){

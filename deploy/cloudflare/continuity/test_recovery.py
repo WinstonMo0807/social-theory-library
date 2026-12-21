@@ -73,8 +73,20 @@ def enrolment(settings, user):
     assert ticket["httponly"] and ticket["secure"] and ticket["samesite"] == "Strict"
     assert ticket["max-age"] == 120 and not ticket["domain"] and ticket["path"] == "/"
     return {"entry": entry.json(), "data": data, "result": result.json(), "bind": ticket.value,
-            "old_access": expired.cookies["stl_access"].value, "expired": expired.cookies["__Host-stl_bind"].value,
-            "access": result.cookies["stl_access"].value}
+            "old_access": expired.cookies[settings.JWT_ACCESS_COOKIE_NAME].value, "expired": expired.cookies["__Host-stl_bind"].value,
+            "access": result.cookies[settings.JWT_ACCESS_COOKIE_NAME].value}
+
+
+@pytest.mark.django_db
+def test_enrolment_original_cookie_pair(settings, admin_user):
+    settings.STL_PASSKEY_ENROLLMENT_KEY = secrets.token_hex(32)
+    settings.JWT_ACCESS_COOKIE_NAME = "stl4_preview_access"
+    settings.JWT_REFRESH_COOKIE_NAME = "stl4_preview_refresh"
+    proof = enrolment(settings, admin_user)
+    assert proof["bind"].split(".")[-2] == hashlib.sha256(proof["access"].encode()).hexdigest()
+    settings.JWT_REFRESH_COOKIE_NAME = "stl_refresh"
+    entry = APIClient().get("/api/auth/login/", secure=True, HTTP_HOST="books.winstonmo.com")
+    assert entry.status_code == 200 and "passkey_enrollment" not in entry.json()
 
 
 @pytest.mark.django_db

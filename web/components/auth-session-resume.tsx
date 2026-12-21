@@ -12,7 +12,7 @@ export function AuthSessionResume({ next, children }: { next?: string; children:
     let active = true;
     bootstrapSession().then(session => {
       if (!active) return;
-      if (session.status === "authenticated") window.location.replace(safeAuthDestination(next));
+      if (session.status === "authenticated") window.location.replace(safeAuthDestination(next ?? new URLSearchParams(window.location.search).get("next")));
       else setPending(false);
     }).catch(() => { if (active) setPending(false); });
     return () => { active = false; };

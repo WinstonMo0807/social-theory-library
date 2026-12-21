@@ -103,13 +103,13 @@ async function readAsset(req,env,session,match){
     ...(range?{"content-range":"bytes "+offset+"-"+end+"/"+data.size}:{})}});
 }
 
-// Private server-rendering request. Start with anonymous metadata, then attach
+// Internal request. Start with anonymous metadata, then attach
 // only the selected version's reading link after checking the viewer's grant.
 async function workDetail(req,env,url){
   const response=await env.STL_CATALOG.fetch("https://catalog.invalid"+url.pathname);
   check(response.ok,503);
   const work=await response.json(), edition=work.edition;
-  if(!edition || !uuid.test(edition.id))return json(work);
+  if(!edition || !uuid.test(edition.id) || !cookie(req,"stl_access"))return json(work);
   const grant=await env.DB.prepare("SELECT asset,document,source_key,epoch FROM active_grants WHERE session_hash=? AND work_id=? "+
     "AND edition=? AND disabled=0 AND expires>unixepoch() AND can_read=1")
     .bind(await digest(cookie(req,"stl_access")),work.id,edition.id).first();

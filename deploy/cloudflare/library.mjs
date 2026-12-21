@@ -19,14 +19,25 @@ const outage = status => [500,502,503,504,520,521,522,523,524,525,526,530].inclu
 // These original pages load identity and all user data in the browser. Only
 // use exact anonymous renders. Never put cookies, query variants or a live
 // Web response into the catalogue.
+const staticPages = env => env.STL_STATIC_PAGES === "1";
+const fixtureId = "00000000-0000-4000-8000-000000000000";
+const privateRoute = /^\/(reader|account\/notes|admin\/library\/works)\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 async function clientPage(req, url, env) {
   if (!env.STL_CATALOG || req.headers.has("authorization") || req.headers.has("range")) return;
   const key = new URL(url);
   const flight = key.pathname.endsWith(".rsc");
   if (flight) key.searchParams.delete("_rsc");
   const page = flight ? key.pathname.slice(0,-4) : key.pathname;
-  if (!["/login","/account","/account/notes","/admin/library"].includes(page)) return;
-  if (key.search && !(page==="/login" && key.search==="?next=%2Faccount")) return;
+  const simple = ["/login","/account","/account/notes","/admin/library"].includes(page);
+  const resume = page === "/login" && key.searchParams.get("resume")==="1";
+  if (staticPages(env)) {
+    // Browser reads the actual URL after hydration. Never interpolate user
+    // input into generated HTML, React Flight, or the internal object key.
+    const matched = privateRoute.exec(page);
+    if (!simple && !matched) return;
+    if (matched) key.pathname = "/"+matched[1]+"/"+fixtureId+(flight?".rsc":"");
+    key.search = resume ? "?resume=1" : page==="/login" && key.search==="?next=%2Faccount" ? key.search : "";
+  } else if (!simple || (key.search && !(page==="/login" && key.search==="?next=%2Faccount"))) return;
   try {
     const result = await env.STL_CATALOG.fetch("https://catalog.invalid/render"+key.pathname+key.search);
     const mime = flight ? "text/x-component" : "text/html";
@@ -62,8 +73,9 @@ async function publishedRead(req, url, env, origin) {
       !/^\?page=[1-9]\d*$/.test(url.search) &&
       [...url.searchParams.keys()].every(k=>["q","kind","view","sort","page"].includes(k));
     // A dynamic library filter still uses LibraryBrowse from the same deployment.
-    const result = shelf
-      ? await env.PUBLISHED_WEB.fetch(url.href, {redirect:"manual", headers:
+    const result = shelf && staticPages(env)
+      ? await env.STL_CATALOG.fetch("https://catalog.invalid/render"+url.pathname+"?q=stl-filter")
+      : shelf ? await env.PUBLISHED_WEB.fetch(url.href, {redirect:"manual", headers:
           url.pathname.endsWith(".rsc") ? {RSC:"1",accept:"text/x-component"} : {accept:"text/html"}})
       : await env.STL_CATALOG.fetch("https://catalog.invalid"+(image?"":"/render")+url.pathname+url.search);
     const type = result.headers.get("content-type") || "";
@@ -108,7 +120,7 @@ async function plainDraft(request){
 // Decide before forwarding the request. Never replay an uncertain write.
 async function standby(req,url,env,origin){
   const db=env.STL_STATE, id=env.STL_RELEASE;
-  if(!db || !env.STL_RECORDS || !env.STL_CATALOG || !env.PUBLISHED_WEB ||
+  if(!db || !env.STL_RECORDS || !env.STL_CATALOG || (!staticPages(env) && !env.PUBLISHED_WEB) ||
      !/^[a-z0-9-]{1,60}$/.test(id||""))return "paused";
   const read=()=>db.prepare("SELECT mode,valid_until>unixepoch() AS fresh FROM continuity_state "+
     "WHERE singleton=1 AND release=?").bind(id).first();
@@ -139,11 +151,31 @@ async function standby(req,url,env,origin){
   return "origin";
 }
 
+// Keep both authorities' credentials separate. Switching identities or signing out
+// must not resurrect a previous user when the other authority becomes active.
+const originalNames = ["stl4_preview_access", "stl4_preview_refresh"];
+const cloudNames = ["stl_access", "stl_refresh"];
+const separateCookies = env => env.STL_ORIGIN_ACCESS_COOKIE === originalNames[0];
+function clearOtherSession(response, names) {
+  if (!response.ok) return response;
+  const result = new Response(response.body, response);
+  for (const [i,name] of names.entries()) {
+    const scope = i ? "Path=/api/auth/; SameSite=Strict" : "Path=/; SameSite=Lax";
+    result.headers.append("set-cookie",name+"=; Max-Age=0; Secure; HttpOnly; "+scope);
+  }
+  result.headers.set("cache-control","private, no-store");
+  return result;
+}
+
 export async function serve(req, env, origin = fetch) {
   const url = new URL(req.url);
   const clean = new Request(req, {redirect:"manual"});
   clean.headers.delete("x-stl-edge");
   if (url.hostname !== "books.winstonmo.com") return new Response(null,{status:404});
+  if(env.STL_RECORDS_MODE && url.origin==="http://books.winstonmo.com" && ["GET","HEAD"].includes(req.method)){
+    url.protocol="https:";
+    return Response.redirect(url.href,308);
+  }
   if(env.STL_RECORDS_MODE && url.origin!=="https://books.winstonmo.com")
     return new Response(null,{status:403,headers:{"cache-control":"no-store"}});
   if(env.STL_RECORDS_MODE==="standby-rehearsal"){
@@ -158,6 +190,8 @@ export async function serve(req, env, origin = fetch) {
     if(mode==="cloud")env={...env,STL_RECORDS_MODE:"rehearsal"};
     else if(!url.pathname.startsWith("/api/auth/passkeys/bind/")){
       if(req.method==="GET" && fileRoute.test(url.pathname))return regionalRead(req,clean,url,env,origin);
+      if(separateCookies(env) && req.method==="POST" && /^\/api\/auth\/(?:login|logout)\/$/.test(url.pathname))
+        return clearOtherSession(await origin(clean),cloudNames);
       if(["GET","HEAD","OPTIONS"].includes(req.method) ||
          /^\/api\/auth\/(?:login|logout|token\/refresh)\/$/.test(url.pathname))return origin(clean);
       // A build that overlaps an origin mutation cannot become eligible for takeover.
@@ -179,23 +213,57 @@ export async function serve(req, env, origin = fetch) {
   // While Django still owns login and all edits, only the two enrollment POSTs
   // may reach the private verifier. No forwarding of the actual login body.
   if (env.STL_RECORDS_MODE !== "rehearsal" && env.STL_PASSKEY_ENROLLMENT === "1" && /^\/api\/auth\/passkeys\/bind\/(?:options|finish)\/$/.test(url.pathname)) {
-    if (req.method !== "POST" || !env.STL_RECORDS) return new Response(null,{status:503});
-    const allowed=(clean.headers.get("cookie")||"").split(/;\s*/).filter(
-      value=>/^(?:stl_access|__Host-stl_bind|__Host-stl_flow)=/.test(value));
+    if (req.method !== "POST") return new Response(null,{status:405,headers:{allow:"POST","cache-control":"no-store"}});
+    if (!env.STL_RECORDS) return new Response(null,{status:503});
+    const name=env.STL_ORIGIN_ACCESS_COOKIE || cloudNames[0];
+    if (![originalNames[0],cloudNames[0]].includes(name)) return new Response(null,{status:503});
+    const parts=(clean.headers.get("cookie")||"").split(/;\s*/);
+    const access=parts.filter(v=>v.startsWith(name+"="));
+    if(access.length!==1 || access[0].length===name.length+1)
+      return new Response(null,{status:403,headers:{"cache-control":"no-store"}});
+    const allowed=["stl_access"+access[0].slice(name.length),
+      ...parts.filter(value=>/^(?:__Host-stl_bind|__Host-stl_flow)=/.test(value))];
     clean.headers.set("cookie",allowed.join("; "));
     clean.headers.delete("authorization");
     clean.headers.delete("x-csrftoken");
     return env.STL_RECORDS.fetch(clean);
   }
-  // Isolated rehearsal only. A write has exactly one authority even on timeout.
-  // Never enable for the existing zone while identities and grants are not enrolled.
+  // Entered through standby on the live site. Never replay a write at the other authority.
   if (env.STL_RECORDS_MODE === "rehearsal") {
-    if (!env.STL_RECORDS || !env.PUBLISHED_WEB) return new Response(null,{status:503});
+    if (!env.STL_RECORDS || (!staticPages(env) && !env.PUBLISHED_WEB)) return new Response(null,{status:503});
     if (url.pathname.startsWith("/api/auth/passkeys/bind/")) return new Response(null,{status:403,headers:{"cache-control":"no-store"}});
-    if (url.pathname.startsWith("/api/") && !publicImage.test(url.pathname)) return env.STL_RECORDS.fetch(clean);
-    const viewerWork=/^\/works\/[\w.%~-]+$/.test(url.pathname) && /(?:^|;\s*)stl_access=/.test(req.headers.get("cookie")||"");
+    if (staticPages(env) && env.STL_CATALOG && req.method==="GET" &&
+        !req.headers.has("authorization") && !req.headers.has("range")) {
+      if (url.pathname==="/api/catalog/works/" &&
+          [...url.searchParams.keys()].every(k=>["page","q","document_type","ordering"].includes(k))) {
+        const data = await env.STL_CATALOG.fetch("https://catalog.invalid"+url.pathname+url.search);
+        if (data.status===404) return new Response(null,{status:404,headers:{"cache-control":"no-store"}});
+        if (!data.ok || data.headers.has("set-cookie") || data.headers.get("content-type")?.split(";")[0]!=="application/json") {
+          await data.body?.cancel();
+          return new Response(null,{status:503,headers:{"cache-control":"no-store"}});
+        }
+        return new Response(data.body,{headers:{"content-type":"application/json","cache-control":"private, no-store",
+          "x-content-type-options":"nosniff"}});
+      }
+      if (/^\/api\/catalog\/works\/[\w.%~-]+\/$/.test(url.pathname) && !url.search) {
+        const token = (req.headers.get("cookie")||"").split(/;\s*/).find(v=>v.startsWith("stl_access="));
+        return env.STL_RECORDS.fetch("https://catalog-reader.invalid"+url.pathname,
+          {redirect:"manual",headers:token?{cookie:token}:{}});
+      }
+    }
+    if (url.pathname.startsWith("/api/") && !publicImage.test(url.pathname)) {
+      if(separateCookies(env)){
+        const allowed=(clean.headers.get("cookie")||"").split(/;\s*/).filter(v=>!originalNames.some(k=>v.startsWith(k+"=")));
+        clean.headers.set("cookie",allowed.join("; "));
+        if(req.method==="POST" && /^\/api\/auth\/(?:reader-login\/finish|passkeys\/login\/finish|logout)\/$/.test(url.pathname))
+          return clearOtherSession(await env.STL_RECORDS.fetch(clean),originalNames);
+      }
+      return env.STL_RECORDS.fetch(clean);
+    }
+    const viewerWork=!staticPages(env) && /^\/works\/[\w.%~-]+$/.test(url.pathname) && /(?:^|;\s*)stl_access=/.test(req.headers.get("cookie")||"");
     if (req.method === "GET" && (viewerWork || /^\/(?:login|admin\/library|account(?:\/notes)?|(?:account\/notes|reader|admin\/library\/works)\/[a-f0-9-]{36})(?:\.rsc)?$/.test(url.pathname))) {
       const shell = await clientPage(clean,url,env);
+      if (!shell && staticPages(env)) return new Response(null,{status:503,headers:{"cache-control":"private, no-store"}});
       const response = shell || await env.PUBLISHED_WEB.fetch(clean);
       const headers = new Headers(response.headers);
       if (shell) headers.set("x-stl-source","published-shell");
@@ -209,7 +277,7 @@ export async function serve(req, env, origin = fetch) {
         req.method !== "GET" || req.headers.has("authorization") || req.headers.has("range"))
       return new Response(null,{status:503,headers:{"cache-control":"no-store"}});
   }
-  if (env.PUBLISHED_WEB && env.STL_CATALOG && req.method === "GET" &&
+  if ((staticPages(env) || env.PUBLISHED_WEB) && env.STL_CATALOG && req.method === "GET" &&
       (publicPage.test(url.pathname) || publicImage.test(url.pathname)) &&
       !req.headers.has("authorization") && !req.headers.has("range")) {
     return publishedRead(clean, url, env, origin);

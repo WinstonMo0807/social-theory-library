@@ -73,7 +73,7 @@ def local(tmp_path,settings,request):
     budget.save("ready.json",{})
     key=secrets.token_bytes(32)
     p=subprocess.Popen(["node",str(Path(__file__).with_name("sync-local.cjs"))],stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,text=True,env={**{k:os.environ[k] for k in ("WEB","PATH","NODE_PATH","HOME") if k in os.environ},
+        stdout=subprocess.PIPE,text=True,env={**{k:os.environ[k] for k in ("WEB","PATH","NODE_PATH","HOME","STL_TEST_CATALOG") if k in os.environ},
             "STL_BROWSER":str(int(request.node.name=="test_password_browser"))})
     print(json.dumps(base64.b64encode(key).decode()),file=p.stdin,flush=True)
     def send(**packet):
@@ -724,7 +724,17 @@ def test_power_loss_during_update(managed,monkeypatch):
 @pytest.mark.django_db
 def test_password_browser(managed):
     m=managed
-    assert m.tick()=="prepared"
+    # When testing a release, require actual HTML and navigation without Web SSR.
+    folder = os.environ.get("STL_TEST_CATALOG")
+    def render(config, stamp):
+        return Path(folder) if folder else m.render(config, stamp)
+    count = len(json.loads((Path(folder)/"inventory.json").read_bytes())) if folder else 0
+    for _ in range(2+count//store.MAX_OBJECTS):
+        status=m.tick(render)
+        if status=="prepared":
+            break
+        assert status=="copying-objects"
+    assert status=="prepared"
     m.send(url="/home")
     account=m.login()
     m.api(account,"reading/annotations/",201,body=dict(asset=str(m.asset.pk),page=str(m.pages[0].pk),
@@ -804,3 +814,43 @@ def test_power_loss_during_object_copy(managed,monkeypatch):
     m.recover()
     m.send(url="/home")
     assert m.api(m.login(),"reading/bookmarks/")["results"][0]["label"]=="新书签"
+
+def test_managed_oauth_scope_and_private_profile(tmp_path,monkeypatch):
+    from distribution.continuity import managed_d1_token
+    from rest_framework.exceptions import ValidationError
+    home=tmp_path/"authorization"
+    home.mkdir(mode=0o700)
+    profile=home/".config/.wrangler/config/default.toml"
+    profile.parent.mkdir(parents=True)
+    profile.touch(mode=0o600)
+    cfg=dict(wrangler_home=str(home),node="/private/node",wrangler_cli="/private/wrangler.js")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN","not-a-fallback")
+    calls=[]
+    def invoke(command,**opts):
+        assert "CLOUDFLARE_API_TOKEN" not in opts["env"] and opts["cwd"]==home
+        assert command[-3:]==["auth","token","--json"]
+        calls.append(True)
+        return SimpleNamespace(returncode=0,stdout=b'{"type":"oauth","token":"fixture"}')
+    monkeypatch.setattr(subprocess,"run",invoke)
+    profile.write_text('scopes=["offline_access","d1:write","workers:write"]')
+    with pytest.raises(ValidationError):
+        managed_d1_token(cfg)
+    profile.write_text('scopes=["d1:write","offline_access"]')
+    assert managed_d1_token(cfg)=="fixture"
+    with pytest.raises(ValidationError):
+        managed_d1_token(dict(cfg,token="alternate"))
+    profile.chmod(0o644)
+    with pytest.raises(ValidationError):
+        managed_d1_token(cfg)
+    assert len(calls)==1
+
+
+def test_offline_card_omits_duplicate_details():
+    from distribution.continuity_snapshot import shelf_card
+    card=shelf_card({"title":"书目","abstract":"长简介", "edition":{"id":"edition",
+        "readable_asset":None, "contributors":[{"role":"author","person":{"preferred_name":"作者","aliases":["别名"]}}]},
+        "topics":[{"name":"甲"},{"name":"乙"}]})
+    assert card["title"]=="书目" and "abstract" not in card
+    assert card["edition"]["readable_asset"] is None and len(card["topics"])==1
+    author=card["edition"]["contributors"][0]["person"]
+    assert author["preferred_name"]=="作者" and "aliases" not in author

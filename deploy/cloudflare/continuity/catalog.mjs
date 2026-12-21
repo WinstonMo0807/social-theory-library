@@ -1,5 +1,5 @@
 // Internal service binding only. R2 holds one versioned set of anonymous catalogue responses.
-// Never route the JSON objects (including search results) directly to browsers.
+// Only the gateway can authorize public work search and the records service can attach grants.
 const unavailable = () => new Response(null, { status: 503, headers: {"cache-control":"no-store"} });
 
 function search(works, params) {

@@ -70,15 +70,15 @@ async function run(){
   const lines=rl.createInterface({input:process.stdin})[Symbol.asyncIterator]();
   const key=JSON.parse((await lines.next()).value);
   const ui=process.env.STL_BROWSER==="1", root=path.join(process.env.WEB,"dist/server");
-  const web=ui?[{...common,name:"web",modulesRoot:root,modules:["index.js",...fs.readdirSync(root,{recursive:true})
+  const web=ui && !process.env.STL_TEST_CATALOG?[{...common,name:"web",modulesRoot:root,modules:["index.js",...fs.readdirSync(root,{recursive:true})
     .filter(f=>f.endsWith(".js")&&f!=="index.js")].map(f=>({type:"ESModule",path:path.join(root,f)})),
     compatibilityFlags:["nodejs_compat","nodejs_compat_populate_process_env"],
     bindings:{STL_PUBLISHED_READS:"1",ALLOW_DEMO_FALLBACK:"false"},serviceBindings:{STL_CATALOG:"catalog",STL_RECORDS:"records"}}]:[];
   const mf=new Miniflare(convertV4MiniflareOptions({cf:false,workers:[
-    {...common,name:"entry",script:read("../library.mjs"),bindings:{STL_RECORDS_MODE:"standby-rehearsal",STL_RELEASE:"build"},
+    {...common,name:"entry",script:read("../library.mjs"),bindings:{STL_RECORDS_MODE:"standby-rehearsal",STL_RELEASE:"build",STL_STATIC_PAGES:ui && !process.env.STL_TEST_CATALOG ? "0" : "1"},
       ...(ui?{assets:{directory:path.join(process.env.WEB,"dist/client"),binding:"ASSETS",
         routerConfig:{has_user_worker:true},assetConfig:{html_handling:"none"}}}:{}),
-      d1Databases:{STL_STATE:"all"},serviceBindings:{STL_RECORDS:"records",STL_CATALOG:"catalog",PUBLISHED_WEB:ui?"web":"catalog"}},
+      d1Databases:{STL_STATE:"all"},serviceBindings:{STL_RECORDS:"records",STL_CATALOG:"catalog",...(web.length?{PUBLISHED_WEB:"web"}:{})}},
     ...web,
     {...common,name:"records",script:require("./bundle.cjs")(process.env.WEB),bindings:{RECORD_KEY:key,
       LOGIN_KEY:Buffer.from(key,"base64").reverse().toString("base64")},

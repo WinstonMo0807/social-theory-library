@@ -98,7 +98,9 @@ def passkey_enrollment(request):
     return (bool(re.fullmatch("[0-9a-f]{64}", key)) and key != settings.SECRET_KEY
             and request.is_secure() and request.get_host() == "books.winstonmo.com"
             and settings.JWT_COOKIE_AUTH_ENABLED and not settings.JWT_RETURN_TOKENS_IN_BODY
-            and settings.JWT_ACCESS_COOKIE_NAME == "stl_access" and settings.JWT_REFRESH_COOKIE_NAME == "stl_refresh"
+            and (settings.JWT_ACCESS_COOKIE_NAME, settings.JWT_REFRESH_COOKIE_NAME) in {
+                ("stl_access", "stl_refresh"), ("stl4_preview_access", "stl4_preview_refresh")
+            }
             and settings.SESSION_COOKIE_SECURE and not getattr(request, "library_trusted_lan_http", False))
 
 

@@ -1,3 +1,4 @@
+import { PublishedWorkflowEditor } from "@/components/continuity/PublishedWorkflowEditor";
 import type { Metadata } from "next";
 import { WorkflowEditor } from "@/components/admin/workflow/workflow-editor";
 
@@ -10,6 +11,7 @@ export default async function WorkMaintenancePage({
   params: Promise<{ workId: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  if (process.env.STL_CLIENT_PAGES === "1") return <PublishedWorkflowEditor />;
   const { workId } = await params;
   const query = await searchParams;
   const rawEdition = query.edition;

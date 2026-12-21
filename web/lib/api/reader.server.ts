@@ -1,6 +1,6 @@
 // Server-side public API domain. Browser components use pure adapters and type-only imports.
 import { works as demoWorks } from "../data";
-import { adaptApiWork as adaptWork } from "../public-data-adapters";
+import { selectedManifest } from "./reader-manifest";
 import type { ReaderManifest, ReaderManifestPayload } from "./public-catalog";
 import { serverRequest, allowDemoFallback, ServerApiError } from "./server-request";
 import { readerFailure, type ReaderFailure } from "./reader-failure";
@@ -11,25 +11,9 @@ export async function loadReaderManifestResult(assetId: string): Promise<ReaderM
   try {
     const path = `/catalog/assets/${encodeURIComponent(assetId)}/manifest/`;
     const payload = await serverRequest<ReaderManifestPayload>(path, { forwardSession: true });
-    const selected = payload.work.edition;
-    // Never hide a mismatched source by replacing only the presentation IDs.
-    // The title, cover, citation and PDF must describe the same selected edition.
-    if (payload.asset_id.toLowerCase() !== assetId.toLowerCase()
-      || !selected || selected.id !== payload.edition_id
-      || selected.readable_asset?.id !== payload.asset_id) {
-      throw new ServerApiError(502, path);
-    }
-    return { ok: true, manifest: {
-      work: {
-        ...adaptWork(payload.work),
-        pages: payload.page_count,
-      },
-      outline: payload.outline,
-      documentRevisionId: payload.document_revision_id,
-      scholars: payload.related_scholars.flatMap((scholar) => typeof scholar.slug === "string" && scholar.slug ? [{ ...scholar, slug: scholar.slug }] : []),
-      theories: payload.related_theories,
-      topics: payload.related_topics,
-    } };
+    const manifest = selectedManifest(payload, assetId);
+    if (!manifest) throw new ServerApiError(502, path);
+    return { ok: true, manifest };
   } catch (reason) {
     const failure = readerFailure(reason instanceof ServerApiError ? reason.status : undefined);
     if (!allowDemoFallback) return { ok: false, failure };

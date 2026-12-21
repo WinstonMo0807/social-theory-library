@@ -18,6 +18,7 @@ import type { Work, WorkVersion } from "@/lib/data";
 import styles from "./work-detail-view.module.css";
 
 type Props = {
+  sessionLoadedInBrowser?: boolean;
   work: Work; relatedWorks?: Work[]; footer: ReactNode;
   preview?: { publicationState: string; pdfPreviewUrl: string; returnHref: string; draftRevision?: { revision: number; changedFields: string[]; hasConflict: boolean } | null };
 };
@@ -38,7 +39,7 @@ export function WorkDetailView(props: Props) {
   return <WorkDetailContent key={`${props.work.editionId || props.work.slug}:${props.preview?.draftRevision?.revision || ""}`} {...props} />;
 }
 
-function WorkDetailContent({ work, relatedWorks = [], preview, footer }: Props) {
+function WorkDetailContent({ work, relatedWorks = [], preview, footer, sessionLoadedInBrowser }: Props) {
   const mobile = useSyncExternalStore(subscribeMobile, mobileSnapshot, serverSnapshot);
   const article = work.kind === "期刊论文";
   const [active, setActive] = useState("versions");
@@ -87,7 +88,7 @@ function WorkDetailContent({ work, relatedWorks = [], preview, footer }: Props) 
   ] : baseSections.filter(row => row.key !== "scholars" || mobile || active === "scholars").map(row => row.key === "citation" ? { ...row, content: <>{row.content}{contributorDetails}</> } : row);
   const mobileSections = [{ key: "summary", title: "内容简介", content: <Summary text={work.summary} /> }, ...sections];
   return <>
-    {!preview ? <WorkReaderSessionRefresh loginRequired={loginRequired} /> : null}
+    {!preview && !sessionLoadedInBrowser ? <WorkReaderSessionRefresh loginRequired={loginRequired} /> : null}
     <div className={`page-shell work-detail ${styles.page} ${article ? styles.article : ""}`} data-work-kind={article ? "article" : "book"} data-work-readable={readable}>
       {preview ? <div className="admin-page-preview-banner" role="status"><ShieldCheck size={16} /><strong>草稿预览</strong><span>{preview.draftRevision ? `已保存草稿第 ${preview.draftRevision.revision} 版` : "当前编目草稿"}{preview.draftRevision?.hasConflict ? "，存在待处理冲突" : "，尚未向读者公开"}</span><Link href={preview.returnHref}>返回编辑</Link></div> : null}
       <nav className={`breadcrumbs ${styles.breadcrumbs}`} aria-label="当前位置">{preview ? <span>前台页面效果 / {work.title}</span> : <><Link href="/home">首页</Link><span>›</span><Link href="/explore">书库检索</Link><span>›</span><span>{work.kind}</span><span>›</span><span aria-current="page">{work.title}</span></>}</nav>
