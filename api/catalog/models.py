@@ -6692,3 +6692,52 @@ class IntelligentStep(UUIDTimeStampedModel):
             models.UniqueConstraint(fields=["owner", "request_id"], name="intelligent_request_once")
         ]
         indexes = [models.Index(fields=["owner", "-created_at"], name="intelligent_owner_time")]
+
+
+class IntelligentInteraction(UUIDTimeStampedModel):
+    """Private server-side journal, never part of catalogue or continuity projections."""
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    request_id = models.UUIDField(default=uuid.uuid4)
+    conversation = models.UUIDField(default=uuid.uuid4, db_index=True)
+    parent_id = models.UUIDField(null=True)
+    step_id = models.UUIDField(null=True, db_index=True)
+    continuation = models.CharField(max_length=64, blank=True)
+    source = models.CharField(max_length=20)
+    operation = models.CharField(max_length=64)
+    category = models.CharField(max_length=32)
+    status = models.CharField(max_length=16, default="pending")
+    elapsed_ms = models.PositiveIntegerField(null=True)
+    submitted = models.JSONField(default=dict)
+    visible = models.JSONField(default=dict)
+    policy = models.CharField(max_length=40)
+    expires_at = models.DateTimeField(db_index=True)
+    hidden_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["owner", "source", "request_id"], name="interaction_once")]
+        indexes = [
+            models.Index(fields=["owner", "-created_at", "-id"], name="interaction_account"),
+            models.Index(fields=["category", "-created_at"], name="interaction_category"),
+            models.Index(fields=["status", "-created_at"], name="interaction_status"),
+            models.Index(fields=["owner", "continuation"], name="interaction_follow"),
+            models.Index(fields=["-created_at", "-id"], name="interaction_cursor"),
+        ]
+
+
+class IntelligentAttempt(UUIDTimeStampedModel):
+    interaction = models.ForeignKey(IntelligentInteraction, related_name="attempts", on_delete=models.CASCADE)
+    lane = models.CharField(max_length=24)
+    provider = models.CharField(max_length=32)
+    model = models.CharField(max_length=100)
+    status = models.CharField(max_length=16, default="unknown")
+    settlement = models.CharField(max_length=16, default="reserved")
+    elapsed_ms = models.PositiveIntegerField(null=True)
+    reserved_units = models.PositiveIntegerField()
+    settled_units = models.PositiveBigIntegerField(null=True)
+    prompt = models.PositiveIntegerField(null=True)
+    completion = models.PositiveIntegerField(null=True)
+    neurons = models.FloatField(null=True)
+    evidence = models.JSONField(default=list)
+
+    class Meta:
+        indexes = [models.Index(fields=["model", "status", "-created_at"], name="attempt_model_status")]
