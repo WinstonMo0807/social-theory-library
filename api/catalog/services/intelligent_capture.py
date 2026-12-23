@@ -236,7 +236,9 @@ def record(source):
                     status = "cancelled"
                 key = finish(reply.data if reply.status_code < 400 else {"http":reply.status_code}, status)
                 if source == "review" and isinstance(reply.data, dict) and reply.status_code < 400:
-                    if key:
+                    # Existing callers compare cached answers byte-for-byte.
+                    # Only editors negotiating the receipt contract need a per-turn key.
+                    if key and request.headers.get("X-STL-Archive-Version") == "1":
                         reply.data = {**reply.data, "archive_ref":key}
                     if isinstance(request.data, dict) and request.data.get("action") == "quota":
                         reply.data["archive_days"] = int(settings.STL_ARCHIVE_DAYS)

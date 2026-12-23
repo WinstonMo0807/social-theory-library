@@ -38,6 +38,7 @@ def browse(actor, kind="list", **data):
 
 def test_disabled_requires_notice_and_policy(call, settings):
     settings.STL_ARCHIVE_ENABLED = True
+    settings.STL_ARCHIVE_NOTICE = ""
     call("save_task_checkpoint", section="work", goal="未开启")
     assert not Row.objects.exists()
 
@@ -176,7 +177,11 @@ def test_cursor_scope_and_revocation(active, admin_user, superadmin_user, reader
 
 def test_draft_receipts_are_scoped_and_reversible(active, api, pair, api_client, admin_user, superadmin_user, settings):
     args = dict(object=ref(pair[0],"node"))
-    res = ask(api, "集市研究和渡口研究有哪些不同？", **args)
+    question = "集市研究和渡口研究有哪些不同？"
+    original = ask(api, question, **args)
+    assert "archive_ref" not in original
+    api_client.credentials(HTTP_X_STL_ARCHIVE_VERSION="1")
+    res = ask(api, question, **args)
     ref_id = res["archive_ref"]
     body = dict(action="draft_event", request_id=str(uuid4()), interaction=ref_id,
                 change="insert", edits=[dict(field="简介",value="修改后的文字")])
