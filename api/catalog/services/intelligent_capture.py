@@ -14,7 +14,7 @@ from uuid import UUID, uuid4, uuid5
 from django.conf import settings
 from django.core.cache import cache
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db import connection, transaction
+from django.db import DatabaseError, connection, transaction
 from django.utils import timezone
 
 from catalog.models import IntelligentAttempt as Attempt, IntelligentInteraction as Interaction
@@ -206,7 +206,12 @@ def finish(output, status):
     # Build a compact ACL index once. List queries should not read every answer.
     from .intelligent_archive import index_sources
     row.bindings["access"] = index_sources(row)
-    row.save(update_fields=["updated_at","conversation","visible","status","elapsed_ms","step_id","continuation","bindings"])
+    from . import intelligent_recovery as recovery
+    try:
+        row.save(update_fields=(*recovery.FIELDS, "updated_at"))
+    except DatabaseError:
+        recovery.stage(row)
+        raise
     return str(row.pk)
 
 

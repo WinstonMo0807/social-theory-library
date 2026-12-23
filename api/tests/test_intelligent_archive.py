@@ -254,3 +254,47 @@ def test_hidden_page_cannot_eclipse_older_visible_record(active, admin_user):
     page = browse(admin_user)
     assert [item["id"] for item in page["items"]] == [key]
     assert not page["cursor"]
+
+
+def test_encrypted_final_write_recovery(active, admin_user, superadmin_user, settings, tmp_path,
+                                        django_capture_on_commit_callbacks):
+    from cryptography.fernet import Fernet
+    from django.db import OperationalError
+    from catalog.services import intelligent_recovery as recovery
+    root = tmp_path.resolve() / "pending"
+    root.mkdir(mode=0o700)
+    settings.STL_ARCHIVE_OUTBOX = str(root)
+    settings.PRIVATE_DATA_ENCRYPTION_KEY = Fernet.generate_key().decode()
+    with cap.scope("review"):
+        cap.accepted(admin_user, {"action":"answer","question":"合成问题"})
+        with patch.object(Row, "save", side_effect=OperationalError()):
+            assert cap.finish({"text":"合成答复"}, "completed") is None
+    row = Row.objects.get()
+    assert row.status == "pending"
+    path, = root.iterdir()
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert "合成答复".encode() not in path.read_bytes()
+    assert not recovery.recover(admin_user)
+    settings.STL_ARCHIVE_ENABLED = False
+    assert not recovery.recover(superadmin_user)
+    settings.STL_ARCHIVE_ENABLED = True
+    blob = path.read_bytes()
+    path.write_bytes(b"bad")
+    assert not recovery.recover(superadmin_user)
+    path.write_bytes(blob)
+    with django_capture_on_commit_callbacks(execute=True):
+        assert archive.reconcile(superadmin_user) == 1
+    assert not path.exists() and archive.reconcile(superadmin_user) == 0
+    assert "合成答复" in browse(admin_user, "detail", id=str(row.pk))["body"]
+    assert AuditEvent.objects.filter(action="intelligent.archive.recover").count() == 1
+    assert Attempt.objects.count() == 0
+    with patch.object(recovery, "LIMIT", 0):
+        recovery.stage(row)
+        assert not any(root.iterdir())
+    root.chmod(0o755)
+    with pytest.raises(PermissionError):
+        recovery.stage(row)
+    root.chmod(0o700)
+    settings.MEDIA_ROOT = root.parent
+    with pytest.raises(PermissionError):
+        recovery.stage(row)

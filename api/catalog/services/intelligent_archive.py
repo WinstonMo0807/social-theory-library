@@ -308,8 +308,9 @@ def reconcile(user):
     """Only link a durable checkpoint to a stalled record. Never resubmit the business request."""
     if not privileged(user):
         raise PermissionDenied
+    from .intelligent_recovery import recover
+    linked = recover(user)
     rows = Interaction.objects.filter(status="pending", created_at__lt=timezone.now()-timedelta(minutes=10))
-    linked = 0
     for row in rows.order_by("created_at")[:100]:
         step = None
         if row.source == "task":
