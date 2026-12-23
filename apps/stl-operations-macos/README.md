@@ -2,6 +2,14 @@
 
 在 Finder 的“应用程序”里打开“书库运行台”。默认进入“知识总览”。使用书库管理账号登录后，可以逐本查索引、看编纂读到了哪一页、核对引用的原文，也可以在原任务上处理失败。具体操作按当前账号和任务状态显示。
 
+## 1.5 监控与账户活动
+
+- 使用有系统状态权限的管理账号登录。进入“Intelligent”查看本机免费额度账本、九条任务通道当前可预留的次数、近 32 天记录、预警与最近一次连续服务检查。预警阈值只改变提示。免费云端配置、实际推理可用性和外部账单分开显示。
+- “账户活动”可选今天、近 7 天、近 30 天。预留次数、任务步骤和有授权记录的交互各自统计。馆主可看获授权账户的汇总，其他管理账号只看自身。当前站点没有启用正文采集时，页面会明确提示。原先未记录的问题与回答无法补回。
+- 仅当站点另行启用授权档案后，才能按账号、会话、类型、模型、状态或关键词查找，打开单条详情或导出。导出会在所选目录创建新文件，请选用受保护的本地目录。关闭详情、锁屏和退出时清理相应界面状态。原有九项快捷键保持不变。
+- 在“Mac 资源”查看本机网络收发。需要两次有效采样才能计算速率。监控不会启动本地模型、试跑云端推理或触发接管。
+- 版本用途、测试范围和回退步骤见[开发与验收记录](../../docs/stl4/OPERATIONS_15.md)。
+
 ## 1.4 逐书编纂与审阅
 
 从“知识编纂”进入“逐书编纂与审阅”，查看当前公开正文的索引回执、实际片段数、最新编纂记录和本版待审数。书名搜索后可以筛出等待计算、需要人工判断、执行失败、旧修订及章节待定位的版本。章节缺失和任务状态是两个维度。点击一部书可查有文字的页数、人工改字、章节范围、章节起始页、审核单及各次运行。阶段记录的累计耗时可能重叠，任务起止间隔包含等待。没有可靠计时就标明缺失。
@@ -34,7 +42,7 @@
 
 ## 工程与构建
 
-版本 1.4（5），最低 macOS 14。使用 Swift 5 语言模式、SwiftUI、AppKit、Charts、UserNotifications 和 CryptoKit。入口在 `Sources/App.swift`，状态和通信在 `Store.swift`、`LocalClient.swift`，数据结构在 `Types.swift`。其余 Swift 文件负责工作区、知识工作台、表单、图表和样式。图标由 `Icon.swift` 配合仓库馆标生成。
+版本 1.5（6），最低 macOS 14。使用 Swift 5 语言模式、SwiftUI、AppKit、Charts、UserNotifications 和 CryptoKit。入口在 `Sources/App.swift`，状态和通信在 `Store.swift`、`LocalClient.swift`，数据结构在 `Types.swift`。其余 Swift 文件负责工作区、知识工作台、表单、图表和样式。图标由 `Icon.swift` 配合仓库馆标生成。
 
 在具备 Swift 编译器、macOS SDK、Git 和 Python 3 的 Mac 上，从仓库根目录执行。输出路径必须尚不存在。
 
@@ -47,7 +55,7 @@ python3 apps/stl-operations-macos/build.py "$(mktemp -d)/书库运行台.app"
 
 ### 后端版本
 
-原工程来自本地 1.4 提交 `2bbcb4c5` 的 `macos/operations`。此处不包含独立的 compass 实验。为保持应用与原版 Django 服务匹配，脚本用 git archive 从上述固定基线提取馆标及 accounts、catalog、common、config、distribution、ingestion、reading 七个包的 Python 源码，再用本目录 `api/catalog/services/` 的 14 个新增文件和 5 个修订文件覆盖。整个过程只写入构建目录，网站当前的 api 不参与打包。两份 `api/tests/test_native_*.py` 是配套 pytest 源码，需在基线 API 的隔离测试环境中叠加本目录 api 后运行，不打入应用。依赖清单可用 `git show 2338088b:api/requirements.txt` 查看。
+原工程来自本地 1.4 提交 `2bbcb4c5` 的 `macos/operations`。此处不包含独立的 compass 实验。为保持应用与原版 Django 服务匹配，脚本用 git archive 从上述固定基线提取馆标及 accounts、catalog、common、config、distribution、ingestion、reading 七个包的 Python 源码，再用本目录 `api/catalog/services/` 的 14 个新增文件和 5 个修订文件覆盖。原运维接口仍使用固定版 ORM。构建另将本工作树 api/distribution 的 intelligent_budget.py 与 intelligent_monitor.py 作为独立监控模块复制到资源目录，前者在包中名为 ops_meter.py。新查询经独立进程加载本机正在运行的站点模型，未把新版 ORM 或迁移打进原桥接。两份 `api/tests/test_native_*.py` 是配套 pytest 源码，需在基线 API 的隔离测试环境中叠加本目录 api 后运行，不打入应用。依赖清单可用 `git show 2338088b:api/requirements.txt` 查看。
 
 ### 本机接口
 
@@ -56,3 +64,6 @@ python3 apps/stl-operations-macos/build.py "$(mktemp -d)/书库运行台.app"
 - `op` 取 `login`、`logout` 管理会话，`desk` 按 `route` 查询，`deskSample` 管理检索抽查，`deskCommand` 按 `name` 执行业务操作。试验库通过 `trial.`、`article.` 前缀区分。权限检查见 `bridge.py` 与 `operations_desk.py`、`operations_trial.py`。
 - `summary`、`runs`、`detail` 查询概览和任务，`events`、`read` 查询告警和标记已读。`command` 携带 source、id、version、request 和 action，支持 pause、resume、retry、cancel、recover，受任务状态和账号权限限制。已连接正式运行环境时，操作可能写入正式数据。
 - 主机采样另由 `/usr/bin/python3` 运行 `host.py`，按小时范围读取 `operations_host.py` 的本机指标与事件。抽查记录在用户的 Application Support 目录，选用的历史回执在运行环境的 operations-records 目录。
+
+- 新的 `op=intelligent` 使用 `query.version=1`，仅允许 snapshot、list、detail、export。只在需要时启动 monitor.py，75 秒闲置退出。当前站点位置来自既有系统服务清单，身份由站点重新核验。应用不代替网站执行迁移。
+- `tests/Decode.swift` 接收隔离桥接返回的单个合成 snapshot 的 value JSON。它检查九条通道、32 个日期、旧导航顺序、两个原生页面、详情及 401/403 清理。用与应用相同的 Swift 编译条件，排除 `Sources/App.swift` 并加入此测试入口。无需真实正文或凭据。
