@@ -4,7 +4,7 @@ import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {ArrowUpRight,ChevronRight,Undo2} from "lucide-react";
 import {subscribeToSessionChanges} from "@/lib/api";
 import {relevantDraft,selectedRefs} from "./page-context";
-import {post} from "./intelligent-client";
+import {draftEvent,post} from "./intelligent-client";
 import {References} from "./intelligent-references";
 import {initialLines,missingEvidence,names,isNamedPair,selectLines,selectionProblem,taskHints,tasks,type GuideContext,type Hint,type Line,type Task} from "./guide-context";
 import type {Result} from "./intelligent-state";
@@ -19,7 +19,7 @@ function readPin(owner:string):Anchor|null{
     return {work:v.work,edition:v.edition,passage:v.passage,revision:v.revision,digest:v.digest};
   }catch{return null;}
 }
-type Reply=Pick<Result,"quota"|"configured"|"fingerprint"|"notes">&{
+type Reply=Pick<Result,"archive_ref"|"quota"|"configured"|"fingerprint"|"notes">&{
   skills?:{id:string;label:string;rule:string}[];
   pins?:Record<string,Anchor>;rows:Line[];ready:boolean;choice:{kind:string;rows?:number[];cue?:string;text?:string}|null;
 };
@@ -113,6 +113,7 @@ export function IntelligentGuide({owner,context,disabled,close,instruction=""}:P
         const draft=result?.choice?.text;
         if(field&&!field.value&&draft&&!latest.current.disabled){
           field.change(draft);setApplied(draft);
+          draftEvent(owner,result?.archive_ref,"insert",[{field:field.label,value:draft}],()=>setNotice("填入变动未能归档。"));
         }else setNotice("栏目已有内容或已锁定。请对照短稿手动编辑。");
         return;
       }
@@ -199,7 +200,8 @@ export function IntelligentGuide({owner,context,disabled,close,instruction=""}:P
       </>}
       <button type="button" onClick={()=>setResult({...result,choice:null})}>重新选材</button>
     </div>}
-    {applied&&destination?.value===applied&&<button type="button" disabled={disabled||busy} onClick={()=>{destination.change("");setApplied("");}}><Undo2 size={14}/>撤销填入</button>}
+    {applied&&destination?.value===applied&&<button type="button" disabled={disabled||busy} onClick={()=>{destination.change("");setApplied("");
+        draftEvent(owner,result?.archive_ref,"undo",[{field:destination.label,value:applied}],()=>setNotice("撤销记录未能归档。"));}}><Undo2 size={14}/>撤销填入</button>}
     {!choice&&result&&<>
       <p>{context.placement?"选一项公开作品，对照当前推荐位。":namedPair?"先核对两本书，再确认这次想比较什么。":copy[task][0]}</p>
       {result.rows.length>0&&<div className={css.lines}>{result.rows.map((r,i)=>row(r,i,true))}</div>}

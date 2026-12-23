@@ -11,6 +11,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from .services import intelligent_capture as capture
 from drf_spectacular.utils import extend_schema, OpenApiTypes
 
 from common.capabilities import Capability, has_capability, capability_snapshot
@@ -408,12 +409,14 @@ class TaskView(AdminPrivateResponseMixin, APIView):
     permission_classes = PERMISSIONS
 
     @extend_schema(request=Request, responses=OpenApiTypes.OBJECT)
+    @capture.record("task")
     def post(self, request):
         form = Request(data=request.data)
         form.is_valid(raise_exception=True)
         d = form.validated_data
         tool = d["tool"]
         actor = actor_for(request)
+        capture.accepted(actor, d)
 
         def reply(**result):
             return Response({"owner_id": str(actor.pk), **result})

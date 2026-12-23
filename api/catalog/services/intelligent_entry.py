@@ -246,6 +246,8 @@ def entry(payload,actor):
     form=Request(data=payload)
     form.is_valid(raise_exception=True)
     data=form.validated_data
+    from .intelligent_capture import accepted
+    accepted(actor, data)
     stamp,edition=context(data,actor)
     kind,term,stage=data["kind"],data["term"],data["stage"]
     tag=digest(["entry-2",str(actor.pk),actor.token_version,kind,term,stamp])

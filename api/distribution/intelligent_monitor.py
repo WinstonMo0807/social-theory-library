@@ -44,7 +44,9 @@ def _object(pairs):
 
 def _read():
     root = ledger.root()
-    with (root / "budget.lock").open("rb") as lock:
+    with os.fdopen(os.open(root / "budget.lock", os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), "rb") as lock:
+        if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
+            raise ValueError
         fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
         body, modified = _file(root / "budget.json", 2_000_000)
         now = datetime.now(timezone.utc)
@@ -79,7 +81,7 @@ def _usage(row, actor):
 def snapshot(state, modified, now, actor, days, threshold):
     day = int(now.timestamp() // 86400)
     usage = state["usage"]
-    if (type(state["schema"]) is not int or state["schema"] != 1 or type(state["day"]) is not int
+    if (not isinstance(state, dict) or type(state["schema"]) is not int or state["schema"] != 1 or type(state["day"]) is not int
             or not 0 <= state["day"] <= day or not isinstance(usage, dict)
             or any(not k.isdecimal() or int(k) > state["day"] for k in usage)
             or (usage and str(state["day"]) not in usage)):
@@ -129,10 +131,12 @@ def snapshot(state, modified, now, actor, days, threshold):
                 item.update(invalid=True)
         history.append(item)
     pending = today.get("ai_pending", {})
+    if any(d.get("invalid") for d in history):
+        warnings["history"] = "部分历史账本无法核对"
     return dict(used=used/meter.UNIT, limit=limit/meter.UNIT, remaining=max(0, limit-used)/meter.UNIT,
                 calls=today.get("ai", 0), pending=len(pending), stopped=stopped, resetting=resetting,
                 pending_max=sum(meter._maximum(l) for l in pending.values())/meter.UNIT,
-                estimated_calls=today.get("ai", 0)-today.get("ai_counted", 0),
+                estimated_calls=today.get("ai", 0)-(today.get("ai_counted", 0) if "ai_units" in today else 0),
                 lanes=lanes, history=history, modified=modified, reset=(day+1)*86400,
                 today_recorded=str(day) in usage, threshold=threshold), activity, warnings
 
@@ -180,12 +184,12 @@ def _activity(user, days, start, totals, page, archive):
 def query(user, data):
     if not has_capability(user, Capability.VIEW_SYSTEM_STATUS):
         raise PermissionDenied
-    if not isinstance(data, dict) or data.get("version") != 1:
+    if not isinstance(data, dict) or type(data.get("version")) is not int or data.get("version") != 1:
         raise ValidationError
     from catalog import models
     supported = hasattr(models, "IntelligentInteraction")
     if data.get("kind") in ("list", "detail", "export"):
-        if not supported:
+        if not supported or not getattr(settings, "STL_ARCHIVE_ENABLED", False):
             raise ValidationError
         from catalog.services.intelligent_archive import browse
         return browse(user, data)
@@ -205,7 +209,7 @@ def query(user, data):
         warnings = {"ledger": "账本忙，请稍后再试" if isinstance(exc, BlockingIOError) else "本机账本缺失、损坏或不可读取"}
     start = datetime.fromtimestamp((int(now.timestamp()//86400)+1-days)*86400, timezone.utc)
     info, coverage = {}, None
-    if supported:
+    if supported and getattr(settings, "STL_ARCHIVE_ENABLED", False):
         from catalog.services.intelligent_archive import aggregate
         info, coverage = aggregate(user, start)
         if coverage["gaps"]:

@@ -2,7 +2,7 @@
 
 import {useEffect,useRef,useState} from "react";
 import {subscribeToSessionChanges} from "@/lib/api";
-import {post} from "./intelligent-client";
+import {draftEvent,post} from "./intelligent-client";
 import {Discovery} from "./intelligent-discovery";
 import type {RefItem} from "./intelligent-materials";
 import {remember,recordActivity,mayAdopt,type Continuation,type questionContext} from "./intelligent-questions";
@@ -14,7 +14,7 @@ type Subject=RefItem&{label:string;type:string;url:string};
 type Link={url:string;label:string;text?:string};
 type Passage={url:string;title:string;text:string;edition:string;page:number;printed:string};
 type Edge={from:string;to:string;directed:boolean;type:string;source:string};
-type Result={assignment?:Assignment;study?:Study;prompt_ref?:string;response?:FullReply;keep_local?:boolean;context?:Subject[];focus?:string;auto_lookup?:boolean;discussion?:boolean;terms?:string[];
+type Result={archive_ref?:string;assignment?:Assignment;study?:Study;prompt_ref?:string;response?:FullReply;keep_local?:boolean;context?:Subject[];focus?:string;auto_lookup?:boolean;discussion?:boolean;terms?:string[];
   passages?:Passage[];edges?:Edge[];hits?:Subject[];answer:string;intent:string;subject?:Subject;matches:Subject[];facts:{title:string;text:string;url:string}[];
   fingerprint:string;public_lines:string[];term:string;extra_terms?:string[];draft?:string;citations?:string[];reference?:string;links?:Link[];
   manual_links?:Link[];notes:string[];configured:boolean;quota:{calls:number;limit?:number;used?:number}};
@@ -151,7 +151,10 @@ export function IntelligentAnswer({owner,input,ready,disabled,cloud,online,onAsk
           adjust={study=>void run("select",data,{study})} clear={()=>void run("plan",data)}/>
       </>}
       {data.response?<><IntelligentResponse reply={data.response} study={data.study} assignment={data.assignment}
-        activity={action=>recordActivity(owner,input.context.object,action)}
+        activity={(action,field,value)=>{
+          recordActivity(owner,input.context.object,action);
+          draftEvent(owner,data.archive_ref,action,[{field,value}],()=>say("本次草稿变动未能归档。"));
+        }}
         targets={mayAdopt(input.context,data.context?.length?data.context:data.subject?[data.subject]:[])?targets:{fields:[],apply:()=>false}}
         disabled={disabled||busy} verify={verify}/>
         {data.assignment?.allowed&&<>

@@ -9,7 +9,7 @@ import { useCallback, createContext, useContext, useEffect, useLayoutEffect, use
 import { ArrowUpRight, ArrowUp, Check, ChevronRight, Ellipsis, Undo2 } from "lucide-react";
 import { subscribeToSessionChanges } from "@/lib/api";
 import { EditorTools } from "./intelligent-tools";
-import { post } from "./intelligent-client";
+import {draftEvent,post} from "./intelligent-client";
 import { Materials, type RefItem } from "./intelligent-materials";
 import type { ManualMetadataCandidate } from "./manual-metadata-prefill";
 import { confirmAction } from "@/lib/ui-dialog";
@@ -47,10 +47,10 @@ function automaticPreference(owner:string){
 }
 
 function DailyUsage({owner}:{owner:string}){
-  const [state,show]=useState<Pick<Result,"configured"|"quota">|null>();
+  const [state,show]=useState<Pick<Result,"configured"|"quota"|"archive_days">|null>();
   useEffect(()=>{
     const ctrl=new AbortController();
-    post<Pick<Result,"configured"|"quota">>(owner,{action:"quota"},ctrl.signal).then(
+    post<Pick<Result,"configured"|"quota"|"archive_days">>(owner,{action:"quota"},ctrl.signal).then(
       result=>{if(!ctrl.signal.aborted)show(result);},
       ()=>{if(!ctrl.signal.aborted)show(null);},
     );
@@ -58,10 +58,12 @@ function DailyUsage({owner}:{owner:string}){
   },[owner]);
   if(state===undefined)return <small role="status">正在查今天的用量…</small>;
   const q=state?.quota;
-  if(!q||q.used_neurons===undefined)return <small>暂时查不到用量，仍可查看馆内资料。</small>;
+  const notice=state?.archive_days?<small>为核查助手结果和来源，本站记录提交的问题、选段、答复、草稿变动及用量。本人和获授权馆主可按资料权限查看，保留 {state.archive_days} 天。如需查阅、更正或删除，请联系馆主。</small>:null;
+  if(!q||q.used_neurons===undefined)return <>{notice}<small>暂时查不到用量，仍可查看馆内资料。</small></>;
   const status=!state?.configured?"当前环境未连接模型":q.resetting?"额度即将刷新":q.blocked?"模型请求今天已暂停":
     q.study_available?"可提问和补查修订":q.answer_available?"仍可提问，余额暂不够长篇修订":"剩余额度不足，仍可查看馆内资料";
   return <>
+    {notice}
     <p>今日已用及预扣 {q.used_neurons.toFixed(2)} / {q.free_limit} Neurons</p>
     <small>{status} · 北京时间 08:00 刷新<br/>
       问答和自动查证已调用 {q.my_requests} 次，按用量结算。<br/>
@@ -165,12 +167,15 @@ export function IntelligentDesk(props:DeskProps){
     return !ctrl.signal.aborted&&current.current.key===key&&!current.current.props.disabled;
   }
   async function apply(items:Fill[],fingerprint:string,ctrl:AbortController,reverse=false){
-    await post(owner,{...client,action:"verify",fingerprint},ctrl.signal);
+    const verification=await post<{archive_ref?:string}>(owner,{...client,action:"verify",fingerprint},ctrl.signal);
     if(!valid(ctrl))return;
     if(reverse)setAuto(false);
     setCursor(0);
     setLastFill(reverse?"":fingerprint);
-    current.current.props.apply?.(items);
+    if(current.current.props.apply){
+      current.current.props.apply(items);
+      draftEvent(owner,verification.archive_ref,reverse?"undo":"insert",items,()=>setNotice("草稿变动未能归档。"));
+    }
     setUndo(last=>reverse?[]:[...last.filter(i=>!items.some(j=>j.field===i.field)),...items]);
     setNotice(reverse?"已撤销，保留之后的手工修改。":"已填入草稿，尚未保存。");
   }

@@ -145,7 +145,7 @@ let labels = [
   "paused": "已暂停", "canceled": "已取消", "open": "待处理", "resolved": "已恢复", "recovering": "恢复中",
   "unknown": "未知", "stopped": "已停止", "online": "在线", "offline": "离线", "draining": "停止接单",
   "degraded": "服务受限", "info": "提示", "pause": "暂停", "resume": "继续", "retry": "重试", "cancel": "取消任务",
-  "recover": "恢复任务",
+  "recover": "恢复任务", "completed":"完成", "cancelled":"已取消",
 ]
 func label(_ key: String) -> String { labels[key] ?? key }
 func percent(_ n: Double?) -> String { n.map { String(format: "%.1f%%", $0) } ?? "未采集" }

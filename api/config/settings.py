@@ -1311,3 +1311,9 @@ if MAC_INTELLIGENCE_ENABLED:
         "task": "catalog.knowledge.refresh_compilations", "schedule": 300.0,
         "options": {"queue": "intelligence", "expires": 3600},
     }
+
+# All three policy inputs and the explicit switch are required before collecting any content.
+STL_ARCHIVE_ENABLED = env_bool("STL_ARCHIVE_ENABLED", False)
+STL_ARCHIVE_NOTICE = os.getenv("STL_ARCHIVE_NOTICE", "")
+STL_ARCHIVE_DAYS = os.getenv("STL_ARCHIVE_DAYS", "")
+STL_ARCHIVE_MAX_BYTES = os.getenv("STL_ARCHIVE_MAX_BYTES", "")

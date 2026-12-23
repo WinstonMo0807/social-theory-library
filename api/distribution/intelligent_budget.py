@@ -122,6 +122,7 @@ def settle(receipt, actor, usage=None, *, stop=False):
             return
         lane = row["ai_pending"].pop(ticket)
         ceiling = _maximum(lane)
+        measured = False
         max_input, max_output = (ANSWER_INPUT, ANSWER_OUTPUT) if lane in ("answer","answer_trial") else (4096, 256)
         if lane in ("study", "study_trial"):
             max_input,max_output = STUDY_INPUT,STUDY_OUTPUT
@@ -130,10 +131,12 @@ def settle(receipt, actor, usage=None, *, stop=False):
             if (type(prompt) is int and type(output) is int and prompt > 0 and output > 0
                     and usage.get("total_tokens", prompt + output) == prompt + output):
                 actual = prompt * 55 + output * 364
+                measured = True
                 reported = usage.get("neurons")
                 if reported is not None:
                     if type(reported) not in (int, float) or not 0 < reported < 1e10:
                         actual = ceiling
+                        measured = False
                     else:
                         # Some responses include metered usage. Never refund below that value.
                         actual = max(actual, math.ceil(reported * UNIT))
@@ -145,3 +148,9 @@ def settle(receipt, actor, usage=None, *, stop=False):
         if stop:
             row["ai_stop"] = True
         ledger.save("budget.json", state)
+        charged = row.get("ai_units", used) - used + ceiling
+    # Notify only after the authoritative lock has been released. No journal retries here.
+    from django.conf import settings
+    if getattr(settings, "STL_ARCHIVE_ENABLED", False):
+        from catalog.services.intelligent_capture import settled
+        settled(receipt, charged, measured)

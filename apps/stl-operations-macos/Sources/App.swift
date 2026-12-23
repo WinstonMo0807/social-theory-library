@@ -46,7 +46,7 @@ final class Delegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterD
             guard NSApp.isActive && NSApp.windows.contains(where: { $0.occlusionState.contains(.visible) })
               || (store.notify && cycle % 4 == 0) else { continue }
             await store.refresh()
-            if NSApp.isActive { await store.loadView(poll: true) }
+            if NSApp.isActive { await store.loadView(poll: true) } else { await store.backgroundMonitor() }
           }
         }
     }.defaultSize(width: 1160, height: 800)

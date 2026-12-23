@@ -13,7 +13,7 @@ export type DraftControl={
 };
 
 export function IntelligentResponse({reply,targets,disabled,verify,study,assignment,activity}:{
-  study?:Study;assignment?:Assignment;activity:(action:"insert"|"undo")=>void;
+  study?:Study;assignment?:Assignment;activity:(action:"insert"|"undo",field:string,value:string)=>void;
   reply:FullReply;targets:DraftControl;disabled:boolean;verify:()=>Promise<boolean>;
 }){
   const [choosing,choose]=useState(false),[value,edit]=useState(""),[message,say]=useState("");
@@ -53,7 +53,7 @@ export function IntelligentResponse({reply,targets,disabled,verify,study,assignm
     try{
       if(!await verify())return;
       if(!targets.apply(target.label,"",draft)){say("栏位已有变化，请重新核对。");return;}
-      activity("insert");record(rows=>[...rows,{label:target.label,value:draft}]);select("");choose(false);say("");
+      activity("insert",target.label,draft);record(rows=>[...rows,{label:target.label,value:draft}]);select("");choose(false);say("");
     }finally{wait(false);}
   }
   return <section className={css.fullReply} aria-label="STL Intelligent">
@@ -118,7 +118,7 @@ export function IntelligentResponse({reply,targets,disabled,verify,study,assignm
     {inserted.map(item=><div key={item.label} className={css.actions}>
       <small role="status">已填入{item.label}。</small>
       <button type="button" disabled={busy} onClick={()=>{
-        if(targets.apply(item.label,item.value,"")){activity("undo");record(rows=>rows.filter(row=>row!==item));say("已撤销填入。");}
+        if(targets.apply(item.label,item.value,"")){activity("undo",item.label,item.value);record(rows=>rows.filter(row=>row!==item));say("已撤销填入。");}
         else say("内容已改动，保留手动编辑。");
       }}>{inserted.length>1?"撤销"+item.label:"撤销填入"}</button>
     </div>)}

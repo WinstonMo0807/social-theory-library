@@ -157,8 +157,9 @@ def advance(path):
             if (not asset or stamp != item["fingerprint"] or edition.state != "draft"
                     or str(edition.work_id) != item["work"] or edition.active_catalog_revision_id):
                 raise Changed()
-            content = review({**item, "command": "", "kind": "catalog", "online": job["online"],
-                              "cloud": job["cloud"]}, who, batch=True)
+            from .services.intelligent_capture import queue_review
+            content = queue_review(review, {**item, "command": "", "kind": "catalog", "online": job["online"],
+                              "cloud": job["cloud"]}, who, job)
             result["duplicate"] = any(link.get("kind") == "可能重复" for link in content.get("links", []))
             result["fields"] = sorted({r["field"] for r in content["entries"] if r["category"] == "review"})
             result.update(work=str(edition.work_id), review=sum(r["category"] == "review" for r in content["entries"]),

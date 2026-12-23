@@ -36,6 +36,7 @@ import UserNotifications
   private var primedHost = false
   private var noticeSince: Date?
   private var refreshing = false
+  private var loadingViews = Set<String>()
   private var hostBusy = false
   @Published var monitor: AssistantSnapshot?
   @Published var monitorError = ""
@@ -162,12 +163,11 @@ import UserNotifications
   func refreshHostRange() async {
     guard !hostBusy else { return }
     hostBusy = true
-    let hostRange = hours
+    let range = hours
     defer {
       hostBusy = false
-      if hostRange != hours { Task { await refreshHostRange() } }
+      if range != hours { Task { await refreshHostRange() } }
     }
-    let range = hours
     do {
       let h = try await client.host(hours: range)
       if range == hours {
@@ -183,7 +183,7 @@ import UserNotifications
     monitorBusy = true
     defer {
       monitorBusy = false
-      if key != viewKey && account != nil { Task { await loadView() } }
+      if key != viewKey && account != nil && [.activity, .intelligent, .events, .overview].contains(tab) { Task { await loadMonitor(poll: false) } }
     }
     do {
       let query: [String: Any] = ["kind":"snapshot", "version":1, "days":days, "page":accountPage, "threshold":threshold]
@@ -204,6 +204,10 @@ import UserNotifications
     nextPoll = Date().addingTimeInterval(28 * Double(1 << attempts))
   }
 
+  func backgroundMonitor() async {
+    if notify && account != nil { await loadMonitor(poll: true) }
+  }
+
   private func updateAlerts(_ current: [String: String]) {
     let old = lastWarnings ?? [:]
     for key in Set(current.keys).union(old.keys).sorted() where old[key] != current[key] {
@@ -216,14 +220,18 @@ import UserNotifications
       }
     }
     alertChanges = Array(alertChanges.prefix(20))
-    lastWarnings = current
+    if current["ledger"] != nil {
+      lastWarnings = old.filter { $0.key != "connection" }.merging(current) { _, new in new }
+    } else { lastWarnings = current }
   }
 
   func loadView(poll: Bool = false) async {
     let key = viewKey
     let id = generation
-    guard account != nil else { return }
-    if [.activity, .intelligent, .events, .overview].contains(tab) || (notify && poll) { await loadMonitor(poll: poll) }
+    guard account != nil, loadingViews.insert(key).inserted else { return }
+    defer { loadingViews.remove(key) }
+    let needsMonitor = [.activity, .intelligent, .events, .overview].contains(tab) || (notify && poll)
+    if needsMonitor { await loadMonitor(poll: poll) }
     guard id == generation, key == viewKey else { return }
     do {
       if tab == .runs, let run = selectedRun {

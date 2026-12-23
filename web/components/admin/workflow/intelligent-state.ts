@@ -11,6 +11,7 @@ export type Entry = {field:string;current:string;category:"review"|"checked"|"mi
   options:{value:string;sources:Source[]}[];writable:boolean;auto:boolean};
 export type Preferences = {library:string[];object:string[]};
 export type Result = {
+  archive_ref?:string;archive_days?:number;
   manual?:ManualMetadataCandidate|null;
   steps?:string;fingerprint:string;entries:Entry[];notes:string[];blockers:string[];draft:string;preferences?:Preferences;
   links:{label:string;kind:string;text:string;url?:string;rank?:number}[];

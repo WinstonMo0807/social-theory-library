@@ -115,6 +115,8 @@ def snapshot(edition_id, version):
     if workspace_edit_version(edition) != version:
         raise Changed()
     asset = source.asset_for(edition)
+    from .intelligent_capture import bind_file
+    bind_file(asset)
     return edition, asset, hashlib.sha256(ai.pack([version, file_identity(asset)])).hexdigest()
 
 
@@ -268,6 +270,8 @@ def review(data, actor, *, batch=False):
     blockers, warnings = [], []
     decision = route(data, values, actor, notes, default_task=plan, default_terms=keywords, select=model)
     task = decision.aim
+    from .intelligent_capture import bind_file
+    bind_file(asset)
     if task == "curation":
         links, draft = curate(data, decision, actor, notes)
     else:

@@ -2,6 +2,7 @@ from drf_spectacular.utils import OpenApiTypes, extend_schema
 from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from .services import intelligent_capture as capture
 from rest_framework.exceptions import ValidationError
 
 from distribution.edge_budget import BudgetUnavailable
@@ -176,8 +177,12 @@ class ReviewView(AdminPrivateResponseMixin, APIView):
     permission_classes = PERMISSIONS
 
     @extend_schema(request=Input, responses=OpenApiTypes.OBJECT)
+    @capture.record("review")
     def post(self, request):
         actor = actor_for(request)
+        if isinstance(request.data, dict) and request.data.get("action") == "draft_event":
+            from .services.intelligent_archive import draft_event
+            return Response(draft_event(actor, request.data))
         if isinstance(request.data, dict) and request.data.get("action") == "entry":
             from .services.intelligent_entry import entry
             return Response({"owner_id": str(actor.pk), **entry(request.data, actor)})
@@ -187,6 +192,7 @@ class ReviewView(AdminPrivateResponseMixin, APIView):
         form = Input(data=request.data)
         form.is_valid(raise_exception=True)
         data = form.validated_data
+        capture.accepted(actor, data)
         action, edition = data["action"], data.get("edition")
         payload = {"owner_id": str(actor.pk), "edition": str(edition or "")}
         try:

@@ -14,6 +14,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from catalog.models import RecommendationIssue
 from catalog.services import editorial_issues as ledger
+from catalog.services import intelligent_capture as capture
 from catalog.services.editorial_blocks import resolve_target
 from catalog.services.shared_curation import identifier
 from common.capabilities import Capability, has_capability
@@ -110,6 +111,7 @@ def request_assistance(issue_id, data, actor):
             **cloud, "references": references, "suggestions": [], "adopted_ids": [], "stage": "queued"})
     AuditEvent.objects.create(actor=actor, action="editorial.assistance.request", object_type="ProcessingJob", object_id=str(job.pk),
                               request_id=request_id, after={"issue_id": str(issue.pk), "operation": operation})
+    capture.job_receipt(job, actor, "request", request_id)
     transaction.on_commit(lambda: dispatch_assistance(str(job.pk), job.task_id))
     return job
 
@@ -142,6 +144,11 @@ def run_assistance(job_id, task_id):
         stats={**job.stats, "stage": "generating"}, heartbeat_at=timezone.now(), updated_at=timezone.now(),
     ):
         return ProcessingJob.objects.get(pk=job.pk)
+    return _execute_assistance(job, task_id)
+
+
+@capture.editorial
+def _execute_assistance(job, task_id):
     suggestions, model = [], None
     try:
         issue = RecommendationIssue.objects.get(pk=job.stats["issue_id"])
@@ -302,6 +309,7 @@ def assistance_action(job_id, data, actor):
         AuditEvent.objects.create(actor=actor, action=f"editorial.assistance.{action}", object_type="ProcessingJob",
                                   object_id=str(job.pk), request_id=request_id, before=before,
                                   after={"status": job.status, "fingerprint": fingerprint})
+        capture.job_receipt(job, actor, action, request_id)
         if action == "retry":
             transaction.on_commit(lambda: dispatch_assistance(str(job.pk), job.task_id))
         return job
@@ -323,6 +331,7 @@ def assistance_action(job_id, data, actor):
         job.save(update_fields=["stats", "updated_at"])
         AuditEvent.objects.create(actor=actor, action="editorial.assistance.dismiss", object_type="ProcessingJob",
             object_id=str(job.pk), request_id=request_id, after={"fingerprint": fingerprint, "suggestion_ids": ids})
+        capture.job_receipt(job, actor, action, request_id, suggestion_ids=ids)
         return job
     expected = job.stats.get("adoption_version", job.stats["edit_version"])
     if data.get("edit_version") != expected:
@@ -354,4 +363,5 @@ def assistance_action(job_id, data, actor):
     job.save(update_fields=["stats", "updated_at"])
     AuditEvent.objects.create(actor=actor, action="editorial.assistance.adopt", object_type="ProcessingJob", object_id=str(job.pk),
         request_id=request_id, after={"fingerprint": fingerprint, "suggestion_ids": ids, "edited_ids": sorted(edits), "draft_version": job.stats["adoption_version"]})
+    capture.job_receipt(job, actor, action, request_id, suggestion_ids=ids, edits=edits)
     return job

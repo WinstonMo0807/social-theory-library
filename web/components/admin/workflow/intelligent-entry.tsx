@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { subscribeToSessionChanges } from "@/lib/api";
-import { post } from "./intelligent-client";
+import {draftEvent,post} from "./intelligent-client";
 import {Discovery} from "./intelligent-discovery";
 import { entryTerm, labels, referenceConflict, safeLink } from "./intelligent-state";
 import { scholarConflicts, scholarLabels, type ScholarKey } from "./guide-context";
@@ -12,7 +12,7 @@ import css from "./intelligent-desk.module.css";
 
 type Item={title:string;source:string;url:string;isbn?:string;publisher?:string;publication_year?:string;
   authors?:string;translators?:string;version_label?:string;clue?:string;douban?:string;baidu?:string};
-type Result={ticket:string;fields:Record<string,string|string[]>;sources:Item[];notice:string;can_compose:boolean;
+type Result={archive_ref?:string;ticket:string;fields:Record<string,string|string[]>;sources:Item[];notice:string;can_compose:boolean;
   raw?:string;preview?:string;preview_only?:boolean;materials?:string[];notes:string[];manual?:ManualMetadataCandidate};
 const names:Record<string,string>={...labels,...scholarLabels,isbn:"ISBN",abstract:"简介"};
 const show=(value:unknown)=>Array.isArray(value)?value.filter(Boolean).join("、"):String(value??"").trim();
@@ -46,7 +46,7 @@ export function EntrySuggestions({desk,enabled,visible}:{desk:DeskProps;enabled:
   const inputScope=useRef("");
   const [event,change]=useState(0);
   const [state,set]=useState<{key:string;event:number;result?:Result;status:string}>();
-  const [undo,keep]=useState<{key:string;field:string;text:string}>();
+  const [undo,keep]=useState<{key:string;field:string;text:string;ref?:string}>();
   const active=useRef<AbortController|null>(null);
   const target=useRef({desk,key,enabled});
   useLayoutEffect(()=>{target.current={desk,key,enabled};});
@@ -122,7 +122,8 @@ export function EntrySuggestions({desk,enabled,visible}:{desk:DeskProps;enabled:
       else if(field==="abstract"&&p.guide?.destination)p.guide.destination.change(value);
       else if(field in scholarLabels&&p.guide?.scholar)p.guide.scholar.change(field as ScholarKey,"",value);
       else throw new Error("请先打开可编辑的栏目。");
-      keep({key,field,text:value});
+      keep({key,field,text:value,ref:checked.archive_ref});
+      draftEvent(owner,checked.archive_ref,"insert",[{field,value}],()=>set({key,event,result:r,status:"草稿已填入，未能归档。"}));
       set({key,event,result:r,status:""});
     }catch(e){
       if(!ctrl.signal.aborted)set({key,event,status:e instanceof Error?e.message:"这次无法复核，原稿已保留。"});
@@ -133,6 +134,7 @@ export function EntrySuggestions({desk,enabled,visible}:{desk:DeskProps;enabled:
     if(desk.manual)desk.manual.undo([undo.field]);
     else if(undo.field==="abstract")desk.guide?.destination?.change("");
     else desk.guide?.scholar?.change(undo.field as ScholarKey,undo.text,"");
+    draftEvent(owner,undo.ref,"undo",[{field:undo.field,value:undo.text}],()=>set({key,event,result:r,status:"撤销记录未能归档。"}));
     keep(undefined);
   }
 

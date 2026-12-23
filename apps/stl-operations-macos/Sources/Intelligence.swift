@@ -185,6 +185,7 @@ struct QuotaPanel: View {
 struct AccountPanel: View {
   @EnvironmentObject var s: Store
   let snapshot: AssistantSnapshot
+  @NativeState private var account = ""
   var body: some View {
     let info = snapshot.activity
     Card(title: info.owner ? "馆内账户" : "我的活动", icon: "person.2") {
@@ -193,11 +194,17 @@ struct AccountPanel: View {
       }.pickerStyle(.segmented).onChange(of: s.days) { _, _ in s.accountPage = 1 }
       Subtle("按有记录的日期统计。预留来自日账本，任务步骤来自不可变历史，两者不能相加。")
       if snapshot.quota == nil { Subtle("账本不可用，预留和活跃日可能不完整。") }
-      if snapshot.archive == nil { Subtle("当前站点未部署完整交互档案。历史问题、回答及个人计量无法由次数还原。") }
+      if snapshot.archive == nil { Subtle("当前站点未启用完整交互档案。历史问题、回答及个人计量无法由次数还原。") }
       if info.rows.isEmpty { Subtle("该期间无可见活动。") }
       ForEach(info.rows) { member in
         Divider()
-        Text(member.name).libraryStyle(.strong)
+        HStack {
+          Text(member.name).libraryStyle(.strong)
+          Spacer()
+          if snapshot.archive != nil {
+            Button("筛选此账号的档案") { account = String(member.id) }.buttonStyle(.link)
+          }
+        }
         if snapshot.quota != nil {
           Text("交互预留 \(member.chat) 次 · 自动化预留 \(member.calls - member.chat) 次")
         }
@@ -217,6 +224,9 @@ struct AccountPanel: View {
       if info.total > 20 || info.page > 1 {
         Pager(page: info.page, pages: (info.total+19)/20, total: info.total) { s.accountPage = $0 }
       }
+    }
+    if let coverage = snapshot.archive {
+      ArchivePanel(coverage: coverage, account: $account)
     }
   }
 }

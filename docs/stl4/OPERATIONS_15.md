@@ -33,3 +33,33 @@
 ## 0108 结构检查点
 
 仅增加 catalog 的 IntelligentInteraction 和 IntelligentAttempt，沿用账号、步骤 ID 和既有 ingestion.AuditEvent。对既有步骤没有写入或级联修改。归档表独立于公开模型与同步投影。无表时保持旧版可读。迁移不含回填，生产尚未执行。
+
+## P2 · 授权交互档案与来源
+
+0109 在交互上增加 bindings。隔离 PostgreSQL 从 0109 回到 0107 再迁到 0109 成功，makemigrations --check --dry-run 没有漂移。反向迁移会删掉新增数据，只在空白演练库使用。实际回退应先停采、保留表和受保护的备份、恢复服务代码。启用前还需演练已采集数据的加密备份、权限隔离和抽样恢复。
+
+### 从入口到记录
+
+| 入口 | 记录位置与语义 | 已做的隔离验证 |
+|---|---|---|
+| ReviewView → intelligent_answers.answer 及 long_answer、discovery | 表单核验后接收问题、明确提交的选段和上下文，保存返回给客户端的可见对象。后续通过不可逆的 prior 摘要关联 | 双对象问答、来源、后续、一次云端模拟、超时和撤权 |
+| ReviewView → intelligent_entry.entry、intelligent_review.review | 编目各阶段以 entry.stage 分类。复核、检索、证据和材料按 action 分类，保留业务版本、采信依据和可见修改 | 编目、复核、凭据剔除、中文检索、阈值拒收 |
+| IntelligentView.post | 版本、原文件 SHA、正文修订和权限级别，关联预览或提取结果 | 版本预览、原文件换版、撤销读取 |
+| TaskView.post → perform | 任务保持原 owner + request_id 幂等，保存步骤、父步骤、提交内容及可见结果。恢复已有页面、历史翻页不重复采集 | 新建、重试、分叉、补关联、超期 |
+| intelligent_queue.manage、advance | 开始、暂停、续作、取消按交互记。每份实际复核用批次、位置和 generation 组成唯一编号。resume_local 只沿用本地材料流程 | 取消、队列逐版执行、撤权 |
+| editorial_assistance 的 request、run、assistance_action | 含 cloud_titles 的策展任务按 job 分组，申请、执行、采纳、忽略和重试分别记录 | 已测申请、模拟云端生成与读取。其他动作尚需逐个核验 |
+| signed_turn → reserve_model → settle | 一个交互可有零次或多次尝试。仅在预留成功后计一次，记录 lane、发送的材料行、耗时与收到的用量。合约模型取 Worker 的固定值，不能据此证明服务商内部调度 | 模拟用量、超时保留、原 HMAC、限流与预算测试 |
+| Web 编辑器 → draft_event | 收到服务器 archive_ref 后，明确填入、撤销时才提交变更。客户端回执不证明已写站或发布 | 插入、重放、冲突、撤销、跨账户拒绝。未覆盖所有浏览器编辑操作 |
+
+采集入口见 catalog/services/intelligent_capture.py。版本 1 的 CATEGORIES 保留原操作名，未知分类归入“其他”。不采集配额、列表、队列状态和历史翻页，不拼接匿名统计。现有接口一次返回最终对象，未实现流式拼接。模型推理过程、内部模板、认证字段和已识别的凭据不进正文，不能保证识别用户任意粘贴的秘密。未保存的历史不回填。
+
+### 私有查询与数据字典
+
+- 同一 op=intelligent。kind=list 允许 days、account、category、operation、model、status、conversation、q、cursor。按 UTC 近 1、7、30 个自然日，时间和 UUID 倒序。中文 q 是 JSON 子串匹配，未建大规模全文索引。签名游标绑定查看人、筛选条件，30 分钟有效。每页最多 20 条，最多扫描 100 条候选，连续不可见的长区间可能使较早记录无法通过这一页找到。普通对象按类型批量查权，正文延迟加载，复杂来源仍须逐条复核。
+- kind=detail 或 export 仅接受一个 id，返回 version、id 及 JSON 字符串 body。输入及输出各限 1,200,000 字节，详情限 2,700,000 字节。单条导出重新鉴权，客户端用独占创建和 0600 权限写新文件。每账户每分钟每类查询最多 60 次，导出 5 次。400 参数或版本错，401 会话失效，403 权限不足，404 不存在或无权，429 频率限制，503 依赖不可用。
+- id 是交互，request 是业务请求号或服务端分配的标识，conversation 是会话或原批次，step 指向原步骤。submitted、visible、bindings、attempts 分别为经筛除敏感字段的提交内容、可见结果、来源标识和实际尝试。模型尝试状态 received 仅表示收到返回。reserved_units、settled_units 每单位 0.0001 Neurons，计量、保守结算和未结算分开。prompt_tokens、completion_tokens、neurons 的 null 表示未知。汇总仅对非空值求和。
+- 交互 status 分 completed、partial、pending、unknown、failed、cancelled。聚合显示尚可见记录的起点、交互和尝试数、成功与失败数及平均耗时。按账号、来源、请求号唯一，匿名流量不入库。无原生业务请求号的独立提交分别记录，不按文字相似性合并。
+- 需原监控、证据、编辑和运行能力。跨账户再要求馆主身份及审计权限。按当前账户状态、来源和版本复核，续答和草稿还要查上游。来源索引未写完时拒绝正文。审计使用既有 AuditEvent，不记录正文和查询词。档案不进入站点公开数据和连续服务投影。
+- 开关 STL_ARCHIVE_ENABLED 默认关闭。STL_ARCHIVE_NOTICE 为确认的告知版本，STL_ARCHIVE_DAYS 为 1 到 3650 天，STL_ARCHIVE_MAX_BYTES 为两张表含索引的接收阈值。缺项停采。阈值不是并发硬配额。过期或手动隐藏后不可查看，期限内可按审计记录恢复隐藏项。无自动物理删除。清理范围、留存、备份、告知和权利申请流程待馆主确认。
+- 容量示例只用于规划。假设每次含尝试平均 32 KiB，每天 200 次，保留 90 天，正文约 563 MiB。若索引和版本增加一半、留两份完整备份，合计约 2.47 GiB，另计 WAL 与临时空间。实际按 PostgreSQL 表大小和备份抽样重算。
+- 写入异常只报脱敏错误、设置 24 小时缺口信号，原请求不重跑。reconcile 每次最多核对 100 条超过 10 分钟的待写记录，能关联原任务则只补步骤，结果标为未知。存储完全不可用时，未持久化的答复仍可能丢失。尚需有界可靠补偿、所有工具与采纳链路的归档核对、撤权全矩阵、并发容量及查询计划验证，尚不具备生产全量采集验收依据。

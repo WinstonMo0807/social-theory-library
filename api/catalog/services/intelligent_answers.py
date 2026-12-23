@@ -493,6 +493,8 @@ def answer(request, actor):
     form = Question(data=request)
     form.is_valid(raise_exception=True)
     data = form.validated_data
+    from .intelligent_capture import accepted
+    accepted(actor, data)
     out,lines,kind = local(data, actor)
     notes=out.pop("search_notes",[])
     if data["full"]:

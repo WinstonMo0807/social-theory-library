@@ -13,6 +13,7 @@ from drf_spectacular.utils import extend_schema, OpenApiTypes
 from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from .services import intelligent_capture as capture
 
 from common.permissions import IsLibraryAdmin, CanEditMetadata, CanRunEnrichment
 from distribution.edge_budget import BudgetUnavailable
@@ -167,14 +168,23 @@ def signed_turn(body, actor, lane):
     stamp = str(int(time.time()))
     signature = hmac.new(settings.STL_INTELLIGENT_SECRET.encode(), stamp.encode()+b"."+body, "sha256").hexdigest()
     receipt = budget.reserve_model(actor, lane)
-    response = httpx.post(settings.STL_INTELLIGENT_URL, content=body, follow_redirects=False, trust_env=False,
-        headers={"Content-Type":"application/json","X-STL-Time":stamp,"X-STL-Signature":signature},
-        timeout=httpx.Timeout(55.0 if lane=="study" else 42.0 if lane == "answer" else 20.0, connect=4.0))
-    if response.status_code == 429 or (isinstance(response.status_code, int) and response.status_code >= 400 and "3036" in response.text[:1024]):
-        budget.settle(receipt, actor, stop=True)
-        raise BudgetUnavailable("Cloudflare 已限流，今日停止模型请求。")
-    response.raise_for_status()
-    reply = response.json()
+    capture.reserved(receipt, lane, payload)
+    try:
+        response = httpx.post(settings.STL_INTELLIGENT_URL, content=body, follow_redirects=False, trust_env=False,
+            headers={"Content-Type":"application/json","X-STL-Time":stamp,"X-STL-Signature":signature},
+            timeout=httpx.Timeout(55.0 if lane=="study" else 42.0 if lane == "answer" else 20.0, connect=4.0))
+        if response.status_code == 429 or (isinstance(response.status_code, int) and response.status_code >= 400 and "3036" in response.text[:1024]):
+            capture.responded(receipt, status="limited")
+            budget.settle(receipt, actor, stop=True)
+            raise BudgetUnavailable("Cloudflare 已限流，今日停止模型请求。")
+        response.raise_for_status()
+        reply = response.json()
+    except BudgetUnavailable:
+        raise
+    except Exception as exc:
+        capture.responded(receipt, status="timeout" if isinstance(exc, httpx.TimeoutException) else "unknown")
+        raise
+    capture.responded(receipt, reply)
     return receipt, reply
 
 
@@ -241,11 +251,13 @@ class IntelligentView(AdminPrivateResponseMixin, APIView):
     permission_classes = [IsLibraryAdmin, CanEditMetadata, CanRunEnrichment]
 
     @extend_schema(request=Request, responses=OpenApiTypes.OBJECT)
+    @capture.record("edition")
     def post(self, request, edition_id):
         actor = actor_for(request)
         serializer = Request(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        capture.accepted(actor, data, edition_id=str(edition_id))
         edition = get_object_or_404(Edition.objects.select_related("work"), pk=edition_id)
         if workspace_edit_version(edition) != data["version"]:
             return Response({"detail":"书目或人工锁有变化，请刷新后核对。"},status=409)
@@ -254,6 +266,7 @@ class IntelligentView(AdminPrivateResponseMixin, APIView):
         if len(assets) != 1 or assets[0].access_status in ("private", "restricted"):
             return Response({"detail":"只处理当前唯一可核对、非私密的阅读文件。"},status=409)
         asset = assets[0]
+        capture.bind_file(asset)
         rows = fragments(asset.pages.filter(index__lte=6).order_by("index").values_list("index","text"))
         source = [str(asset.pk), asset.sha256, str(asset.text_revision)]
         tag = hashlib.sha256(pack([source, data["version"], rows])).hexdigest()
