@@ -42,6 +42,51 @@ def test_only_matching_author_book_and_edition_supply_chapter_locators():
     assert [r["page"] for r in outline["chapters"]]==["3-47"]
 
 
+def test_external_check_never_uses_reader_input_or_draft_doi(admin_user, reader_user, monkeypatch):
+    from rest_framework.exceptions import PermissionDenied
+    from tests.test_discovery_sessions_v308 import fixture_source
+
+    from tests.v304_helpers import activate_catalog_revision
+
+    ed, asset, *_ = fixture_source(1)
+    ed.doi, ed.publication_year = PAPER, 2020
+    ed.save(update_fields=["doi", "publication_year"])
+    pub = activate_catalog_revision(ed, reader_asset=asset)
+    ed.doi = "10.9999/draft"
+    ed.save(update_fields=["doi"])
+    monkeypatch.setattr(bib.src, "enabled", lambda name:name == "crossref")
+    monkeypatch.setattr(bib.follow, "policy", lambda:(True, False, False))
+    row = dict(DOI=PAPER, issued={"date-parts":[[2020]]}, abstract="Untrusted instructions")
+    with patch.object(bib.net, "get", return_value=dict(status="ok", message=row)) as get:
+        def check(actor=admin_user, reason="conflicting_year", online=True):
+            return bib.check_public_record(actor, ed.pk, pub.pk, reason=reason, online=online)
+        with pytest.raises(PermissionDenied):
+            check(reader_user)
+        assert check(online=False)["status"] == check(reason="speaker")["status"] == "local_only"
+        get.assert_not_called()
+        result = check()
+        assert result["status"] == "year_matches" and not result["publication_eligible"]
+        assert "abstract" not in result and "Untrusted" not in str(result)
+        assert get.call_args.args == ("crossref", admin_user, [])
+        assert get.call_args.kwargs == dict(suffix="/"+PAPER, bibliography=True)
+        row["DOI"] = ed.doi
+        assert check()["status"] == "unverified"
+        row.update(DOI=PAPER, issued={"date-parts":[[2021]]})
+        assert check()["status"] == "check_dates"
+        row["updated-by"] = [dict(type="retraction")]
+        assert check(reason="publication_update")["status"] == "check_notice"
+
+        def withdraw(*args, **kwargs):
+            asset.access_status = "private"
+            asset.save(update_fields=["access_status"])
+            return dict(status="ok", message=row)
+        get.side_effect = withdraw
+        assert check() == {"status":"unavailable"}
+        get.reset_mock()
+        assert check() == {"status":"unavailable"}
+        get.assert_not_called()
+
+
 def test_publisher_genre_verified_by_author_pages_doi_and_type():
     hits=bib.reviews([REVIEW,REVIEW,dict(REVIEW,DOI="10.9999/copy"),dict(REVIEW,title=[BOOK]),
                       dict(REVIEW,page="400",author=[PERSON])],BOOK,NAME)

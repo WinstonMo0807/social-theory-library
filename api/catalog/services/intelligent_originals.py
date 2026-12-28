@@ -74,7 +74,7 @@ def chapter_links(title,actor):
         return []
     revision,rows=found
     results={}
-    headings=rows.filter(start_offset=0,original_text__regex=r"^第[一二三四五六七八九十]+章[[:space:]]")
+    headings=rows.filter(start_offset=0,original_text__regex=r"^第[一二三四五六七八九十]+章\s")
     for span in headings.order_by("page_number","pk")[:100]:
         match=re.match(r"^(第[一二三四五六七八九十]+章)[ \t]*\r?\n+\s*([^\n]{2,45})\s*\n",span.original_text)
         if not match or match[1] in results or re.search(r"[…。！？]|\.{3}|[0-9]$",match[2]):

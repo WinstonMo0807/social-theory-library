@@ -1,5 +1,12 @@
 # 从全馆能查到研究者能用
 
+## 2026-12-28　17:26　B　独立复算范围和未完成事项
+
+- [独立核验任务书](INDEPENDENT_REVIEW.md)使用[分轮计量](reading-rounds.tsv)。按原成本程序在本机复算已结束的 29 轮，与[原摘要](READING_COSTS.md)一致。表中只有第 4、46 版的部分工作，不能代表 58 版。原始日志和馆藏未公开。
+- 临时 SQLite 运行 `python -m pytest --nomigrations -p no:cacheprovider --tb=short tests/test_ordered_worker.py tests/test_intelligent_bibliography.py`，35 项通过，10 条警告。章节标题匹配改用两库可识别的空白正则。未在生产 PostgreSQL 上运行。公开书目 DOI 核查只验模拟接口，未新增自动调用。
+- [紧凑输出语法](../../evals/weknora/maintenance/reading_grammar.py)只对一个合成对象检查可接受格式、截断及额外空白。真实历史样本的补充复查在读取前停止。第五轮封存计划的 code 与当前 `scholar.research_inquiry.pin` 不一致，未修改原计划。这项后验检查无法证明较早的中断原因。第五轮在完整结果生成前已曝光，继续停用。不得跳过校验重跑。
+- 没有启动新模型、联网核查真实馆藏、安装运行台或更改生产。下一次引擎试验需单独固定代码及输入，质量和资源分开核算。
+
 ## 2026-12-28　16:00　B　单句重试仍未完整返回，继续后文
 
 [流程和回退](READING_RESUME.md)　[后台](../../api/catalog/services/research/ordered_worker.py)　[任务回归](../../api/tests/test_ordered_worker.py)　[运行台接续](../../api/tests/test_reading_desk_checkpoint.py)

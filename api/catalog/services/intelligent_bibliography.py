@@ -9,6 +9,62 @@ from . import intelligent_discovery_sources as src, intelligent_follow as follow
 FIELDS="DOI,title,author,container-title,publisher,published,page,ISSN,ISBN,type,license,link,update-to"
 
 
+def check_public_record(actor, edition_id, publication_id, *, reason, online=False):
+    """Optional editorial lookup. Only an activated public DOI can leave the library."""
+    from .knowledge_core import require_editor
+    from .discovery_sources import source_queryset
+
+    require_editor(actor)
+    if online is not True or reason not in ("publication_update", "conflicting_year"):
+        return {"status": "local_only"}
+
+    def current():
+        if not follow.policy()[0] or not src.enabled("crossref"):
+            return None
+        result = source_queryset("edition", ["public"]).filter(
+            pk=edition_id, active_catalog_revision_id=publication_id
+        ).values_list("active_catalog_revision__snapshot", flat=True).first()
+        if not isinstance(result, dict):
+            return None
+        edition = result.get("edition")
+        if not isinstance(edition, dict) or edition.get("id") != str(edition_id):
+            return None
+        doi = follow.identifier(edition.get("doi"))
+        if not doi or any(part in ("", ".", "..") for part in doi.split("/")):
+            return None
+        return doi, edition.get("publication_year")
+
+    before = current()
+    if before is None:
+        return {"status": "unavailable"}
+    doi, year = before
+    notes = []
+    result = net.get("crossref", actor, notes, suffix="/"+doi, bibliography=True)
+    # Never accept an offline fallback as a fresh update check.
+    require_editor(actor)
+    if notes or current() != before or not isinstance(result, dict):
+        return {"status": "unavailable"}
+    record = result.get("message")
+    if (result.get("status") != "ok" or not isinstance(record, dict)
+            or follow.identifier(record.get("DOI")) != doi):
+        return {"status": "unverified"}
+
+    # No article text, search snippets, claims or generated relationships cross this boundary.
+    out = dict(status="no_notice_found", purpose="bibliographic_lead", provider="crossref",
+               publication=str(publication_id), doi=doi, publication_eligible=False)
+    if record.get("updated-by") or record.get("update-to"):
+        out["status"] = "check_notice"
+    elif reason == "conflicting_year":
+        try:
+            issued = record["issued"]["date-parts"][0][0]
+        except net.ERRORS:
+            return {"status": "unverified"}
+        if any(type(v) is not int or not 1000 <= v <= 2999 for v in (issued, year)):
+            return {"status": "unverified"}
+        out.update(status="year_matches" if issued == year else "check_dates", issued=issued)
+    return out
+
+
 def records(actor,notes,**params):
     data=net.get("crossref",actor,notes,bibliography=True,select=FIELDS,**params)
     try:
