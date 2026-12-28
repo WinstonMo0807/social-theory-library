@@ -1,6 +1,6 @@
 # WeKnora 中文原文独立试验
 
-[学者问题回归集](questions/README.md)保留前四轮的已用题面与平行问法、第五轮的封存校验摘要、题目与答案的使用边界。
+[学者问题回归集](questions/README.md)保留五轮已曝光题面与平行问法、逐文件校验摘要和第五轮评阅要求、题目与答案的使用边界。
 
 本机最新[全馆研究任务](../../docs/weknora/RESEARCH_TASKS.md)分别使用 `research_tasks.py` 核对当前范围及跨版本原文、`research_matrix.py` 记录完整 STL 调用与机器提名的条件重排、`research_replay.py` 在私有目录重放增量和显式核引。抽检与发现两套分母分开，来源不全时不填补正式组。仅允许在单进程、只读本机试验中使用候选回放。
 
