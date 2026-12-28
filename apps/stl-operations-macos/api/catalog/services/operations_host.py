@@ -119,7 +119,12 @@ def processes():
         if len(fields) == 3 and fields[2].startswith("com.winston.stl."):
             rows[fields[2].removeprefix("com.winston.stl.")] = fields[0]
     services = []
-    for key, label in SERVICES.items():
+    configured = dict(SERVICES)
+    for name, label in {"pg":"数据库", "redis":"队列", "vector":"Qdrant", "reader":"文档解析", "api":"API", "web":"管理页", "model":"本机推理桥"}.items():
+        key = "weknora." + name
+        if key in rows:
+            configured[key] = "WeKnora " + label
+    for key, label in configured.items():
         pid = rows.get(key)
         # A launch agent missing from this bootstrap domain may never have been installed.
         status = (

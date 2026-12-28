@@ -63,6 +63,37 @@ class RequestBudget:
         self.save()
         return output
 
+    def passages(self, primary, leads, limit, rerank_limit):
+        """Charge once, after validation. Repeated evidence never reserves capacity."""
+        self.check()
+        from .ranking import unique
+        primary = unique(primary)
+        leads = unique(leads)
+        known = set(self.state['evidence'])
+        room = max(0, min(limit, 120 - len(known)))
+        available = max(0, 20 - len(self.state['auxiliary']))
+        first = {evidence_key(row) for row in primary[:room]}
+        # Keep the primary prefix even for tiny custom budgets. Leads already
+        # inside the candidate pool keep their original position until seats().
+        floor = min(room, len(primary), max(0, rerank_limit - 8))
+        new = [evidence_key(row) for row in leads
+               if evidence_key(row) not in known | first][:min(available, room - floor)]
+        wanted = set(new)
+        chosen = []
+        for row in primary:
+            key = evidence_key(row)
+            if key not in known and key not in wanted:
+                if len(wanted) >= room:
+                    continue
+                wanted.add(key)
+            chosen.append(row)
+        admitted = [row for row in leads if evidence_key(row) in known | wanted]
+        self.state['evidence'].extend(dict.fromkeys(
+            evidence_key(row) for row in [*chosen, *admitted] if evidence_key(row) not in known))
+        self.state['auxiliary'].extend(new)
+        self.save()
+        return chosen, admitted
+
     def reserve_windows(self,maximum):
         self.check()
         cap=48 if self.state['complex'] else 32

@@ -45,6 +45,7 @@ class SourceRequest(TypedDict):
     pages: NotRequired[Annotated[list[Annotated[int, Field(ge=1, strict=True)]], Field(max_length=8, description="PDF页序；同时筛选片段并额外返回这些页正文。先用单页按需扩展。不是offset分页。")]]
     limit: NotRequired[Annotated[int, Field(ge=1, le=8, strict=True, description="返回的EvidenceSpan条数，默认4；不控制pages正文数量。先用1按需补证。")]]
     offset: NotRequired[Annotated[int, Field(ge=0, le=10000, strict=True, description="同一query/pages筛选下的片段偏移；沿返回next_offset续取。不是PDF页码，也不能续取has_more_text的页正文。")]]
+    page_offset: NotRequired[Annotated[int, Field(ge=0, strict=True, description="按Unicode码点续读原页。非零时须带原document_revision_id和单个pages页序。")]]
     document_revision_id: NotRequired[str]
 
 
@@ -174,13 +175,15 @@ async def stl_resolve_entities(queries: list[EntityQuery], limit: int = 6) -> di
 
 @mcp.tool(annotations=READ, structured_output=True)
 async def stl_read_sources(requests: list[SourceRequest]) -> dict[str, Any]:
-    """批量定向取证，最多20项。每项含edition_id，可含query、pages(最多8页)、limit(1–8)、offset、document_revision_id。
+    """批量定向取证，最多20项。每项含edition_id，可含query、pages(最多8页)、limit(1–8)、offset、page_offset、document_revision_id。
 
     从现有有效正文和EvidenceSpan读取原文/页序/印刷页码/哈希/修订；不启动OCR，不把关键词未命中写成不存在论述。
     limit/offset仅控制results片段；pages另外返回所选页正文。has_more/next_offset仅续取同一筛选的片段，不是未读页范围。
     results定位字段为page/start_offset/end_offset/text；pages定位字段为page/start_offset/text。
     引用segments使用page_number=page、start=start_offset加原文内的实际起点、end=start+len(exact)；exact须逐字取自text，不能猜偏移。
-    has_more_text=true表示只返回部分文本，不能声称已完整读完；当前offset不能续取该文本。按需小批补证，避免重复读取已返回范围。
+    has_more_text=true表示截断。原页用同一document_revision_id、单页pages和page_offset=next_page_offset续读。查询窗口起点大于0时也须按需补读前文。
+    page_length按Unicode码点计。整页revision_page_hash为原文UTF-8的SHA-256，旧page_text_hash为JSON字符串的SHA-256。
+    unverified_revision_page或invalid_source_locator表示有来源未核准，不能认定没有相关论述。
     """
     return await invoke("sources", {"requests": requests})
 

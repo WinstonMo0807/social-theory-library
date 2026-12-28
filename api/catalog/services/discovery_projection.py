@@ -60,6 +60,40 @@ def verify_generation_index(generation):
     return record
 
 
+def query_embedding(context, identity, dimensions, query, encode):
+    """One encoding attempt for this query and artifact inside the request.
+
+    Validation can fail *after* a successful transport. Don't repeat a bad
+    model response during fallback, and never put invalid data in vectors.
+    """
+    key = (identity, dimensions, query)
+    cache = context.setdefault("vectors", {})
+    if key in context.get("rejected_query_vectors", ()):
+        raise DiscoveryInferenceError("invalid_response")
+    if key not in cache:
+        try:
+            cache[key] = encode([query], kind="query", expected_artifact=identity,
+                                expected_dimensions=dimensions)["vectors"][0]
+        except DiscoveryInferenceError:
+            context.setdefault("rejected_query_vectors", set()).add(key)
+            raise
+    return cache[key]
+
+
+def _legacy_index_ready(generation, context, warnings):
+    """The external identity probe belongs to the Meilisearch branch only."""
+    if generation and generation.status == "active" and context.get("verify_generation_index"):
+        try:
+            verify_generation_index(generation)
+        except DiscoveryIndexError as error:
+            warnings.append({
+                "code": "index_identity_drift" if error.code == "index_missing" else error.code,
+                "message": "活动检索代次尚未与外部索引完成核对，已停止候选召回。",
+            })
+            return False
+    return True
+
+
 def _ranked_hits(result, warnings, channel, branch):
     hits = result.get("hits", [])
     ranked = [row for row in hits if "skipped" not in (row.get("_rankingScoreDetails") or {})]
@@ -82,6 +116,8 @@ def _matches(header, filters, *, edition=None, contribution_cache=None, access_s
     if filters.get("_primary_only") and (edition is None or not edition.is_primary):
         return False
     if filters.get("_asset_id") and str(header.get("asset_id")) != str(filters["_asset_id"]):
+        return False
+    if "_edition_ids" in filters and str(header.get("edition_id")) not in filters["_edition_ids"]:
         return False
     if str(header.get("edition_id")) in filters.get("_excluded_edition_ids", []):
         return False
@@ -145,6 +181,8 @@ def _matches(header, filters, *, edition=None, contribution_cache=None, access_s
 
 def _edition_scope_queryset(access_statuses, filters):
     rows = source_queryset("edition", access_statuses)
+    if "_edition_ids" in filters:
+        rows = rows.filter(pk__in=filters["_edition_ids"])
     if filters.get("work_ids"):
         rows = rows.filter(work_id__in=filters["work_ids"])
     if filters.get("_asset_id"):
@@ -168,7 +206,7 @@ def current_scopes(channel, access_statuses, filters=None, *, author_ranges=None
             return None
     scopes = []
     contribution_cache = contribution_cache if contribution_cache is not None else {}
-    if channel == "passages" and not any(value for key, value in filters.items() if key not in {"languages", "_keyword_only"}):
+    if channel == "passages" and "_edition_ids" not in filters and not any(value for key, value in filters.items() if key not in {"languages", "_keyword_only"}):
         for _, _, token in edition_scope_records(access_statuses):
             scopes.append(token)
             if len(scopes) > 20000:
@@ -308,6 +346,8 @@ def _published_coverage(access_statuses, filters, eligible_ids, *, contribution_
     # OCR or bibliographic-only records to retrieval. Never inspect draft text.
     rows = public_editions().filter(Q(active_catalog_revision__reader_asset__isnull=True)
         | Q(active_catalog_revision__reader_asset__access_status__in=access_statuses))
+    if "_edition_ids" in filters:
+        rows = rows.filter(pk__in=filters["_edition_ids"])
     if filters.get("work_ids"):
         rows = rows.filter(work_id__in=filters["work_ids"])
     if filters.get("_asset_id"):
@@ -347,7 +387,7 @@ def discovery_coverage(access_statuses, filters=None, *, contribution_cache=None
     from catalog.services.retrieval.coverage import SCOPE_PREFILTER_LIMIT, filter_editions, sql_coverage
     if filter_editions(public_editions(), filters).count() > SCOPE_PREFILTER_LIMIT:
         return sql_coverage(access_statuses, filters, generation)
-    if not any(value for key, value in filters.items() if key not in {"languages", "_keyword_only"}):
+    if "_edition_ids" not in filters and not any(value for key, value in filters.items() if key not in {"languages", "_keyword_only"}):
         records = edition_scope_records(access_statuses)
     else:
         queryset = _edition_scope_queryset(access_statuses, filters)
@@ -431,17 +471,10 @@ def discovery_candidates(query, channel, filters, access_statuses, limit=120, ex
     filters = filters or {}
     contribution_cache = context.setdefault("contribution_projections", {})
     warnings = []
-    # Only the SQL active pointer is a serving contract. A session may retain
-    # a retired or building candidate for coverage and source revalidation,
-    # but those generations must not trigger an external identity probe here.
-    if generation and generation.status == "active" and context.get("verify_generation_index"):
-        try:
-            verify_generation_index(generation)
-        except DiscoveryIndexError as error:
-            warnings.append({
-                "code": "index_identity_drift" if error.code == "index_missing" else error.code,
-                "message": "活动检索代次尚未与外部索引完成核对，已停止候选召回。",
-            })
+    candidate_config = getattr(settings, "STL_WEKNORA_RECALL", None)
+    use_standard = bool(candidate_config and channel == "passages" and not filters.get("_baseline"))
+    if not use_standard:
+        _legacy_index_ready(generation, context, warnings)
     try:
         coverage = discovery_coverage(access_statuses, filters, contribution_cache=contribution_cache,
             generation=generation) if channel == "passages" else {}
@@ -485,6 +518,32 @@ def discovery_candidates(query, channel, filters, access_statuses, limit=120, ex
     if channel != "passages" and filters:
         warnings.append({"code": "passage_facets", "message": "馆藏筛选作用于原文；知识入口与策展按问题检索。"})
     limit = min(300, max(1, int(limit)))
+    if use_standard:
+        from .retrieval.weknora import candidates as standard_candidates, Unavailable
+        try:
+            selected = standard_candidates(query, generation, scopes, access_statuses,
+                                           filters, context, limit, candidate_config)
+        except Unavailable:
+            selected = None
+        # A timeout, empty reply or a failed anchor check may coincide with a
+        # publication change. Never send the old scope to a second engine.
+        try:
+            current = active_generation()
+            fresh = current_scopes(channel, access_statuses, filters, allow_deferred=True)
+            same_scope = (fresh is None and scopes is None) or (
+                fresh is not None and scopes is not None and set(fresh) == set(scopes))
+            unchanged = current is not None and current == generation and current.uid == generation.uid and same_scope
+        except DiscoveryIndexError:
+            unchanged = False
+        if not unchanged:
+            context["passage_scopes"] = []
+            warnings.append({"code":"provider_scope_changed", "message":"可读版本或检索代次已变化，请重新检索。"})
+            return empty
+        if selected is not None:
+            return {**empty, **selected}
+        warnings.append({"code":"weknora_fallback", "message":"候选索引不可用或范围不完整，尝试原检索。"})
+        if not _legacy_index_ready(generation, context, warnings):
+            return empty
     normalized = query
     try:
         normalized_cache = context.setdefault("normalized", {})
@@ -536,14 +595,9 @@ def discovery_candidates(query, channel, filters, access_statuses, limit=120, ex
             warnings.append({"code": "context_unavailable", "message": "章节语境检索暂不可用，保留原文检索结果。"})
     if not scope and not filters.get("_keyword_only"):
         try:
-            vector_cache = context.setdefault("vectors", {})
             dimensions = int(generation.dimensions or generation.config_snapshot.get("dimensions") or 384)
-            vector_key = (generation.config_snapshot["embedding_artifact"], dimensions, query)
-            if vector_key not in vector_cache:
-                vector_cache[vector_key] = embed_texts(
-                    [query], kind="query", expected_artifact=vector_key[0], expected_dimensions=dimensions,
-                )["vectors"][0]
-            vector = vector_cache[vector_key]
+            vector = query_embedding(context, generation.config_snapshot["embedding_artifact"], dimensions,
+                                     query, embed_texts)
             dense = search({**base, "q": "", "vector": vector,
                 "hybrid": {"embedder": "discovery", "semanticRatio": 1.0}})
             empty["dense"] = _ranked_hits(dense, warnings, channel, "dense")

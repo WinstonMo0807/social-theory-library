@@ -334,6 +334,8 @@ def read_wiki_packet(run, data, config, lease):
     from catalog.services.intelligence import _model_artifact
     from catalog.services.knowledge_sources import digest
 
+    from catalog.services.knowledge_compilation import check_wiki_packet
+    check_wiki_packet(data)
     unit = "page:" + digest(data)
     try:
         artifact = _model_artifact(run, 6, unit, data, WIKI_PROMPT, wiki_schema(), config, lease,
@@ -387,7 +389,7 @@ def wiki_inputs(base, assertions, contexts, config):
     """Pack whole claims using the actual transport budget; account for omissions."""
     schema = wiki_schema()
     template = {**base, "plan":"page-batches-v2", "assertions":[], "existing_blocks":[],
-        "omitted_context_blocks":[c["block"]["id"] for c in contexts]}
+        "omitted_context_blocks":[*base.get("omitted_context_blocks", []), *[c["block"]["id"] for c in contexts]]}
     if not fits_input(config, WIKI_PROMPT, template, schema, stage=6):
         raise ValidationError("全书论证语境与页面引用清单超过编纂输入预算；未截断，请调整明确预算。")
     batches, batch = [], []

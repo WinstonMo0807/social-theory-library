@@ -109,6 +109,8 @@ def validate_scope(revision, scope=None):
     for option in ("complete_source_lists", "resolve_print_dates", "catalog_fields"):
         if option in scope and (type(scope[option]) is not bool or scope.get("claim_reading") != SOURCE_CONTEXT):
             raise ValidationError("这些选项需要使用带上下文的逐句阅读。")
+    if "wiki_target_batches" in scope:
+        raise ValidationError("自动关联的知识页须由编纂订阅计算。")
     targets = scope.get("target_page_ids", [])
     if not isinstance(targets, list) or len(targets) > 30:
         raise ValidationError("编纂目标知识页最多30项。")
@@ -120,10 +122,15 @@ def validate_scope(revision, scope=None):
 
 
 @transaction.atomic
-def create_run(revision, actor, *, request_id, scope=None, profile_key="", execution_mode="provider"):
+def create_run(revision, actor, *, request_id, scope=None, profile_key="", execution_mode="provider",
+               wiki_target_batches=None):
     require_editor(actor)
     require_revision_access(revision, actor, editorial=True)
     scope = validate_scope(revision, scope)
+    if wiki_target_batches is not None:
+        if not scope.get("compilation_id"):
+            raise ValidationError("自动分批须绑定有效订阅。")
+        scope = {**scope, "wiki_target_batches":wiki_target_batches}
     if execution_mode not in {"provider", "agent"}:
         raise ValidationError("编纂执行方式无效。")
     fingerprint = digest([str(revision.pk), scope, profile_key])
@@ -218,9 +225,12 @@ def _guard(run, lease=None, *, lock=False):
         raise ValidationError("任务已取消或恢复，旧执行结果不再写回。")
     require_editor(current.created_by)
     require_revision_access(current.document_revision, current.created_by, editorial=True)
-    if current.scope.get("compilation_id") and not m.KnowledgeCompilation.objects.filter(
-            pk=current.scope["compilation_id"], enabled=True, latest_run=current).exists():
-        raise ValidationError("持续编纂已暂停或来源已更新，旧结果不再写回。")
+    if current.scope.get("compilation_id"):
+        from catalog.services.knowledge_workspace import _unavailable_revisions
+        if (not m.KnowledgeCompilation.objects.filter(
+                pk=current.scope["compilation_id"], enabled=True, latest_run=current).exists()
+                or _unavailable_revisions(m.DocumentRevision.objects.filter(pk=current.document_revision_id)).exists()):
+            raise ValidationError("持续编纂已暂停或来源已更新，旧结果不再写回。")
     if lease:
         if (current.demand_id != demand.pk or demand.state != "claimed"
                 or demand.claimed_by is None or demand.claimed_by.executor_id != lease.executor_id
@@ -797,10 +807,16 @@ def compile_wiki(run, proposals, config, lease, *, synthesis=None):
             ids = [c["id"] for c in entity["payload"].get("candidates",[])]
             targets.append({"key":entity["id"],"title":entity["payload"]["label"],"entity_id":{"change_item":entity["id"]},
                 "pages":list(m.KnowledgePage.objects.filter(entity_id__in=ids)),"assertions":related})
+    from catalog.services.knowledge_compilation import target_groups, check_target_batches, check_wiki_packet, wiki_context
     occupied = {page.pk for target in targets for page in target["pages"]}
-    for page in m.KnowledgePage.objects.filter(pk__in=run.scope.get("target_page_ids", [])).exclude(pk__in=occupied):
-        targets.append({"key":f"page:{page.pk}", "page_id":str(page.pk), "title":page.title,
-            "scope":page.scope, "pages":[page], "assertions":assertions})
+
+    def destinations():
+        yield from targets
+        for group in target_groups(run):
+            for page in group:
+                if page.pk not in occupied:
+                    yield {"key":f"page:{page.pk}", "page_id":str(page.pk), "title":page.title,
+                           "scope":page.scope, "pages":[page], "assertions":assertions}
     argument_context = None
     if synthesis is not None:
         argument_context = {"output":synthesis.output, "source_artifact_hash":synthesis.output_hash,
@@ -821,18 +837,20 @@ def compile_wiki(run, proposals, config, lease, *, synthesis=None):
             local_context[str(pk)] = {"chapter_path": data["chapter_path"], "source_artifact_hash": checksum,
                 "interpretation_status":"unreviewed", "scope":"source_window",
                 **{k:output[k] for k in ("summary", "argument_role", "questions", "methods", "limitations") if k in output}}
-    for target in targets:
+    for target in destinations():
         if not target["assertions"]: continue
         if len(target["pages"]) == 1 and (target["key"] == "work" or "page_id" in target):
             target.update(page_metadata(target["pages"][0], draft=True))
-        contexts = []
+        contexts, omitted = [], []
         for page in target["pages"]:
             blocks, revision = page_content(page)
+            blocks, unavailable = wiki_context(page, blocks)
+            omitted.extend(unavailable)
             contexts += [{"page_id":str(page.pk),"entity_id":str(page.entity_id) if page.entity_id else None,
                 "revision_id":str(revision.pk) if revision else None,"block":b} for b in blocks]
         base = {"destination":{"title":target["title"],"scope":target.get("scope", ""),
                 "identity_pending":target["key"] != "work" and "page_id" not in target},
-            "source_revision":str(run.document_revision_id),"assertions":[],"existing_blocks":[],"omitted_context_blocks":[]}
+            "source_revision":str(run.document_revision_id),"assertions":[],"existing_blocks":[],"omitted_context_blocks":omitted}
         if argument_context is not None:
             base["argument_context"] = argument_context
         current_ids = {source_assertions[a["id"]]["id"]:a["id"] for a in target["assertions"]}
@@ -870,7 +888,7 @@ def compile_wiki(run, proposals, config, lease, *, synthesis=None):
             if batch: batches.append(batch)
             packets = []
             for batch in batches:
-                data = {**base, "assertions":batch, "existing_blocks":[], "omitted_context_blocks":[]}
+                data = {**base, "assertions":batch, "existing_blocks":[], "omitted_context_blocks":list(omitted)}
                 for context in contexts:
                     if len(json.dumps({**data,"existing_blocks":[*data["existing_blocks"],context]},ensure_ascii=False)) <= budget:
                         data["existing_blocks"].append(context)
@@ -885,6 +903,7 @@ def compile_wiki(run, proposals, config, lease, *, synthesis=None):
                 "已有区块仅供避免重复，不能作为新增事实证据；省略的区块未读取，不能声称审阅整页。人物同名候选尚未合并。"
                 "人工区块默认受保护，只有新原文确实要求修订时才能提出待人工处理的修改，不直接覆盖。无实质变化时operation为none。返回实际使用的assertion_ids。")
             validator = validate_wiki_batch if optimized else validate_wiki_patch
+            check_wiki_packet(data)
             if incremental:
                 from .knowledge_compilation_plan import read_wiki_packet
                 artifacts = read_wiki_packet(run, data, config, lease)
@@ -895,6 +914,7 @@ def compile_wiki(run, proposals, config, lease, *, synthesis=None):
                     config,lease,validate=lambda output:validator(output,data))
                 artifacts = [(page_unit, artifact)]
             for page_unit, artifact in artifacts:
+                check_wiki_packet(data)
                 outputs = artifact.output["patches"] if optimized else [artifact.output]
                 for patch_index, output in enumerate(outputs):
                     operation=output.get("operation","add")
@@ -928,6 +948,7 @@ def compile_wiki(run, proposals, config, lease, *, synthesis=None):
                         dependencies.append(target["key"])
                     results.append({"id":str(uuid5(run.pk,"wiki:"+digest(payload))),"kind":"wiki_patch","payload":payload,
                         "dependencies":sorted(set(dependencies)),"source_artifact_id":str(artifact.pk)})
+    check_target_batches(run)
     _save_artifact(run,6,"wiki",{"source_revision":str(run.document_revision_id)}, {"proposals":results},lease=lease)
     return results
 

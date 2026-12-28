@@ -51,13 +51,15 @@ def fuse(lexical,dense):
     return [{**row,'family_ranks':{name:rank[evidence_key(row)] for name,rank in ranks.items() if evidence_key(row) in rank}} for row in output]
 
 
-def seats(base,auxiliary,limit=32):
-    base,auxiliary=unique(base),unique(auxiliary)
-    auxiliary_keys={evidence_key(row) for row in auxiliary}
-    # Distinct graph/Wiki evidence occupies up to eight first-round seats.
-    novel=[row for row in auxiliary if evidence_key(row) not in {evidence_key(r) for r in base[:max(0,limit-8)]}]
-    count=min(8,len(novel),limit)
-    pool=unique([*base[:limit-count],*novel[:count]])
-    keys={evidence_key(row) for row in pool}
-    tail=[row for row in unique([*base,*auxiliary]) if evidence_key(row) not in keys]
-    return pool+tail,len(pool)
+def seats(base, auxiliary, limit=32):
+    """Only leads outside the original top K compete for the eight seats."""
+    limit = max(0, limit)
+    base, auxiliary = unique(base), unique(auxiliary)
+    head = [evidence_key(row) for row in base[:limit]]
+    reserved = set(head)
+    extra = [key for row in auxiliary if (key := evidence_key(row)) not in reserved][:min(limit, 8)]
+    # Merge provenance on the canonical row before splitting the pool and tail.
+    merged = {evidence_key(row): row for row in unique([*base, *auxiliary])}
+    order = head[:limit - len(extra)] + extra
+    pool = [merged.pop(key) for key in order]
+    return pool + list(merged.values()), len(pool)

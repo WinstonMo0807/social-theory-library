@@ -113,7 +113,12 @@ class PrivateRecordViewSet(PrivateResponses, viewsets.GenericViewSet):
         return self.get_paginated_response(data) if page is not None else Response(data)
 
     def retrieve(self, request, pk=None):
-        return Response(research.serialize_record(self.get_object(), request.user))
+        record = self.get_object()
+        result = research.serialize_record(record, request.user)
+        if self.model in (ResearchProject, ResearchTurn):
+            from .research_source_review import detail_reviews
+            detail_reviews(request.user, record, result["data"])
+        return Response(result)
 
     @extend_schema(responses=PrivateRecordExportSerializer)
     @action(detail=True, methods=["get"])

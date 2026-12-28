@@ -254,6 +254,11 @@ def review(changeset_id, decisions, actor, *, expected_version):
         if "payload" in decision:
             if not isinstance(decision["payload"], dict):
                 raise ValidationError("修改内容必须是结构化对象。")
+            if changeset.origin == "academic_compilation":
+                # A reviewed paraphrase may change. Its original provenance must remain recoverable.
+                for field in ("academic_source", "evidence", "work_id", "block_id", "operation", "human_edited"):
+                    if decision["payload"].get(field) != item.payload.get(field):
+                        raise ValidationError("学术候选的来源和绑定不可改写，请从新证据另提修订。")
             edited = decision["payload"] != item.payload
             block_edited = decision["payload"].get("block") != item.payload.get("block")
             explicit_dependencies = set(item.dependencies) - candidate_references(item.payload)
@@ -371,6 +376,9 @@ def apply(changeset_id, selected_ids, actor, *, request_id, expected_version):
     all_items = {str(i.pk): i for i in changeset.items.select_for_update().all()}
     if not selected or set(selected) - all_items.keys():
         raise ValidationError("请选择当前变更集中的建议。")
+    if changeset.origin == "academic_compilation" and any(not all_items[k].application for k in selected):
+        from .academic_review import validate_pending
+        validate_pending(changeset, list(all_items.values()), actor)
     applications = {key: item.application for key, item in all_items.items() if item.application}
     eligible, blocked = [], {}
     for key in selected:
@@ -419,6 +427,10 @@ def apply(changeset_id, selected_ids, actor, *, request_id, expected_version):
                         else:
                             obj = create_assertion(payload, changeset.document_revision, actor,
                                 allow_citation=changeset.origin == "human", subject_work=changeset.subject_work)
+                            if changeset.origin == "academic_compilation":
+                                obj.origin = {**obj.origin, "academic_source": payload["academic_source"],
+                                              "source_change_item": str(item.pk)}
+                                obj.save(update_fields=["origin"])
                             result = {"type": "assertion", "id": str(obj.pk), "status": obj.status}
                     elif item.kind == "alias":
                         from .knowledge_aliases import stage_alias

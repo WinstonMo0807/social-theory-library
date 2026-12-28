@@ -361,7 +361,7 @@ def apply_page_patch(payload, actor, *, request_key, origin="intelligence"):
         from catalog.services.knowledge_workspace import invalidate_source
         invalidate_source("knowledge_page", page.pk)
         from catalog.services.knowledge_compilation import request_page_refresh
-        request_page_refresh([page.pk])
+        request_page_refresh([page.pk], edited=True)
         return revision
     operation, key = payload.get("operation"), payload.get("block_id")
     if operation != "delete":
@@ -385,7 +385,7 @@ def apply_page_patch(payload, actor, *, request_key, origin="intelligence"):
         # Editing a destination changes the compilation context even when no
         # other Wiki page links to it. Machine application must not loop itself.
         from catalog.services.knowledge_compilation import request_page_refresh
-        request_page_refresh([page.pk])
+        request_page_refresh([page.pk], edited=True)
     return revision
 
 

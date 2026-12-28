@@ -1,0 +1,3445 @@
+{
+  "design": "662c4a4e4c31b62bb866cc70fbca9fd61177b3393ff123fe26b4194381fb5219",
+  "observations": "6ae31608562866b11be722531896fc4f92adc92e72f702f960059fc5c7db5b7f",
+  "candidate_hash": "f2136c74958dd7d407bdd1a7f450f6750339643e8f79e7ee62b0d4a377aea7e4",
+  "code": {
+    "stack_audit.py": "b62b81bf63238d9b391ead0838c5011653f7fa43fa5c4e20285b25aa30ed6190",
+    "stack_comparison.py": "2de1b7c3ce1dedb6772b52d91aa72817a9438558605b5fe1adddb6f252151cbc"
+  },
+  "opened_before_comparison": true,
+  "passages": 628,
+  "questions": 64,
+  "topics": 32,
+  "knowledge": {
+    "eligible_claims": 0,
+    "published_assertions": 0,
+    "published_pages": 0,
+    "graph_enabled": false,
+    "sections_enabled": false
+  },
+  "resources": {
+    "SS100": {
+      "post_ms": {
+        "n": 64,
+        "p50": 1521.35,
+        "p95": 2583.01
+      },
+      "rerank_ms": {
+        "n": 64,
+        "p50": 587.44,
+        "p95": 1498.64
+      },
+      "scored": 2048,
+      "windows": 2048,
+      "calls": 64,
+      "full_32": 64
+    },
+    "SS": {
+      "post_ms": {
+        "n": 64,
+        "p50": 585.22,
+        "p95": 2093.83
+      },
+      "rerank_ms": {
+        "n": 64,
+        "p50": 133.18,
+        "p95": 1514.75
+      },
+      "scored": 1819,
+      "windows": 1819,
+      "calls": 64,
+      "full_32": 42
+    },
+    "SW": {
+      "post_ms": {
+        "n": 64,
+        "p50": 973.97,
+        "p95": 2203.05
+      },
+      "rerank_ms": {
+        "n": 64,
+        "p50": 521.68,
+        "p95": 1673.32
+      },
+      "scored": 1815,
+      "windows": 1815,
+      "calls": 64,
+      "full_32": 39
+    },
+    "WS": {
+      "post_ms": {
+        "n": 64,
+        "p50": 1426.38,
+        "p95": 2146.95
+      },
+      "rerank_ms": {
+        "n": 64,
+        "p50": 917.99,
+        "p95": 1624.89
+      },
+      "scored": 2048,
+      "windows": 2048,
+      "calls": 64,
+      "full_32": 64
+    },
+    "WW": {
+      "post_ms": {
+        "n": 64,
+        "p50": 1757.5,
+        "p95": 2402.67
+      },
+      "rerank_ms": null,
+      "scored": 2048,
+      "windows": 2048,
+      "calls": 64,
+      "full_32": 64
+    },
+    "meili20": {
+      "recall_ms": {
+        "n": 64,
+        "p50": 157.37,
+        "p95": 319.83
+      },
+      "returned": {
+        "sparse": 810,
+        "contextual": 0,
+        "dense": 1280
+      },
+      "no_hits": {
+        "sparse": 12,
+        "contextual": 64,
+        "dense": 0
+      }
+    },
+    "meili100": {
+      "recall_ms": {
+        "n": 64,
+        "p50": 198.64,
+        "p95": 333.33
+      },
+      "returned": {
+        "sparse": 2556,
+        "contextual": 0,
+        "dense": 6400
+      },
+      "no_hits": {
+        "sparse": 12,
+        "contextual": 64,
+        "dense": 0
+      }
+    },
+    "native_mix": {
+      "request_ms": {
+        "n": 64,
+        "p50": 53.78,
+        "p95": 92.72
+      }
+    },
+    "native": {
+      "request_ms": {
+        "n": 64,
+        "p50": 46.77,
+        "p95": 86.32
+      }
+    },
+    "vector": {
+      "request_ms": {
+        "n": 64,
+        "p50": 101.4,
+        "p95": 241.15
+      }
+    }
+  },
+  "encoding": {
+    "n": 64,
+    "batches": 22,
+    "tokens": 1619,
+    "ms": 2864.44
+  },
+  "review": {
+    "3": {
+      "candidate_occurrences": 1344,
+      "locations": 237,
+      "question_location_pairs": 583,
+      "reused_locations": 157,
+      "cross_page": 0,
+      "human_grades": 0,
+      "minutes_saved": null
+    },
+    "20": {
+      "candidate_occurrences": 8960,
+      "locations": 493,
+      "question_location_pairs": 2975,
+      "reused_locations": 431,
+      "cross_page": 0,
+      "human_grades": 0,
+      "minutes_saved": null
+    }
+  },
+  "groups": {
+    "spoken": {
+      "n": 32,
+      "hits": {
+        "native_mix": {
+          "1": 0,
+          "3": 2,
+          "10": 7,
+          "20": 9
+        },
+        "patched_mix": {
+          "1": 0,
+          "3": 0,
+          "10": 8,
+          "20": 9
+        },
+        "patched": {
+          "1": 0,
+          "3": 1,
+          "10": 2,
+          "20": 4
+        },
+        "vector": {
+          "1": 0,
+          "3": 1,
+          "10": 4,
+          "20": 8
+        },
+        "native": {
+          "1": 1,
+          "3": 1,
+          "10": 1,
+          "20": 2
+        },
+        "local_sparse": {
+          "1": 0,
+          "3": 1,
+          "10": 2,
+          "20": 2
+        },
+        "local_contextual": {
+          "1": 0,
+          "3": 0,
+          "10": 0,
+          "20": 0
+        },
+        "local_dense": {
+          "1": 0,
+          "3": 1,
+          "10": 4,
+          "20": 5
+        },
+        "SS100": {
+          "1": 1,
+          "3": 3,
+          "10": 5,
+          "20": 7
+        },
+        "SS100_pre": {
+          "1": 0,
+          "3": 2,
+          "10": 3,
+          "20": 5
+        },
+        "SS100_ranked": {
+          "1": 1,
+          "3": 3,
+          "10": 5,
+          "20": 7
+        },
+        "SS": {
+          "1": 1,
+          "3": 3,
+          "10": 5,
+          "20": 6
+        },
+        "SS_pre": {
+          "1": 0,
+          "3": 1,
+          "10": 5,
+          "20": 5
+        },
+        "SS_ranked": {
+          "1": 1,
+          "3": 3,
+          "10": 5,
+          "20": 6
+        },
+        "SW": {
+          "1": 2,
+          "3": 5,
+          "10": 6,
+          "20": 8
+        },
+        "SW_pre": {
+          "1": 0,
+          "3": 1,
+          "10": 5,
+          "20": 8
+        },
+        "SW_ranked": {
+          "1": 2,
+          "3": 5,
+          "10": 6,
+          "20": 8
+        },
+        "WS": {
+          "1": 2,
+          "3": 4,
+          "10": 7,
+          "20": 8
+        },
+        "WS_pre": {
+          "1": 0,
+          "3": 0,
+          "10": 4,
+          "20": 6
+        },
+        "WS_ranked": {
+          "1": 2,
+          "3": 4,
+          "10": 7,
+          "20": 8
+        },
+        "WW": {
+          "1": 1,
+          "3": 6,
+          "10": 8,
+          "20": 10
+        },
+        "WW_pre": {
+          "1": 0,
+          "3": 0,
+          "10": 5,
+          "20": 7
+        }
+      },
+      "pairs": {
+        "SS__to__WW": {
+          "3": {
+            "both": 3,
+            "lost": 0,
+            "gained": 3,
+            "neither": 26
+          },
+          "10": {
+            "both": 4,
+            "lost": 1,
+            "gained": 4,
+            "neither": 23
+          },
+          "20": {
+            "both": 5,
+            "lost": 1,
+            "gained": 5,
+            "neither": 21
+          }
+        },
+        "SS100__to__SS": {
+          "3": {
+            "both": 3,
+            "lost": 0,
+            "gained": 0,
+            "neither": 29
+          },
+          "10": {
+            "both": 5,
+            "lost": 0,
+            "gained": 0,
+            "neither": 27
+          },
+          "20": {
+            "both": 6,
+            "lost": 1,
+            "gained": 0,
+            "neither": 25
+          }
+        },
+        "SS100__to__WW": {
+          "3": {
+            "both": 3,
+            "lost": 0,
+            "gained": 3,
+            "neither": 26
+          },
+          "10": {
+            "both": 4,
+            "lost": 1,
+            "gained": 4,
+            "neither": 23
+          },
+          "20": {
+            "both": 6,
+            "lost": 1,
+            "gained": 4,
+            "neither": 21
+          }
+        },
+        "native_mix__to__WW": {
+          "3": {
+            "both": 1,
+            "lost": 1,
+            "gained": 5,
+            "neither": 25
+          },
+          "10": {
+            "both": 5,
+            "lost": 2,
+            "gained": 3,
+            "neither": 22
+          },
+          "20": {
+            "both": 8,
+            "lost": 1,
+            "gained": 2,
+            "neither": 21
+          }
+        },
+        "patched_mix__to__WW": {
+          "3": {
+            "both": 0,
+            "lost": 0,
+            "gained": 6,
+            "neither": 26
+          },
+          "10": {
+            "both": 6,
+            "lost": 2,
+            "gained": 2,
+            "neither": 22
+          },
+          "20": {
+            "both": 8,
+            "lost": 1,
+            "gained": 2,
+            "neither": 21
+          }
+        },
+        "native_mix__to__SS100": {
+          "3": {
+            "both": 0,
+            "lost": 2,
+            "gained": 3,
+            "neither": 27
+          },
+          "10": {
+            "both": 3,
+            "lost": 4,
+            "gained": 2,
+            "neither": 23
+          },
+          "20": {
+            "both": 5,
+            "lost": 4,
+            "gained": 2,
+            "neither": 21
+          }
+        },
+        "SS__to__SW": {
+          "3": {
+            "both": 3,
+            "lost": 0,
+            "gained": 2,
+            "neither": 27
+          },
+          "10": {
+            "both": 4,
+            "lost": 1,
+            "gained": 2,
+            "neither": 25
+          },
+          "20": {
+            "both": 6,
+            "lost": 0,
+            "gained": 2,
+            "neither": 24
+          }
+        },
+        "SS__to__WS": {
+          "3": {
+            "both": 2,
+            "lost": 1,
+            "gained": 2,
+            "neither": 27
+          },
+          "10": {
+            "both": 4,
+            "lost": 1,
+            "gained": 3,
+            "neither": 24
+          },
+          "20": {
+            "both": 4,
+            "lost": 2,
+            "gained": 4,
+            "neither": 22
+          }
+        },
+        "WS__to__WW": {
+          "3": {
+            "both": 4,
+            "lost": 0,
+            "gained": 2,
+            "neither": 26
+          },
+          "10": {
+            "both": 6,
+            "lost": 1,
+            "gained": 2,
+            "neither": 23
+          },
+          "20": {
+            "both": 8,
+            "lost": 0,
+            "gained": 2,
+            "neither": 22
+          }
+        },
+        "SW__to__WW": {
+          "3": {
+            "both": 5,
+            "lost": 0,
+            "gained": 1,
+            "neither": 26
+          },
+          "10": {
+            "both": 6,
+            "lost": 0,
+            "gained": 2,
+            "neither": 24
+          },
+          "20": {
+            "both": 7,
+            "lost": 1,
+            "gained": 3,
+            "neither": 21
+          }
+        },
+        "SS100_pre__to__SS100": {
+          "3": {
+            "both": 0,
+            "lost": 2,
+            "gained": 3,
+            "neither": 27
+          },
+          "10": {
+            "both": 1,
+            "lost": 2,
+            "gained": 4,
+            "neither": 25
+          },
+          "20": {
+            "both": 5,
+            "lost": 0,
+            "gained": 2,
+            "neither": 25
+          }
+        },
+        "SS_pre__to__SS": {
+          "3": {
+            "both": 0,
+            "lost": 1,
+            "gained": 3,
+            "neither": 28
+          },
+          "10": {
+            "both": 4,
+            "lost": 1,
+            "gained": 1,
+            "neither": 26
+          },
+          "20": {
+            "both": 5,
+            "lost": 0,
+            "gained": 1,
+            "neither": 26
+          }
+        },
+        "SW_pre__to__SW": {
+          "3": {
+            "both": 0,
+            "lost": 1,
+            "gained": 5,
+            "neither": 26
+          },
+          "10": {
+            "both": 4,
+            "lost": 1,
+            "gained": 2,
+            "neither": 25
+          },
+          "20": {
+            "both": 8,
+            "lost": 0,
+            "gained": 0,
+            "neither": 24
+          }
+        },
+        "WS_pre__to__WS": {
+          "3": {
+            "both": 0,
+            "lost": 0,
+            "gained": 4,
+            "neither": 28
+          },
+          "10": {
+            "both": 4,
+            "lost": 0,
+            "gained": 3,
+            "neither": 25
+          },
+          "20": {
+            "both": 6,
+            "lost": 0,
+            "gained": 2,
+            "neither": 24
+          }
+        },
+        "WW_pre__to__WW": {
+          "3": {
+            "both": 0,
+            "lost": 0,
+            "gained": 6,
+            "neither": 26
+          },
+          "10": {
+            "both": 5,
+            "lost": 0,
+            "gained": 3,
+            "neither": 24
+          },
+          "20": {
+            "both": 7,
+            "lost": 0,
+            "gained": 3,
+            "neither": 22
+          }
+        }
+      },
+      "admission": {
+        "SS100": 7,
+        "SS": 6,
+        "SW": 8,
+        "WS": 8,
+        "WW": 10
+      },
+      "after_model_equal_final": {
+        "SS100": 32,
+        "SS": 32,
+        "SW": 32,
+        "WS": 32
+      },
+      "budget_profile": {
+        "SS100": {
+          "8": {
+            "retained": 3,
+            "inputs": 256
+          },
+          "16": {
+            "retained": 5,
+            "inputs": 512
+          },
+          "24": {
+            "retained": 6,
+            "inputs": 768
+          },
+          "32": {
+            "retained": 7,
+            "inputs": 1024
+          }
+        },
+        "SS": {
+          "8": {
+            "retained": 4,
+            "inputs": 256
+          },
+          "16": {
+            "retained": 5,
+            "inputs": 512
+          },
+          "24": {
+            "retained": 6,
+            "inputs": 738
+          },
+          "32": {
+            "retained": 6,
+            "inputs": 910
+          }
+        },
+        "SW": {
+          "8": {
+            "retained": 5,
+            "inputs": 256
+          },
+          "16": {
+            "retained": 6,
+            "inputs": 512
+          },
+          "24": {
+            "retained": 8,
+            "inputs": 737
+          },
+          "32": {
+            "retained": 8,
+            "inputs": 908
+          }
+        },
+        "WS": {
+          "8": {
+            "retained": 3,
+            "inputs": 256
+          },
+          "16": {
+            "retained": 6,
+            "inputs": 512
+          },
+          "24": {
+            "retained": 7,
+            "inputs": 768
+          },
+          "32": {
+            "retained": 8,
+            "inputs": 1024
+          }
+        },
+        "WW": {
+          "8": {
+            "retained": 5,
+            "inputs": 256
+          },
+          "16": {
+            "retained": 6,
+            "inputs": 512
+          },
+          "24": {
+            "retained": 9,
+            "inputs": 768
+          },
+          "32": {
+            "retained": 10,
+            "inputs": 1024
+          }
+        }
+      }
+    },
+    "spoken5": {
+      "n": 16,
+      "hits": {
+        "native_mix": {
+          "1": 0,
+          "3": 1,
+          "10": 3,
+          "20": 4
+        },
+        "patched_mix": {
+          "1": 0,
+          "3": 0,
+          "10": 4,
+          "20": 4
+        },
+        "patched": {
+          "1": 0,
+          "3": 0,
+          "10": 1,
+          "20": 3
+        },
+        "vector": {
+          "1": 0,
+          "3": 1,
+          "10": 1,
+          "20": 3
+        },
+        "native": {
+          "1": 1,
+          "3": 1,
+          "10": 1,
+          "20": 2
+        },
+        "local_sparse": {
+          "1": 0,
+          "3": 0,
+          "10": 0,
+          "20": 0
+        },
+        "local_contextual": {
+          "1": 0,
+          "3": 0,
+          "10": 0,
+          "20": 0
+        },
+        "local_dense": {
+          "1": 0,
+          "3": 0,
+          "10": 1,
+          "20": 2
+        },
+        "SS100": {
+          "1": 1,
+          "3": 2,
+          "10": 2,
+          "20": 3
+        },
+        "SS100_pre": {
+          "1": 0,
+          "3": 1,
+          "10": 1,
+          "20": 2
+        },
+        "SS100_ranked": {
+          "1": 1,
+          "3": 2,
+          "10": 2,
+          "20": 3
+        },
+        "SS": {
+          "1": 1,
+          "3": 2,
+          "10": 2,
+          "20": 2
+        },
+        "SS_pre": {
+          "1": 0,
+          "3": 0,
+          "10": 1,
+          "20": 1
+        },
+        "SS_ranked": {
+          "1": 1,
+          "3": 2,
+          "10": 2,
+          "20": 2
+        },
+        "SW": {
+          "1": 1,
+          "3": 3,
+          "10": 3,
+          "20": 3
+        },
+        "SW_pre": {
+          "1": 0,
+          "3": 0,
+          "10": 1,
+          "20": 3
+        },
+        "SW_ranked": {
+          "1": 1,
+          "3": 3,
+          "10": 3,
+          "20": 3
+        },
+        "WS": {
+          "1": 2,
+          "3": 3,
+          "10": 3,
+          "20": 4
+        },
+        "WS_pre": {
+          "1": 0,
+          "3": 0,
+          "10": 1,
+          "20": 2
+        },
+        "WS_ranked": {
+          "1": 2,
+          "3": 3,
+          "10": 3,
+          "20": 4
+        },
+        "WW": {
+          "1": 1,
+          "3": 4,
+          "10": 4,
+          "20": 5
+        },
+        "WW_pre": {
+          "1": 0,
+          "3": 0,
+          "10": 2,
+          "20": 3
+        }
+      },
+      "pairs": {
+        "SS__to__WW": {
+          "3": {
+            "both": 2,
+            "lost": 0,
+            "gained": 2,
+            "neither": 12
+          },
+          "10": {
+            "both": 2,
+            "lost": 0,
+            "gained": 2,
+            "neither": 12
+          },
+          "20": {
+            "both": 2,
+            "lost": 0,
+            "gained": 3,
+            "neither": 11
+          }
+        },
+        "SS100__to__SS": {
+          "3": {
+            "both": 2,
+            "lost": 0,
+            "gained": 0,
+            "neither": 14
+          },
+          "10": {
+            "both": 2,
+            "lost": 0,
+            "gained": 0,
+            "neither": 14
+          },
+          "20": {
+            "both": 2,
+            "lost": 1,
+            "gained": 0,
+            "neither": 13
+          }
+        },
+        "SS100__to__WW": {
+          "3": {
+            "both": 2,
+            "lost": 0,
+            "gained": 2,
+            "neither": 12
+          },
+          "10": {
+            "both": 2,
+            "lost": 0,
+            "gained": 2,
+            "neither": 12
+          },
+          "20": {
+            "both": 3,
+            "lost": 0,
+            "gained": 2,
+            "neither": 11
+          }
+        },
+        "native_mix__to__WW": {
+          "3": {
+            "both": 1,
+            "lost": 0,
+            "gained": 3,
+            "neither": 12
+          },
+          "10": {
+            "both": 2,
+            "lost": 1,
+            "gained": 2,
+            "neither": 11
+          },
+          "20": {
+            "both": 4,
+            "lost": 0,
+            "gained": 1,
+            "neither": 11
+          }
+        },
+        "patched_mix__to__WW": {
+          "3": {
+            "both": 0,
+            "lost": 0,
+            "gained": 4,
+            "neither": 12
+          },
+          "10": {
+            "both": 3,
+            "lost": 1,
+            "gained": 1,
+            "neither": 11
+          },
+          "20": {
+            "both": 4,
+            "lost": 0,
+            "gained": 1,
+            "neither": 11
+          }
+        },
+        "native_mix__to__SS100": {
+          "3": {
+            "both": 0,
+            "lost": 1,
+            "gained": 2,
+            "neither": 13
+          },
+          "10": {
+            "both": 1,
+            "lost": 2,
+            "gained": 1,
+            "neither": 12
+          },
+          "20": {
+            "both": 3,
+            "lost": 1,
+            "gained": 0,
+            "neither": 12
+          }
+        },
+        "SS__to__SW": {
+          "3": {
+            "both": 2,
+            "lost": 0,
+            "gained": 1,
+            "neither": 13
+          },
+          "10": {
+            "both": 2,
+            "lost": 0,
+            "gained": 1,
+            "neither": 13
+          },
+          "20": {
+            "both": 2,
+            "lost": 0,
+            "gained": 1,
+            "neither": 13
+          }
+        },
+        "SS__to__WS": {
+          "3": {
+            "both": 1,
+            "lost": 1,
+            "gained": 2,
+            "neither": 12
+          },
+          "10": {
+            "both": 1,
+            "lost": 1,
+            "gained": 2,
+            "neither": 12
+          },
+          "20": {
+            "both": 1,
+            "lost": 1,
+            "gained": 3,
+            "neither": 11
+          }
+        },
+        "WS__to__WW": {
+          "3": {
+            "both": 3,
+            "lost": 0,
+            "gained": 1,
+            "neither": 12
+          },
+          "10": {
+            "both": 3,
+            "lost": 0,
+            "gained": 1,
+            "neither": 12
+          },
+          "20": {
+            "both": 4,
+            "lost": 0,
+            "gained": 1,
+            "neither": 11
+          }
+        },
+        "SW__to__WW": {
+          "3": {
+            "both": 3,
+            "lost": 0,
+            "gained": 1,
+            "neither": 12
+          },
+          "10": {
+            "both": 3,
+            "lost": 0,
+            "gained": 1,
+            "neither": 12
+          },
+          "20": {
+            "both": 3,
+            "lost": 0,
+            "gained": 2,
+            "neither": 11
+          }
+        },
+        "SS100_pre__to__SS100": {
+          "3": {
+            "both": 0,
+            "lost": 1,
+            "gained": 2,
+            "neither": 13
+          },
+          "10": {
+            "both": 0,
+            "lost": 1,
+            "gained": 2,
+            "neither": 13
+          },
+          "20": {
+            "both": 2,
+            "lost": 0,
+            "gained": 1,
+            "neither": 13
+          }
+        },
+        "SS_pre__to__SS": {
+          "3": {
+            "both": 0,
+            "lost": 0,
+            "gained": 2,
+            "neither": 14
+          },
+          "10": {
+            "both": 1,
+            "lost": 0,
+            "gained": 1,
+            "neither": 14
+          },
+          "20": {
+            "both": 1,
+            "lost": 0,
+            "gained": 1,
+            "neither": 14
+          }
+        },
+        "SW_pre__to__SW": {
+          "3": {
+            "both": 0,
+            "lost": 0,
+            "gained": 3,
+            "neither": 13
+          },
+          "10": {
+            "both": 1,
+            "lost": 0,
+            "gained": 2,
+            "neither": 13
+          },
+          "20": {
+            "both": 3,
+            "lost": 0,
+            "gained": 0,
+            "neither": 13
+          }
+        },
+        "WS_pre__to__WS": {
+          "3": {
+            "both": 0,
+            "lost": 0,
+            "gained": 3,
+            "neither": 13
+          },
+          "10": {
+            "both": 1,
+            "lost": 0,
+            "gained": 2,
+            "neither": 13
+          },
+          "20": {
+            "both": 2,
+            "lost": 0,
+            "gained": 2,
+            "neither": 12
+          }
+        },
+        "WW_pre__to__WW": {
+          "3": {
+            "both": 0,
+            "lost": 0,
+            "gained": 4,
+            "neither": 12
+          },
+          "10": {
+            "both": 2,
+            "lost": 0,
+            "gained": 2,
+            "neither": 12
+          },
+          "20": {
+            "both": 3,
+            "lost": 0,
+            "gained": 2,
+            "neither": 11
+          }
+        }
+      },
+      "admission": {
+        "SS100": 3,
+        "SS": 2,
+        "SW": 3,
+        "WS": 4,
+        "WW": 5
+      },
+      "after_model_equal_final": {
+        "SS100": 16,
+        "SS": 16,
+        "SW": 16,
+        "WS": 16
+      },
+      "budget_profile": {
+        "SS100": {
+          "8": {
+            "retained": 1,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 2,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 3,
+            "inputs": 384
+          },
+          "32": {
+            "retained": 3,
+            "inputs": 512
+          }
+        },
+        "SS": {
+          "8": {
+            "retained": 1,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 1,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 2,
+            "inputs": 371
+          },
+          "32": {
+            "retained": 2,
+            "inputs": 463
+          }
+        },
+        "SW": {
+          "8": {
+            "retained": 1,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 2,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 3,
+            "inputs": 370
+          },
+          "32": {
+            "retained": 3,
+            "inputs": 461
+          }
+        },
+        "WS": {
+          "8": {
+            "retained": 1,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 2,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 3,
+            "inputs": 384
+          },
+          "32": {
+            "retained": 4,
+            "inputs": 512
+          }
+        },
+        "WW": {
+          "8": {
+            "retained": 2,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 3,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 4,
+            "inputs": 384
+          },
+          "32": {
+            "retained": 5,
+            "inputs": 512
+          }
+        }
+      }
+    },
+    "spoken6": {
+      "n": 16,
+      "hits": {
+        "native_mix": {
+          "1": 0,
+          "3": 1,
+          "10": 4,
+          "20": 5
+        },
+        "patched_mix": {
+          "1": 0,
+          "3": 0,
+          "10": 4,
+          "20": 5
+        },
+        "patched": {
+          "1": 0,
+          "3": 1,
+          "10": 1,
+          "20": 1
+        },
+        "vector": {
+          "1": 0,
+          "3": 0,
+          "10": 3,
+          "20": 5
+        },
+        "native": {
+          "1": 0,
+          "3": 0,
+          "10": 0,
+          "20": 0
+        },
+        "local_sparse": {
+          "1": 0,
+          "3": 1,
+          "10": 2,
+          "20": 2
+        },
+        "local_contextual": {
+          "1": 0,
+          "3": 0,
+          "10": 0,
+          "20": 0
+        },
+        "local_dense": {
+          "1": 0,
+          "3": 1,
+          "10": 3,
+          "20": 3
+        },
+        "SS100": {
+          "1": 0,
+          "3": 1,
+          "10": 3,
+          "20": 4
+        },
+        "SS100_pre": {
+          "1": 0,
+          "3": 1,
+          "10": 2,
+          "20": 3
+        },
+        "SS100_ranked": {
+          "1": 0,
+          "3": 1,
+          "10": 3,
+          "20": 4
+        },
+        "SS": {
+          "1": 0,
+          "3": 1,
+          "10": 3,
+          "20": 4
+        },
+        "SS_pre": {
+          "1": 0,
+          "3": 1,
+          "10": 4,
+          "20": 4
+        },
+        "SS_ranked": {
+          "1": 0,
+          "3": 1,
+          "10": 3,
+          "20": 4
+        },
+        "SW": {
+          "1": 1,
+          "3": 2,
+          "10": 3,
+          "20": 5
+        },
+        "SW_pre": {
+          "1": 0,
+          "3": 1,
+          "10": 4,
+          "20": 5
+        },
+        "SW_ranked": {
+          "1": 1,
+          "3": 2,
+          "10": 3,
+          "20": 5
+        },
+        "WS": {
+          "1": 0,
+          "3": 1,
+          "10": 4,
+          "20": 4
+        },
+        "WS_pre": {
+          "1": 0,
+          "3": 0,
+          "10": 3,
+          "20": 4
+        },
+        "WS_ranked": {
+          "1": 0,
+          "3": 1,
+          "10": 4,
+          "20": 4
+        },
+        "WW": {
+          "1": 0,
+          "3": 2,
+          "10": 4,
+          "20": 5
+        },
+        "WW_pre": {
+          "1": 0,
+          "3": 0,
+          "10": 3,
+          "20": 4
+        }
+      },
+      "pairs": {
+        "SS__to__WW": {
+          "3": {
+            "both": 1,
+            "lost": 0,
+            "gained": 1,
+            "neither": 14
+          },
+          "10": {
+            "both": 2,
+            "lost": 1,
+            "gained": 2,
+            "neither": 11
+          },
+          "20": {
+            "both": 3,
+            "lost": 1,
+            "gained": 2,
+            "neither": 10
+          }
+        },
+        "SS100__to__SS": {
+          "3": {
+            "both": 1,
+            "lost": 0,
+            "gained": 0,
+            "neither": 15
+          },
+          "10": {
+            "both": 3,
+            "lost": 0,
+            "gained": 0,
+            "neither": 13
+          },
+          "20": {
+            "both": 4,
+            "lost": 0,
+            "gained": 0,
+            "neither": 12
+          }
+        },
+        "SS100__to__WW": {
+          "3": {
+            "both": 1,
+            "lost": 0,
+            "gained": 1,
+            "neither": 14
+          },
+          "10": {
+            "both": 2,
+            "lost": 1,
+            "gained": 2,
+            "neither": 11
+          },
+          "20": {
+            "both": 3,
+            "lost": 1,
+            "gained": 2,
+            "neither": 10
+          }
+        },
+        "native_mix__to__WW": {
+          "3": {
+            "both": 0,
+            "lost": 1,
+            "gained": 2,
+            "neither": 13
+          },
+          "10": {
+            "both": 3,
+            "lost": 1,
+            "gained": 1,
+            "neither": 11
+          },
+          "20": {
+            "both": 4,
+            "lost": 1,
+            "gained": 1,
+            "neither": 10
+          }
+        },
+        "patched_mix__to__WW": {
+          "3": {
+            "both": 0,
+            "lost": 0,
+            "gained": 2,
+            "neither": 14
+          },
+          "10": {
+            "both": 3,
+            "lost": 1,
+            "gained": 1,
+            "neither": 11
+          },
+          "20": {
+            "both": 4,
+            "lost": 1,
+            "gained": 1,
+            "neither": 10
+          }
+        },
+        "native_mix__to__SS100": {
+          "3": {
+            "both": 0,
+            "lost": 1,
+            "gained": 1,
+            "neither": 14
+          },
+          "10": {
+            "both": 2,
+            "lost": 2,
+            "gained": 1,
+            "neither": 11
+          },
+          "20": {
+            "both": 2,
+            "lost": 3,
+            "gained": 2,
+            "neither": 9
+          }
+        },
+        "SS__to__SW": {
+          "3": {
+            "both": 1,
+            "lost": 0,
+            "gained": 1,
+            "neither": 14
+          },
+          "10": {
+            "both": 2,
+            "lost": 1,
+            "gained": 1,
+            "neither": 12
+          },
+          "20": {
+            "both": 4,
+            "lost": 0,
+            "gained": 1,
+            "neither": 11
+          }
+        },
+        "SS__to__WS": {
+          "3": {
+            "both": 1,
+            "lost": 0,
+            "gained": 0,
+            "neither": 15
+          },
+          "10": {
+            "both": 3,
+            "lost": 0,
+            "gained": 1,
+            "neither": 12
+          },
+          "20": {
+            "both": 3,
+            "lost": 1,
+            "gained": 1,
+            "neither": 11
+          }
+        },
+        "WS__to__WW": {
+          "3": {
+            "both": 1,
+            "lost": 0,
+            "gained": 1,
+            "neither": 14
+          },
+          "10": {
+            "both": 3,
+            "lost": 1,
+            "gained": 1,
+            "neither": 11
+          },
+          "20": {
+            "both": 4,
+            "lost": 0,
+            "gained": 1,
+            "neither": 11
+          }
+        },
+        "SW__to__WW": {
+          "3": {
+            "both": 2,
+            "lost": 0,
+            "gained": 0,
+            "neither": 14
+          },
+          "10": {
+            "both": 3,
+            "lost": 0,
+            "gained": 1,
+            "neither": 12
+          },
+          "20": {
+            "both": 4,
+            "lost": 1,
+            "gained": 1,
+            "neither": 10
+          }
+        },
+        "SS100_pre__to__SS100": {
+          "3": {
+            "both": 0,
+            "lost": 1,
+            "gained": 1,
+            "neither": 14
+          },
+          "10": {
+            "both": 1,
+            "lost": 1,
+            "gained": 2,
+            "neither": 12
+          },
+          "20": {
+            "both": 3,
+            "lost": 0,
+            "gained": 1,
+            "neither": 12
+          }
+        },
+        "SS_pre__to__SS": {
+          "3": {
+            "both": 0,
+            "lost": 1,
+            "gained": 1,
+            "neither": 14
+          },
+          "10": {
+            "both": 3,
+            "lost": 1,
+            "gained": 0,
+            "neither": 12
+          },
+          "20": {
+            "both": 4,
+            "lost": 0,
+            "gained": 0,
+            "neither": 12
+          }
+        },
+        "SW_pre__to__SW": {
+          "3": {
+            "both": 0,
+            "lost": 1,
+            "gained": 2,
+            "neither": 13
+          },
+          "10": {
+            "both": 3,
+            "lost": 1,
+            "gained": 0,
+            "neither": 12
+          },
+          "20": {
+            "both": 5,
+            "lost": 0,
+            "gained": 0,
+            "neither": 11
+          }
+        },
+        "WS_pre__to__WS": {
+          "3": {
+            "both": 0,
+            "lost": 0,
+            "gained": 1,
+            "neither": 15
+          },
+          "10": {
+            "both": 3,
+            "lost": 0,
+            "gained": 1,
+            "neither": 12
+          },
+          "20": {
+            "both": 4,
+            "lost": 0,
+            "gained": 0,
+            "neither": 12
+          }
+        },
+        "WW_pre__to__WW": {
+          "3": {
+            "both": 0,
+            "lost": 0,
+            "gained": 2,
+            "neither": 14
+          },
+          "10": {
+            "both": 3,
+            "lost": 0,
+            "gained": 1,
+            "neither": 12
+          },
+          "20": {
+            "both": 4,
+            "lost": 0,
+            "gained": 1,
+            "neither": 11
+          }
+        }
+      },
+      "admission": {
+        "SS100": 4,
+        "SS": 4,
+        "SW": 5,
+        "WS": 4,
+        "WW": 5
+      },
+      "after_model_equal_final": {
+        "SS100": 16,
+        "SS": 16,
+        "SW": 16,
+        "WS": 16
+      },
+      "budget_profile": {
+        "SS100": {
+          "8": {
+            "retained": 2,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 3,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 3,
+            "inputs": 384
+          },
+          "32": {
+            "retained": 4,
+            "inputs": 512
+          }
+        },
+        "SS": {
+          "8": {
+            "retained": 3,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 4,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 4,
+            "inputs": 367
+          },
+          "32": {
+            "retained": 4,
+            "inputs": 447
+          }
+        },
+        "SW": {
+          "8": {
+            "retained": 4,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 4,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 5,
+            "inputs": 367
+          },
+          "32": {
+            "retained": 5,
+            "inputs": 447
+          }
+        },
+        "WS": {
+          "8": {
+            "retained": 2,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 4,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 4,
+            "inputs": 384
+          },
+          "32": {
+            "retained": 4,
+            "inputs": 512
+          }
+        },
+        "WW": {
+          "8": {
+            "retained": 3,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 3,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 5,
+            "inputs": 384
+          },
+          "32": {
+            "retained": 5,
+            "inputs": 512
+          }
+        }
+      }
+    },
+    "retained": {
+      "n": 32,
+      "hits": {
+        "native_mix": {
+          "1": 2,
+          "3": 6,
+          "10": 7,
+          "20": 12
+        },
+        "patched_mix": {
+          "1": 6,
+          "3": 10,
+          "10": 14,
+          "20": 15
+        },
+        "patched": {
+          "1": 4,
+          "3": 6,
+          "10": 14,
+          "20": 16
+        },
+        "vector": {
+          "1": 0,
+          "3": 6,
+          "10": 10,
+          "20": 11
+        },
+        "native": {
+          "1": 1,
+          "3": 1,
+          "10": 1,
+          "20": 3
+        },
+        "local_sparse": {
+          "1": 0,
+          "3": 1,
+          "10": 2,
+          "20": 2
+        },
+        "local_contextual": {
+          "1": 0,
+          "3": 0,
+          "10": 0,
+          "20": 0
+        },
+        "local_dense": {
+          "1": 2,
+          "3": 3,
+          "10": 6,
+          "20": 8
+        },
+        "SS100": {
+          "1": 3,
+          "3": 5,
+          "10": 8,
+          "20": 8
+        },
+        "SS100_pre": {
+          "1": 1,
+          "3": 2,
+          "10": 6,
+          "20": 7
+        },
+        "SS100_ranked": {
+          "1": 3,
+          "3": 5,
+          "10": 8,
+          "20": 8
+        },
+        "SS": {
+          "1": 4,
+          "3": 7,
+          "10": 9,
+          "20": 9
+        },
+        "SS_pre": {
+          "1": 1,
+          "3": 3,
+          "10": 6,
+          "20": 8
+        },
+        "SS_ranked": {
+          "1": 4,
+          "3": 7,
+          "10": 9,
+          "20": 9
+        },
+        "SW": {
+          "1": 6,
+          "3": 10,
+          "10": 12,
+          "20": 12
+        },
+        "SW_pre": {
+          "1": 0,
+          "3": 5,
+          "10": 10,
+          "20": 12
+        },
+        "SW_ranked": {
+          "1": 6,
+          "3": 10,
+          "10": 12,
+          "20": 12
+        },
+        "WS": {
+          "1": 5,
+          "3": 10,
+          "10": 13,
+          "20": 17
+        },
+        "WS_pre": {
+          "1": 4,
+          "3": 7,
+          "10": 9,
+          "20": 15
+        },
+        "WS_ranked": {
+          "1": 5,
+          "3": 10,
+          "10": 13,
+          "20": 17
+        },
+        "WW": {
+          "1": 6,
+          "3": 11,
+          "10": 15,
+          "20": 18
+        },
+        "WW_pre": {
+          "1": 5,
+          "3": 8,
+          "10": 12,
+          "20": 17
+        }
+      },
+      "pairs": {
+        "SS__to__WW": {
+          "3": {
+            "both": 6,
+            "lost": 1,
+            "gained": 5,
+            "neither": 20
+          },
+          "10": {
+            "both": 8,
+            "lost": 1,
+            "gained": 7,
+            "neither": 16
+          },
+          "20": {
+            "both": 9,
+            "lost": 0,
+            "gained": 9,
+            "neither": 14
+          }
+        },
+        "SS100__to__SS": {
+          "3": {
+            "both": 5,
+            "lost": 0,
+            "gained": 2,
+            "neither": 25
+          },
+          "10": {
+            "both": 8,
+            "lost": 0,
+            "gained": 1,
+            "neither": 23
+          },
+          "20": {
+            "both": 8,
+            "lost": 0,
+            "gained": 1,
+            "neither": 23
+          }
+        },
+        "SS100__to__WW": {
+          "3": {
+            "both": 4,
+            "lost": 1,
+            "gained": 7,
+            "neither": 20
+          },
+          "10": {
+            "both": 7,
+            "lost": 1,
+            "gained": 8,
+            "neither": 16
+          },
+          "20": {
+            "both": 8,
+            "lost": 0,
+            "gained": 10,
+            "neither": 14
+          }
+        },
+        "native_mix__to__WW": {
+          "3": {
+            "both": 4,
+            "lost": 2,
+            "gained": 7,
+            "neither": 19
+          },
+          "10": {
+            "both": 7,
+            "lost": 0,
+            "gained": 8,
+            "neither": 17
+          },
+          "20": {
+            "both": 12,
+            "lost": 0,
+            "gained": 6,
+            "neither": 14
+          }
+        },
+        "patched_mix__to__WW": {
+          "3": {
+            "both": 7,
+            "lost": 3,
+            "gained": 4,
+            "neither": 18
+          },
+          "10": {
+            "both": 12,
+            "lost": 2,
+            "gained": 3,
+            "neither": 15
+          },
+          "20": {
+            "both": 15,
+            "lost": 0,
+            "gained": 3,
+            "neither": 14
+          }
+        },
+        "native_mix__to__SS100": {
+          "3": {
+            "both": 3,
+            "lost": 3,
+            "gained": 2,
+            "neither": 24
+          },
+          "10": {
+            "both": 5,
+            "lost": 2,
+            "gained": 3,
+            "neither": 22
+          },
+          "20": {
+            "both": 7,
+            "lost": 5,
+            "gained": 1,
+            "neither": 19
+          }
+        },
+        "SS__to__SW": {
+          "3": {
+            "both": 7,
+            "lost": 0,
+            "gained": 3,
+            "neither": 22
+          },
+          "10": {
+            "both": 9,
+            "lost": 0,
+            "gained": 3,
+            "neither": 20
+          },
+          "20": {
+            "both": 9,
+            "lost": 0,
+            "gained": 3,
+            "neither": 20
+          }
+        },
+        "SS__to__WS": {
+          "3": {
+            "both": 6,
+            "lost": 1,
+            "gained": 4,
+            "neither": 21
+          },
+          "10": {
+            "both": 7,
+            "lost": 2,
+            "gained": 6,
+            "neither": 17
+          },
+          "20": {
+            "both": 8,
+            "lost": 1,
+            "gained": 9,
+            "neither": 14
+          }
+        },
+        "WS__to__WW": {
+          "3": {
+            "both": 9,
+            "lost": 1,
+            "gained": 2,
+            "neither": 20
+          },
+          "10": {
+            "both": 13,
+            "lost": 0,
+            "gained": 2,
+            "neither": 17
+          },
+          "20": {
+            "both": 16,
+            "lost": 1,
+            "gained": 2,
+            "neither": 13
+          }
+        },
+        "SW__to__WW": {
+          "3": {
+            "both": 9,
+            "lost": 1,
+            "gained": 2,
+            "neither": 20
+          },
+          "10": {
+            "both": 11,
+            "lost": 1,
+            "gained": 4,
+            "neither": 16
+          },
+          "20": {
+            "both": 12,
+            "lost": 0,
+            "gained": 6,
+            "neither": 14
+          }
+        },
+        "SS100_pre__to__SS100": {
+          "3": {
+            "both": 2,
+            "lost": 0,
+            "gained": 3,
+            "neither": 27
+          },
+          "10": {
+            "both": 6,
+            "lost": 0,
+            "gained": 2,
+            "neither": 24
+          },
+          "20": {
+            "both": 7,
+            "lost": 0,
+            "gained": 1,
+            "neither": 24
+          }
+        },
+        "SS_pre__to__SS": {
+          "3": {
+            "both": 2,
+            "lost": 1,
+            "gained": 5,
+            "neither": 24
+          },
+          "10": {
+            "both": 6,
+            "lost": 0,
+            "gained": 3,
+            "neither": 23
+          },
+          "20": {
+            "both": 8,
+            "lost": 0,
+            "gained": 1,
+            "neither": 23
+          }
+        },
+        "SW_pre__to__SW": {
+          "3": {
+            "both": 5,
+            "lost": 0,
+            "gained": 5,
+            "neither": 22
+          },
+          "10": {
+            "both": 10,
+            "lost": 0,
+            "gained": 2,
+            "neither": 20
+          },
+          "20": {
+            "both": 12,
+            "lost": 0,
+            "gained": 0,
+            "neither": 20
+          }
+        },
+        "WS_pre__to__WS": {
+          "3": {
+            "both": 6,
+            "lost": 1,
+            "gained": 4,
+            "neither": 21
+          },
+          "10": {
+            "both": 8,
+            "lost": 1,
+            "gained": 5,
+            "neither": 18
+          },
+          "20": {
+            "both": 15,
+            "lost": 0,
+            "gained": 2,
+            "neither": 15
+          }
+        },
+        "WW_pre__to__WW": {
+          "3": {
+            "both": 6,
+            "lost": 2,
+            "gained": 5,
+            "neither": 19
+          },
+          "10": {
+            "both": 11,
+            "lost": 1,
+            "gained": 4,
+            "neither": 16
+          },
+          "20": {
+            "both": 16,
+            "lost": 1,
+            "gained": 2,
+            "neither": 13
+          }
+        }
+      },
+      "admission": {
+        "SS100": 8,
+        "SS": 9,
+        "SW": 12,
+        "WS": 17,
+        "WW": 19
+      },
+      "after_model_equal_final": {
+        "SS100": 32,
+        "SS": 32,
+        "SW": 32,
+        "WS": 32
+      },
+      "budget_profile": {
+        "SS100": {
+          "8": {
+            "retained": 4,
+            "inputs": 256
+          },
+          "16": {
+            "retained": 6,
+            "inputs": 512
+          },
+          "24": {
+            "retained": 8,
+            "inputs": 768
+          },
+          "32": {
+            "retained": 8,
+            "inputs": 1024
+          }
+        },
+        "SS": {
+          "8": {
+            "retained": 4,
+            "inputs": 256
+          },
+          "16": {
+            "retained": 7,
+            "inputs": 512
+          },
+          "24": {
+            "retained": 9,
+            "inputs": 737
+          },
+          "32": {
+            "retained": 9,
+            "inputs": 909
+          }
+        },
+        "SW": {
+          "8": {
+            "retained": 9,
+            "inputs": 256
+          },
+          "16": {
+            "retained": 11,
+            "inputs": 512
+          },
+          "24": {
+            "retained": 12,
+            "inputs": 738
+          },
+          "32": {
+            "retained": 12,
+            "inputs": 907
+          }
+        },
+        "WS": {
+          "8": {
+            "retained": 8,
+            "inputs": 256
+          },
+          "16": {
+            "retained": 15,
+            "inputs": 512
+          },
+          "24": {
+            "retained": 15,
+            "inputs": 768
+          },
+          "32": {
+            "retained": 17,
+            "inputs": 1024
+          }
+        },
+        "WW": {
+          "8": {
+            "retained": 12,
+            "inputs": 256
+          },
+          "16": {
+            "retained": 16,
+            "inputs": 512
+          },
+          "24": {
+            "retained": 19,
+            "inputs": 768
+          },
+          "32": {
+            "retained": 19,
+            "inputs": 1024
+          }
+        }
+      }
+    },
+    "retained5": {
+      "n": 16,
+      "hits": {
+        "native_mix": {
+          "1": 2,
+          "3": 3,
+          "10": 4,
+          "20": 6
+        },
+        "patched_mix": {
+          "1": 3,
+          "3": 5,
+          "10": 7,
+          "20": 8
+        },
+        "patched": {
+          "1": 3,
+          "3": 4,
+          "10": 7,
+          "20": 7
+        },
+        "vector": {
+          "1": 0,
+          "3": 2,
+          "10": 5,
+          "20": 6
+        },
+        "native": {
+          "1": 1,
+          "3": 1,
+          "10": 1,
+          "20": 2
+        },
+        "local_sparse": {
+          "1": 0,
+          "3": 0,
+          "10": 0,
+          "20": 0
+        },
+        "local_contextual": {
+          "1": 0,
+          "3": 0,
+          "10": 0,
+          "20": 0
+        },
+        "local_dense": {
+          "1": 0,
+          "3": 1,
+          "10": 2,
+          "20": 4
+        },
+        "SS100": {
+          "1": 1,
+          "3": 2,
+          "10": 3,
+          "20": 3
+        },
+        "SS100_pre": {
+          "1": 1,
+          "3": 1,
+          "10": 2,
+          "20": 3
+        },
+        "SS100_ranked": {
+          "1": 1,
+          "3": 2,
+          "10": 3,
+          "20": 3
+        },
+        "SS": {
+          "1": 2,
+          "3": 4,
+          "10": 4,
+          "20": 4
+        },
+        "SS_pre": {
+          "1": 0,
+          "3": 0,
+          "10": 1,
+          "20": 3
+        },
+        "SS_ranked": {
+          "1": 2,
+          "3": 4,
+          "10": 4,
+          "20": 4
+        },
+        "SW": {
+          "1": 3,
+          "3": 6,
+          "10": 6,
+          "20": 6
+        },
+        "SW_pre": {
+          "1": 0,
+          "3": 1,
+          "10": 4,
+          "20": 6
+        },
+        "SW_ranked": {
+          "1": 3,
+          "3": 6,
+          "10": 6,
+          "20": 6
+        },
+        "WS": {
+          "1": 3,
+          "3": 6,
+          "10": 7,
+          "20": 7
+        },
+        "WS_pre": {
+          "1": 2,
+          "3": 4,
+          "10": 5,
+          "20": 7
+        },
+        "WS_ranked": {
+          "1": 3,
+          "3": 6,
+          "10": 7,
+          "20": 7
+        },
+        "WW": {
+          "1": 4,
+          "3": 7,
+          "10": 9,
+          "20": 9
+        },
+        "WW_pre": {
+          "1": 3,
+          "3": 4,
+          "10": 7,
+          "20": 8
+        }
+      },
+      "pairs": {
+        "SS__to__WW": {
+          "3": {
+            "both": 3,
+            "lost": 1,
+            "gained": 4,
+            "neither": 8
+          },
+          "10": {
+            "both": 4,
+            "lost": 0,
+            "gained": 5,
+            "neither": 7
+          },
+          "20": {
+            "both": 4,
+            "lost": 0,
+            "gained": 5,
+            "neither": 7
+          }
+        },
+        "SS100__to__SS": {
+          "3": {
+            "both": 2,
+            "lost": 0,
+            "gained": 2,
+            "neither": 12
+          },
+          "10": {
+            "both": 3,
+            "lost": 0,
+            "gained": 1,
+            "neither": 12
+          },
+          "20": {
+            "both": 3,
+            "lost": 0,
+            "gained": 1,
+            "neither": 12
+          }
+        },
+        "SS100__to__WW": {
+          "3": {
+            "both": 1,
+            "lost": 1,
+            "gained": 6,
+            "neither": 8
+          },
+          "10": {
+            "both": 3,
+            "lost": 0,
+            "gained": 6,
+            "neither": 7
+          },
+          "20": {
+            "both": 3,
+            "lost": 0,
+            "gained": 6,
+            "neither": 7
+          }
+        },
+        "native_mix__to__WW": {
+          "3": {
+            "both": 2,
+            "lost": 1,
+            "gained": 5,
+            "neither": 8
+          },
+          "10": {
+            "both": 4,
+            "lost": 0,
+            "gained": 5,
+            "neither": 7
+          },
+          "20": {
+            "both": 6,
+            "lost": 0,
+            "gained": 3,
+            "neither": 7
+          }
+        },
+        "patched_mix__to__WW": {
+          "3": {
+            "both": 4,
+            "lost": 1,
+            "gained": 3,
+            "neither": 8
+          },
+          "10": {
+            "both": 7,
+            "lost": 0,
+            "gained": 2,
+            "neither": 7
+          },
+          "20": {
+            "both": 8,
+            "lost": 0,
+            "gained": 1,
+            "neither": 7
+          }
+        },
+        "native_mix__to__SS100": {
+          "3": {
+            "both": 1,
+            "lost": 2,
+            "gained": 1,
+            "neither": 12
+          },
+          "10": {
+            "both": 2,
+            "lost": 2,
+            "gained": 1,
+            "neither": 11
+          },
+          "20": {
+            "both": 3,
+            "lost": 3,
+            "gained": 0,
+            "neither": 10
+          }
+        },
+        "SS__to__SW": {
+          "3": {
+            "both": 4,
+            "lost": 0,
+            "gained": 2,
+            "neither": 10
+          },
+          "10": {
+            "both": 4,
+            "lost": 0,
+            "gained": 2,
+            "neither": 10
+          },
+          "20": {
+            "both": 4,
+            "lost": 0,
+            "gained": 2,
+            "neither": 10
+          }
+        },
+        "SS__to__WS": {
+          "3": {
+            "both": 3,
+            "lost": 1,
+            "gained": 3,
+            "neither": 9
+          },
+          "10": {
+            "both": 3,
+            "lost": 1,
+            "gained": 4,
+            "neither": 8
+          },
+          "20": {
+            "both": 3,
+            "lost": 1,
+            "gained": 4,
+            "neither": 8
+          }
+        },
+        "WS__to__WW": {
+          "3": {
+            "both": 5,
+            "lost": 1,
+            "gained": 2,
+            "neither": 8
+          },
+          "10": {
+            "both": 7,
+            "lost": 0,
+            "gained": 2,
+            "neither": 7
+          },
+          "20": {
+            "both": 7,
+            "lost": 0,
+            "gained": 2,
+            "neither": 7
+          }
+        },
+        "SW__to__WW": {
+          "3": {
+            "both": 5,
+            "lost": 1,
+            "gained": 2,
+            "neither": 8
+          },
+          "10": {
+            "both": 6,
+            "lost": 0,
+            "gained": 3,
+            "neither": 7
+          },
+          "20": {
+            "both": 6,
+            "lost": 0,
+            "gained": 3,
+            "neither": 7
+          }
+        },
+        "SS100_pre__to__SS100": {
+          "3": {
+            "both": 1,
+            "lost": 0,
+            "gained": 1,
+            "neither": 14
+          },
+          "10": {
+            "both": 2,
+            "lost": 0,
+            "gained": 1,
+            "neither": 13
+          },
+          "20": {
+            "both": 3,
+            "lost": 0,
+            "gained": 0,
+            "neither": 13
+          }
+        },
+        "SS_pre__to__SS": {
+          "3": {
+            "both": 0,
+            "lost": 0,
+            "gained": 4,
+            "neither": 12
+          },
+          "10": {
+            "both": 1,
+            "lost": 0,
+            "gained": 3,
+            "neither": 12
+          },
+          "20": {
+            "both": 3,
+            "lost": 0,
+            "gained": 1,
+            "neither": 12
+          }
+        },
+        "SW_pre__to__SW": {
+          "3": {
+            "both": 1,
+            "lost": 0,
+            "gained": 5,
+            "neither": 10
+          },
+          "10": {
+            "both": 4,
+            "lost": 0,
+            "gained": 2,
+            "neither": 10
+          },
+          "20": {
+            "both": 6,
+            "lost": 0,
+            "gained": 0,
+            "neither": 10
+          }
+        },
+        "WS_pre__to__WS": {
+          "3": {
+            "both": 4,
+            "lost": 0,
+            "gained": 2,
+            "neither": 10
+          },
+          "10": {
+            "both": 5,
+            "lost": 0,
+            "gained": 2,
+            "neither": 9
+          },
+          "20": {
+            "both": 7,
+            "lost": 0,
+            "gained": 0,
+            "neither": 9
+          }
+        },
+        "WW_pre__to__WW": {
+          "3": {
+            "both": 3,
+            "lost": 1,
+            "gained": 4,
+            "neither": 8
+          },
+          "10": {
+            "both": 7,
+            "lost": 0,
+            "gained": 2,
+            "neither": 7
+          },
+          "20": {
+            "both": 8,
+            "lost": 0,
+            "gained": 1,
+            "neither": 7
+          }
+        }
+      },
+      "admission": {
+        "SS100": 3,
+        "SS": 4,
+        "SW": 6,
+        "WS": 7,
+        "WW": 9
+      },
+      "after_model_equal_final": {
+        "SS100": 16,
+        "SS": 16,
+        "SW": 16,
+        "WS": 16
+      },
+      "budget_profile": {
+        "SS100": {
+          "8": {
+            "retained": 1,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 2,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 3,
+            "inputs": 384
+          },
+          "32": {
+            "retained": 3,
+            "inputs": 512
+          }
+        },
+        "SS": {
+          "8": {
+            "retained": 1,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 2,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 4,
+            "inputs": 370
+          },
+          "32": {
+            "retained": 4,
+            "inputs": 462
+          }
+        },
+        "SW": {
+          "8": {
+            "retained": 3,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 5,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 6,
+            "inputs": 370
+          },
+          "32": {
+            "retained": 6,
+            "inputs": 459
+          }
+        },
+        "WS": {
+          "8": {
+            "retained": 4,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 7,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 7,
+            "inputs": 384
+          },
+          "32": {
+            "retained": 7,
+            "inputs": 512
+          }
+        },
+        "WW": {
+          "8": {
+            "retained": 7,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 8,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 9,
+            "inputs": 384
+          },
+          "32": {
+            "retained": 9,
+            "inputs": 512
+          }
+        }
+      }
+    },
+    "retained6": {
+      "n": 16,
+      "hits": {
+        "native_mix": {
+          "1": 0,
+          "3": 3,
+          "10": 3,
+          "20": 6
+        },
+        "patched_mix": {
+          "1": 3,
+          "3": 5,
+          "10": 7,
+          "20": 7
+        },
+        "patched": {
+          "1": 1,
+          "3": 2,
+          "10": 7,
+          "20": 9
+        },
+        "vector": {
+          "1": 0,
+          "3": 4,
+          "10": 5,
+          "20": 5
+        },
+        "native": {
+          "1": 0,
+          "3": 0,
+          "10": 0,
+          "20": 1
+        },
+        "local_sparse": {
+          "1": 0,
+          "3": 1,
+          "10": 2,
+          "20": 2
+        },
+        "local_contextual": {
+          "1": 0,
+          "3": 0,
+          "10": 0,
+          "20": 0
+        },
+        "local_dense": {
+          "1": 2,
+          "3": 2,
+          "10": 4,
+          "20": 4
+        },
+        "SS100": {
+          "1": 2,
+          "3": 3,
+          "10": 5,
+          "20": 5
+        },
+        "SS100_pre": {
+          "1": 0,
+          "3": 1,
+          "10": 4,
+          "20": 4
+        },
+        "SS100_ranked": {
+          "1": 2,
+          "3": 3,
+          "10": 5,
+          "20": 5
+        },
+        "SS": {
+          "1": 2,
+          "3": 3,
+          "10": 5,
+          "20": 5
+        },
+        "SS_pre": {
+          "1": 1,
+          "3": 3,
+          "10": 5,
+          "20": 5
+        },
+        "SS_ranked": {
+          "1": 2,
+          "3": 3,
+          "10": 5,
+          "20": 5
+        },
+        "SW": {
+          "1": 3,
+          "3": 4,
+          "10": 6,
+          "20": 6
+        },
+        "SW_pre": {
+          "1": 0,
+          "3": 4,
+          "10": 6,
+          "20": 6
+        },
+        "SW_ranked": {
+          "1": 3,
+          "3": 4,
+          "10": 6,
+          "20": 6
+        },
+        "WS": {
+          "1": 2,
+          "3": 4,
+          "10": 6,
+          "20": 10
+        },
+        "WS_pre": {
+          "1": 2,
+          "3": 3,
+          "10": 4,
+          "20": 8
+        },
+        "WS_ranked": {
+          "1": 2,
+          "3": 4,
+          "10": 6,
+          "20": 10
+        },
+        "WW": {
+          "1": 2,
+          "3": 4,
+          "10": 6,
+          "20": 9
+        },
+        "WW_pre": {
+          "1": 2,
+          "3": 4,
+          "10": 5,
+          "20": 9
+        }
+      },
+      "pairs": {
+        "SS__to__WW": {
+          "3": {
+            "both": 3,
+            "lost": 0,
+            "gained": 1,
+            "neither": 12
+          },
+          "10": {
+            "both": 4,
+            "lost": 1,
+            "gained": 2,
+            "neither": 9
+          },
+          "20": {
+            "both": 5,
+            "lost": 0,
+            "gained": 4,
+            "neither": 7
+          }
+        },
+        "SS100__to__SS": {
+          "3": {
+            "both": 3,
+            "lost": 0,
+            "gained": 0,
+            "neither": 13
+          },
+          "10": {
+            "both": 5,
+            "lost": 0,
+            "gained": 0,
+            "neither": 11
+          },
+          "20": {
+            "both": 5,
+            "lost": 0,
+            "gained": 0,
+            "neither": 11
+          }
+        },
+        "SS100__to__WW": {
+          "3": {
+            "both": 3,
+            "lost": 0,
+            "gained": 1,
+            "neither": 12
+          },
+          "10": {
+            "both": 4,
+            "lost": 1,
+            "gained": 2,
+            "neither": 9
+          },
+          "20": {
+            "both": 5,
+            "lost": 0,
+            "gained": 4,
+            "neither": 7
+          }
+        },
+        "native_mix__to__WW": {
+          "3": {
+            "both": 2,
+            "lost": 1,
+            "gained": 2,
+            "neither": 11
+          },
+          "10": {
+            "both": 3,
+            "lost": 0,
+            "gained": 3,
+            "neither": 10
+          },
+          "20": {
+            "both": 6,
+            "lost": 0,
+            "gained": 3,
+            "neither": 7
+          }
+        },
+        "patched_mix__to__WW": {
+          "3": {
+            "both": 3,
+            "lost": 2,
+            "gained": 1,
+            "neither": 10
+          },
+          "10": {
+            "both": 5,
+            "lost": 2,
+            "gained": 1,
+            "neither": 8
+          },
+          "20": {
+            "both": 7,
+            "lost": 0,
+            "gained": 2,
+            "neither": 7
+          }
+        },
+        "native_mix__to__SS100": {
+          "3": {
+            "both": 2,
+            "lost": 1,
+            "gained": 1,
+            "neither": 12
+          },
+          "10": {
+            "both": 3,
+            "lost": 0,
+            "gained": 2,
+            "neither": 11
+          },
+          "20": {
+            "both": 4,
+            "lost": 2,
+            "gained": 1,
+            "neither": 9
+          }
+        },
+        "SS__to__SW": {
+          "3": {
+            "both": 3,
+            "lost": 0,
+            "gained": 1,
+            "neither": 12
+          },
+          "10": {
+            "both": 5,
+            "lost": 0,
+            "gained": 1,
+            "neither": 10
+          },
+          "20": {
+            "both": 5,
+            "lost": 0,
+            "gained": 1,
+            "neither": 10
+          }
+        },
+        "SS__to__WS": {
+          "3": {
+            "both": 3,
+            "lost": 0,
+            "gained": 1,
+            "neither": 12
+          },
+          "10": {
+            "both": 4,
+            "lost": 1,
+            "gained": 2,
+            "neither": 9
+          },
+          "20": {
+            "both": 5,
+            "lost": 0,
+            "gained": 5,
+            "neither": 6
+          }
+        },
+        "WS__to__WW": {
+          "3": {
+            "both": 4,
+            "lost": 0,
+            "gained": 0,
+            "neither": 12
+          },
+          "10": {
+            "both": 6,
+            "lost": 0,
+            "gained": 0,
+            "neither": 10
+          },
+          "20": {
+            "both": 9,
+            "lost": 1,
+            "gained": 0,
+            "neither": 6
+          }
+        },
+        "SW__to__WW": {
+          "3": {
+            "both": 4,
+            "lost": 0,
+            "gained": 0,
+            "neither": 12
+          },
+          "10": {
+            "both": 5,
+            "lost": 1,
+            "gained": 1,
+            "neither": 9
+          },
+          "20": {
+            "both": 6,
+            "lost": 0,
+            "gained": 3,
+            "neither": 7
+          }
+        },
+        "SS100_pre__to__SS100": {
+          "3": {
+            "both": 1,
+            "lost": 0,
+            "gained": 2,
+            "neither": 13
+          },
+          "10": {
+            "both": 4,
+            "lost": 0,
+            "gained": 1,
+            "neither": 11
+          },
+          "20": {
+            "both": 4,
+            "lost": 0,
+            "gained": 1,
+            "neither": 11
+          }
+        },
+        "SS_pre__to__SS": {
+          "3": {
+            "both": 2,
+            "lost": 1,
+            "gained": 1,
+            "neither": 12
+          },
+          "10": {
+            "both": 5,
+            "lost": 0,
+            "gained": 0,
+            "neither": 11
+          },
+          "20": {
+            "both": 5,
+            "lost": 0,
+            "gained": 0,
+            "neither": 11
+          }
+        },
+        "SW_pre__to__SW": {
+          "3": {
+            "both": 4,
+            "lost": 0,
+            "gained": 0,
+            "neither": 12
+          },
+          "10": {
+            "both": 6,
+            "lost": 0,
+            "gained": 0,
+            "neither": 10
+          },
+          "20": {
+            "both": 6,
+            "lost": 0,
+            "gained": 0,
+            "neither": 10
+          }
+        },
+        "WS_pre__to__WS": {
+          "3": {
+            "both": 2,
+            "lost": 1,
+            "gained": 2,
+            "neither": 11
+          },
+          "10": {
+            "both": 3,
+            "lost": 1,
+            "gained": 3,
+            "neither": 9
+          },
+          "20": {
+            "both": 8,
+            "lost": 0,
+            "gained": 2,
+            "neither": 6
+          }
+        },
+        "WW_pre__to__WW": {
+          "3": {
+            "both": 3,
+            "lost": 1,
+            "gained": 1,
+            "neither": 11
+          },
+          "10": {
+            "both": 4,
+            "lost": 1,
+            "gained": 2,
+            "neither": 9
+          },
+          "20": {
+            "both": 8,
+            "lost": 1,
+            "gained": 1,
+            "neither": 6
+          }
+        }
+      },
+      "admission": {
+        "SS100": 5,
+        "SS": 5,
+        "SW": 6,
+        "WS": 10,
+        "WW": 10
+      },
+      "after_model_equal_final": {
+        "SS100": 16,
+        "SS": 16,
+        "SW": 16,
+        "WS": 16
+      },
+      "budget_profile": {
+        "SS100": {
+          "8": {
+            "retained": 3,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 4,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 5,
+            "inputs": 384
+          },
+          "32": {
+            "retained": 5,
+            "inputs": 512
+          }
+        },
+        "SS": {
+          "8": {
+            "retained": 3,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 5,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 5,
+            "inputs": 367
+          },
+          "32": {
+            "retained": 5,
+            "inputs": 447
+          }
+        },
+        "SW": {
+          "8": {
+            "retained": 6,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 6,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 6,
+            "inputs": 368
+          },
+          "32": {
+            "retained": 6,
+            "inputs": 448
+          }
+        },
+        "WS": {
+          "8": {
+            "retained": 4,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 8,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 8,
+            "inputs": 384
+          },
+          "32": {
+            "retained": 10,
+            "inputs": 512
+          }
+        },
+        "WW": {
+          "8": {
+            "retained": 5,
+            "inputs": 128
+          },
+          "16": {
+            "retained": 8,
+            "inputs": 256
+          },
+          "24": {
+            "retained": 10,
+            "inputs": 384
+          },
+          "32": {
+            "retained": 10,
+            "inputs": 512
+          }
+        }
+      }
+    }
+  }
+}

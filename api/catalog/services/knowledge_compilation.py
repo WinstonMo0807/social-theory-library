@@ -30,13 +30,132 @@ def run_configuration(run):
 
 
 def affected_pages(revision, subscription=None):
-    related = m.KnowledgeBlockDependency.objects.filter(
-        Q(source_type="work", source_id=revision.asset.edition.work_id)
-        | Q(source_type="document_revision", source_id=revision.pk)).values("page_id")
-    scope = Q(pk__in=related) | Q(work_id=revision.asset.edition.work_id)
+    revisions = m.DocumentRevision.objects.filter(asset__edition_id=revision.asset.edition_id).values("pk")
+    from catalog.services.knowledge_workspace import general_work_links
+    work = revision.asset.edition.work_id
+    links = m.KnowledgeBlockDependency.objects
+    general = general_work_links(links.filter(source_id=work)).values("page_id")
+    related = links.filter(source_type="document_revision", source_id__in=revisions).values("page_id")
+    scope = Q(pk__in=related) | Q(pk__in=general) | Q(work_id=work, dependencies__isnull=True)
     if subscription:
         scope |= Q(compilation_sources=subscription)
-    return m.KnowledgePage.objects.filter(scope).distinct().order_by("pk")
+    pages = set(m.KnowledgePage.objects.filter(scope).values_list("pk", flat=True))
+    frontier = pages
+    while frontier:
+        links = m.KnowledgeBlockDependency.objects.filter(
+            source_type="knowledge_page", source_id__in=frontier, stale=True)
+        frontier = set(links.values_list("page_id", flat=True)) - pages
+        pages.update(frontier)
+    return m.KnowledgePage.objects.filter(pk__in=pages).order_by("pk")
+
+
+def wiki_context(page, blocks):
+    """Preserve editorial originals. Only eligible blocks may enter a model packet."""
+    from catalog.services.editorial_blocks import block_references
+    from catalog.services.knowledge_workspace import block_dependency_state, reference_sources
+    from collections import defaultdict
+    indexed = defaultdict(set)
+    for block_id, kind, key in page.dependencies.values_list("block_id", "source_type", "source_id"):
+        indexed[str(block_id)].add((kind, key))
+    included, omitted = [], []
+    for block in blocks:
+        key = str(block["id"])
+        refs = [ref for ref in block_references(block)
+                if ref["type"] in {"assertion", "anchor", "knowledge_page", "span"}]
+        expected = [set(reference_sources(ref)) for ref in refs]
+        missing = any(not links or not links <= indexed[key] for links in expected)
+        if missing or (indexed[key] and not block_dependency_state(page, key)["eligible"]):
+            omitted.append(key)
+        else:
+            included.append(block)
+    return included, omitted
+
+
+def check_wiki_packet(packet):
+    """Recheck before dispatch and before accepting any answer, including cache hits."""
+    from collections import defaultdict
+    expected = defaultdict(list)
+    for row in packet["existing_blocks"]:
+        expected[row["page_id"]].append(row["block"])
+    for page_id, requested in expected.items():
+        page = m.KnowledgePage.objects.filter(pk=page_id).first()
+        if page:
+            ids = {block["id"] for block in requested}
+            current = [block for block in page_content(page)[0] if block["id"] in ids]
+            if requested == current and not wiki_context(page, current)[1]:
+                continue
+        raise ValidationError("编纂引用的段落或依据已变化，请按当前来源重新编纂。")
+
+
+BATCH_SIZE = 30
+
+
+def _target_batches(versions):
+    """Internal receipt only. Client-supplied targets keep their original limit."""
+    return {"size": BATCH_SIZE, "count": len(versions),
+            "ids": digest([key for key, _ in versions]),
+            "groups": [digest(versions[i:i+BATCH_SIZE]) for i in range(0, len(versions), BATCH_SIZE)]}
+
+
+def _batch_scope(run):
+    receipt = run.scope["wiki_target_batches"]
+    subscription = m.KnowledgeCompilation.objects.filter(
+        pk=run.scope["compilation_id"], enabled=True, latest_run=run,
+        edition_id=run.edition_id).first()
+    if not subscription:
+        raise ValidationError("编纂任务已过期。")
+    ids = [str(pk) for pk in affected_pages(run.document_revision, subscription).values_list("pk", flat=True)]
+    if (receipt["size"] != BATCH_SIZE or len(ids) != receipt["count"] or digest(ids) != receipt["ids"]
+            or len(receipt["groups"]) != (len(ids)+BATCH_SIZE-1)//BATCH_SIZE):
+        raise ValidationError("需要更新的知识页范围已改变，请重新核对任务。")
+    return ids
+
+
+def target_groups(run):
+    """Read one group at a time and check its exact membership and editorial versions."""
+    if "wiki_target_batches" not in run.scope:
+        yield list(m.KnowledgePage.objects.filter(pk__in=run.scope.get("target_page_ids", [])).order_by("pk"))
+        return
+    ids = _batch_scope(run)
+    yield from _checked_groups(ids, run.scope["wiki_target_batches"])
+
+
+def _checked_groups(ids, receipt):
+    for i, expected in enumerate(receipt["groups"]):
+        keys = ids[i*BATCH_SIZE:(i+1)*BATCH_SIZE]
+        pages = list(m.KnowledgePage.objects.filter(pk__in=keys).order_by("pk"))
+        if digest([(str(p.pk), _page_version(p)) for p in pages]) != expected:
+            raise ValidationError("编纂目标或依据已变化，请保留已处理回执并重新接续。")
+        yield pages
+
+
+def check_target_batches(run):
+    if "wiki_target_batches" in run.scope:
+        for _ in target_groups(run):
+            pass
+
+
+def check_queued_context(artifact):
+    """Recheck queued material at handoff and on completion, including late replies."""
+    from catalog.services.intelligence import _guard
+    run = artifact.run
+    if run.scope.get("compilation_id"):
+        _guard(run)
+    if artifact.stage == 6 and artifact.unit.startswith("page:"):
+        check_wiki_packet(artifact.input_manifest)
+        if "wiki_target_batches" in run.scope:
+            _batch_scope(run)
+
+
+def _page_version(page):
+    blocks = page_content(page)[0]
+    _, omitted = wiki_context(page, blocks)
+    dependencies = [(str(block), kind, str(key), fingerprint, stale)
+        for block, kind, key, fingerprint, stale in page.dependencies.order_by(
+            "block_id", "source_type", "source_id").values_list(
+            "block_id", "source_type", "source_id", "source_hash", "stale")]
+    return digest({"blocks":blocks, "metadata":page_metadata(page, draft=True),
+                   "dependencies":dependencies, "omitted":omitted})
 
 
 @transaction.atomic
@@ -72,11 +191,24 @@ def configure(revision, actor, *, enabled=True, scope=None, profile_key="", exec
     return subscription
 
 
-def request_page_refresh(page_ids):
-    works = m.KnowledgeBlockDependency.objects.filter(page_id__in=page_ids, source_type="work").values("source_id")
-    own_works = m.KnowledgePage.objects.filter(pk__in=page_ids, work__isnull=False).values("work_id")
+def request_page_refresh(page_ids, *, edited=False):
+    from django.db.models import Exists, OuterRef
+    from catalog.services.knowledge_workspace import general_work_links
+    links = m.KnowledgeBlockDependency.objects.filter(page_id__in=page_ids)
+    if not edited and links.filter(stale=True).exists():
+        # A human edit can concern the whole page. A source withdrawal concerns
+        # only the blocks with broken dependencies, not every neighbour.
+        touched = m.KnowledgeBlockDependency.objects.filter(
+            page_id=OuterRef("page_id"), block_id=OuterRef("block_id"), stale=True)
+        links = links.filter(Exists(touched))
+    works = general_work_links(links).values("source_id")
+    own_works = m.KnowledgePage.objects.filter(pk__in=page_ids, work__isnull=False,
+                                               dependencies__isnull=True).values("work_id")
+    revisions = links.filter(source_type="document_revision").values("source_id")
+    editions = m.DocumentRevision.objects.filter(pk__in=revisions).values("asset__edition_id")
     rows = m.KnowledgeCompilation.objects.filter(enabled=True).filter(
-        Q(target_pages__in=page_ids) | Q(edition__work_id__in=works) | Q(edition__work_id__in=own_works)).distinct()
+        Q(target_pages__in=page_ids) | Q(edition_id__in=editions)
+        | Q(edition__work_id__in=works) | Q(edition__work_id__in=own_works)).distinct()
     ids = list(rows.values_list("pk", flat=True))
     if not ids:
         return
@@ -117,6 +249,9 @@ def reconcile_pending():
                         and published.document_revision.created_at > revision.created_at):
                     revision = published.document_revision
                 revision = m.DocumentRevision.objects.filter(asset=revision.asset, is_active=True).first() or revision
+                from catalog.services.knowledge_workspace import _unavailable_revisions
+                if _unavailable_revisions(m.DocumentRevision.objects.filter(pk=revision.pk)).exists():
+                    raise ValidationError("原文已退出当前馆藏，自动接续暂停。")
                 reconcile(revision, retry=True)
                 m.KnowledgeCompilation.objects.filter(pk=key).update(pending_refresh=False, last_error={},
                     next_refresh_at=None, refresh_failures=0, updated_at=timezone.now())
@@ -139,11 +274,10 @@ def reconcile(revision, *, subscription=None, retry=False):
     require_editor(subscription.updated_by)
     require_revision_access(revision, subscription.updated_by, editorial=True)
     structure = current_structure(revision, prepare=True)
-    targets = list(affected_pages(revision, subscription))
+    targets = affected_pages(revision, subscription).iterator(chunk_size=BATCH_SIZE)
     # Page edits affect compilation, not chapter analysis. Input hashes for each
     # chapter and Wiki block remain independent within the shared run cache.
-    page_versions = [(str(p.pk), digest({"blocks":page_content(p)[0],
-        "metadata":page_metadata(p, draft=True)})) for p in targets]
+    page_versions = [(str(p.pk), _page_version(p)) for p in targets]
     config = configuration(subscription.profile_key) if subscription.execution_mode == "provider" else None
     key = digest([str(revision.pk), structure.input_hash, SOURCE_SELECTION_VERSION, subscription.scope, page_versions,
         subscription.execution_mode, identity(config) if config else "interactive-agent-v1"])
@@ -154,9 +288,15 @@ def reconcile(revision, *, subscription=None, retry=False):
         return previous
     if previous and previous.status not in {"succeeded", "partial", "empty", "canceled", "failed"}:
         control_run(previous.pk, subscription.updated_by, "cancel")
-    scope = {**subscription.scope, "target_page_ids":[str(p.pk) for p in targets], "compilation_id":str(subscription.pk)}
-    run = create_run(revision, subscription.updated_by, request_id=uuid5(subscription.pk, key), scope=scope,
-        profile_key=subscription.profile_key, execution_mode=subscription.execution_mode)
+    plan = _target_batches(page_versions) if len(page_versions) > BATCH_SIZE else None
+    ids = ([str(pk) for pk in subscription.target_pages.order_by("pk").values_list("pk", flat=True)]
+           if plan else [pk for pk, _ in page_versions])
+    scope = {**subscription.scope, "target_page_ids":ids, "compilation_id":str(subscription.pk)}
+    # Returning to an earlier state after withdrawal is a new review, not an
+    # instruction to silently reuse a completed or cancelled request.
+    request = uuid5(subscription.pk, f"{previous.pk}:{key}" if previous else key)
+    run = create_run(revision, subscription.updated_by, request_id=request, scope=scope,
+        profile_key=subscription.profile_key, execution_mode=subscription.execution_mode, wiki_target_batches=plan)
     subscription.latest_run, subscription.requested_hash = run, key
     subscription.save(update_fields=["latest_run", "requested_hash", "updated_at"])
     return run
@@ -185,6 +325,7 @@ def agent_packet(artifact, actor):
             or artifact.status != "waiting_agent"
             or artifact.execution_request.get("run_version") != run.version):
         raise ValidationError("此编纂窗口已失效。")
+    check_queued_context(artifact)
     return {"artifact_id":str(artifact.pk), "run_id":str(run.pk), "run_version":run.version,
         "input_hash":artifact.cache_key, "stage":artifact.stage, "unit":artifact.unit,
         "prompt":artifact.execution_request["prompt"], "schema":artifact.execution_request["schema"],

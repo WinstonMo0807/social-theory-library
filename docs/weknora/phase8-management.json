@@ -1,0 +1,37 @@
+{
+  "review": {
+    "formal": {
+      "appearances": 360,
+      "locations": 104,
+      "question_location_pairs": 136,
+      "reused_locations": 24,
+      "cross_page": 0,
+      "human_grades": 0,
+      "minutes_saved": null
+    },
+    "with_shadows": {
+      "appearances": 540,
+      "locations": 108,
+      "question_location_pairs": 140,
+      "reused_locations": 24,
+      "cross_page": 0,
+      "human_grades": 0,
+      "minutes_saved": null
+    }
+  },
+  "compiled_verified": 150,
+  "topics": 58,
+  "links": 217,
+  "highest_dependency_sample": 4,
+  "invalid_excerpt_blocked": true,
+  "checks": {
+    "rejected_revision": 1,
+    "rejected_content_hash": 1,
+    "wiki_checklists": 30,
+    "links": 140
+  },
+  "live_withdrawal": false,
+  "in_memory_only": true,
+  "human_grades": 0,
+  "official_changes": 0
+}

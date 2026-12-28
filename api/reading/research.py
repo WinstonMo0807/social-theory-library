@@ -449,6 +449,7 @@ def change_selection(user, pk, data):
             return project
     expect(project, data.get("expected_revision"))
     selected = payload.setdefault("selections", [])
+    preserve_comparison_sources(payload)
     preserve_selection_note_sources(payload, [*selected, *(row["reference"] for row in payload.get("removed_selections", []))])
     action = data.get("action")
     if action == "apply":
@@ -526,6 +527,39 @@ def change_selection(user, pk, data):
     return save_data(project, payload)
 
 
+def source_binding(ref):
+    """Keep the public selection ID stable, but bind judgments to the exact text and revision."""
+    if any(not part.get("content_hash") or not part.get("document_revision_id")
+           for part in [ref, *ref.get("anchors", [])]):
+        return None
+    return locator_fingerprint(ref)
+
+
+def locator_fingerprint(ref):
+    """Compare saved locators even when an old record lacks a verifiable text hash."""
+    compact = compact_reference(ref)
+    return request_fingerprint(compact, compact.keys())
+
+
+def _unique_bindings(pairs):
+    bindings = {}
+    for key, value in pairs:
+        if bindings.setdefault(key, value) != value:
+            bindings[key] = None
+    return bindings
+
+
+def preserve_comparison_sources(payload):
+    """Capture legacy bindings before selection changes. Do not guess between revisions."""
+    missing = [cell for cell in payload.get("comparison", {}).get("cells", []) if "source_bindings" not in cell]
+    if not missing:
+        return
+    refs = [*payload.get("selections", []), *(r["reference"] for r in payload.get("removed_selections", []))]
+    bindings = _unique_bindings((reference_identity(ref), source_binding(ref)) for ref in refs)
+    for cell in missing:
+        cell["source_bindings"] = {key: bindings.get(key) for key in cell.get("reference_ids", [])}
+
+
 def preserve_selection_note_sources(payload, refs):
     notes = payload.get("selection_notes", {})
     if not notes:
@@ -564,6 +598,8 @@ def save_comparison(user, pk, data):
     allowed = {reference_identity(row): row for row in payload.get("selections", [])}
     retained = {reference_identity(row["reference"]): row["reference"]
                 for row in payload.get("removed_selections", [])}
+    preserve_comparison_sources(payload)
+    selected_bindings = {key: source_binding(ref) for key, ref in allowed.items()}
     previous = payload.get("comparison", {}).get("cells", [])
 
     def column_ids(ref):
@@ -590,7 +626,8 @@ def save_comparison(user, pk, data):
                 and any(column_id in column_ids(allowed.get(key, retained.get(key, {}))) for key in ids)]
             if column_id not in current_columns and not old_cells:
                 raise ValidationError({"column_id": "文献列必须来自当前选材或已保存的比较格。"})
-        retained_ids = {key for old in old_cells for key in old.get("reference_ids", [])}
+        retained_ids = _unique_bindings((key, old["source_bindings"].get(key))
+                                        for old in old_cells for key in old.get("reference_ids", []))
         if any(key not in allowed and key not in retained_ids for key in ids):
             raise ValidationError({"cells": "比较只能引用当前研究已选材料。"})
         if column_id and any(key not in retained_ids and column_id not in column_ids(allowed[key]) for key in ids):
@@ -598,6 +635,7 @@ def save_comparison(user, pk, data):
         cells.append({"dimension": cell["dimension"], "author": author,
                       **({"column_id": column_id} if column_id else {}),
                       "reference_ids": ids, "note": text(cell.get("note", ""), "note", 8000),
+                      "source_bindings": {key: retained_ids.get(key, selected_bindings.get(key)) for key in ids},
                       "evidence_status": "selected" if ids else "missing"})
     payload["comparison"] = {"dimensions": dimensions, "cells": cells}
     return save_data(project, payload)
@@ -844,6 +882,7 @@ def serialize_record(record, user, *, memory_context_rows=None):
     if "ocr_units" in payload:
         payload["ocr_units"] = {key: {name: value for name, value in unit.items() if name not in {"text", "blocks"}}
                                 for key, unit in payload["ocr_units"].items()}
+    preserve_comparison_sources(payload)
     for key in ("selections", "result_refs", "selected_refs", "sources"):
         if key in payload:
             payload[key] = [resolve_reference(ref, user) for ref in payload[key]]
@@ -859,11 +898,12 @@ def serialize_record(record, user, *, memory_context_rows=None):
             note_sources[key] = note_source_metadata(source)
         payload["selection_note_sources"] = note_sources
     if "comparison" in payload:
-        available = {reference_identity(ref) for ref in payload.get("selections", [])
+        available = {reference_identity(ref): source_binding(ref) for ref in payload.get("selections", [])
                      if ref["source_status"] == "available"}
         for cell in payload["comparison"].get("cells", []):
             ids = set(cell.get("reference_ids", []))
-            readable = ids & available
+            bindings = cell.pop("source_bindings")
+            readable = {key for key in ids if available.get(key) and bindings.get(key) == available[key]}
             # A saved judgment survives removal or withdrawal; its evidence status does not.
             cell["evidence_status"] = ("missing" if not ids else "selected" if readable == ids
                                        else "partial" if readable else "unavailable")

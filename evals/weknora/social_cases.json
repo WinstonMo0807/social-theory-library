@@ -1,0 +1,45 @@
+{
+  "revision": "method-fixture-1",
+  "origin": "synthetic",
+  "passages": {
+    "visit-a": "甲户的六次家访都由同一位社工完成。",
+    "visit-b": "乙户也有六条家访记录。六位社工每人只去过一次，交班时没有共同记录。",
+    "register": "统计表只记每户走访总数。甲户和乙户均记为六次。",
+    "resident": "受访者乙说，换人后，每次都得重新解释。研究者在旁注明，这只是一户的讲述。",
+    "author": "作者认为，现有计数不足以比较两户的相互了解程度。",
+    "quote": "文章引述林某的主张，走访越多，居民就越信任工作人员。作者接着写道，这一推断缺少独立的信任测量。",
+    "parallel": "两位学者同年分别发表了讨论邻里的文章，现存材料没有记录彼此的交流。",
+    "reception": "甲在第二版序言中明确说，阅读乙的调查后，自己修改了对邻里的划分标准。",
+    "date": "甲的初稿写于一九二八年，刊行于一九三一年。译本到一九五〇年才问世。",
+    "counter": "另一个小组的走访者也常轮换，但共同使用交接簿，住户不必重复介绍情况。",
+    "editor": "编者今天把这两项调查并置，提出可从交接方式入手重读材料。"
+  },
+  "cases": [
+    {"question":"两户表上都是六次，实际是哪些人去的？","insufficient":false,"facts":{
+      "same_count":{"speaker":"统计表","stance":"记录","scope":"两户","alternatives":[["register"],["visit-a","visit-b"]]},
+      "different_workers":{"speaker":"调查记录","stance":"记录","scope":"两户","alternatives":[["visit-a","visit-b"]]}
+    }},
+    {"question":"换人以后总得重讲一遍，这是谁说的，能推广到所有住户吗？","insufficient":false,"facts":{
+      "repeat":{"speaker":"受访者乙","stance":"自述","scope":"乙户","alternatives":[["resident"]]},
+      "limit":{"speaker":"研究者","stance":"限定","scope":"乙户","alternatives":[["resident"]]}
+    }},
+    {"question":"谁认为多去几次会更受信任，作者赞同吗？","insufficient":false,"facts":{
+      "claim":{"speaker":"林某","stance":"主张","scope":"走访与信任","alternatives":[["quote"]]},
+      "critique":{"speaker":"作者","stance":"质疑","scope":"信任测量","alternatives":[["quote"]]}
+    }},
+    {"question":"人一换就必然要重讲吗？比较两种交接条件。","insufficient":false,"facts":{
+      "contrast":{"speaker":"调查记录","stance":"反例","scope":"交接记录有无","alternatives":[["visit-b","resident","counter"]]}
+    }},
+    {"question":"甲的文字最初是什么时候写的，译本又是什么时候出现的？","insufficient":false,"facts":{
+      "chronology":{"speaker":"书目记录","stance":"记录","scope":"写作与译介","alternatives":[["date"]]}
+    }},
+    {"question":"乙的研究具体改变了甲的哪一项分析操作？","insufficient":false,"facts":{
+      "revision":{"speaker":"甲","stance":"自述","scope":"第二版的邻里划分","alternatives":[["reception"]]}
+    }},
+    {"question":"哪项比较是后来的编者提出的？","insufficient":false,"facts":{
+      "comparison":{"speaker":"编者","stance":"比较建议","scope":"当代重读","alternatives":[["editor"]]}
+    }},
+    {"question":"只凭同年那两篇文章，能判定谁师承谁吗？","insufficient":true,"facts":{}},
+    {"question":"甲乙两户在走访前后的信任量表得分分别是多少？","insufficient":true,"facts":{}}
+  ]
+}

@@ -78,7 +78,11 @@ def _shared_search(query, *, filters, limit, max_per_work, sort="relevance", **o
     from catalog.services.semantic_search import viewer_access_statuses
     scope = dict(filters)
     allowed = scope.pop("_allowed_access_statuses", viewer_access_statuses())
-    result = retrieve_channel(query, "passages", scope, allowed, limit=min(300, max(100, limit * 4)))
+    # Only the server profile controls scoring. Do not accept overrides from filters.
+    override = options.get("rerank_top_k_override")
+    context = {} if override is None else {"phase_rerank_limit": max(0, min(32, int(override)))}
+    result = retrieve_channel(query, "passages", scope, allowed,
+                              limit=min(300, max(100, limit * 4)), request_context=context)
     rows, counts = [], {}
     for row in result["rows"]:
         work = str(row.get("work_id") or row.get("work", {}).get("id", ""))

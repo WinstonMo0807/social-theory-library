@@ -1,5 +1,6 @@
 """Existing capability leases; one dedicated heavy queue."""
 from celery import shared_task
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from catalog.models import CurationRun
@@ -98,6 +99,24 @@ def execute_curation(run_id, version):
         run.status = "running"
         run.started_at = run.started_at or timezone.now()
         _update_progress(run, lease, status="running", started_at=run.started_at, updated_at=timezone.now())
+        ordered = "ordered_owner" in run.coverage
+        if (settings.MAC_ORDERED_INTAKE_PROFILE and settings.MAC_INTELLIGENCE_ENABLED
+                and settings.INTELLIGENCE_EXECUTION == "local"
+                and run.profile_key == settings.MAC_ORDERED_INTAKE_PROFILE
+                and run.plan_version == 2 and run.stage == 1 and run.execution_mode == "provider"
+                and run.scope.get("compilation_id") and run.scope.get("mode") == "whole"):
+            from catalog.models import KnowledgeCompilation
+            reader = getattr(settings, "MAC_ORDERED_READER", None)
+            if reader and KnowledgeCompilation.objects.filter(pk=run.scope["compilation_id"],
+                    latest_run=run, profile_key=run.profile_key).exists():
+                from catalog.services.research import ordered_worker
+                ordered_worker.execute(run, config, lease, reader)
+                return
+            if not ordered:
+                from catalog.services.research.compilation_preflight import record
+                record(run, config, lease)
+        if ordered:
+            raise AIServiceUnavailable("顺读执行程序或订阅配置不可用，已停在原进度。")
         execute(run,config,lease)
         complete_demand(lease.demand_id,lease.lease_token,executor_id=executor_id)
     except (RemoteStagePending, AgentStagePending):

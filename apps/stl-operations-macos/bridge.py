@@ -170,6 +170,80 @@ def dispatch(data):
     if name == "logout":
         signout()
         return {}
+    if name == "researchDesk":
+        user = actor()
+        from research_desk import serve
+        try:
+            return serve(user, data)
+        except PermissionError:
+            raise Problem(403, "需要检索运行管理和证据查看权限。")
+        except (ValueError, OSError, TypeError, KeyError) as exc:
+            if "survey" in data and isinstance(exc, ValueError):
+                from survey_desk import failure
+                raise Problem(409, failure(exc))
+            raise Problem(409, "请检查本机编纂快照、当前版本、检索范围及服务状态。")
+    if name in ("editionSource","editionCatalog","wikiComparison","wikiHistory","wikiIncrement"):
+        user = actor()
+        from edition_desk import resolve,catalog
+        try:
+            if name=="wikiIncrement":
+                from wiki_increment_desk import resolve as increment_route
+                from context_desk import BASE
+                from catalog.services.research.worksheet_continuation import historical_route
+                return historical_route(BASE,increment_route(user,data))
+            if name=="wikiHistory":
+                from wiki_review_desk import inspect
+                from context_desk import BASE
+                from catalog.services.research.worksheet_continuation import historical_route
+                return historical_route(BASE,inspect(user,data))
+            if name=="wikiComparison":
+                from edition_desk import comparison_route
+                return comparison_route(user)
+            if name=="editionCatalog":
+                return catalog(user)
+            if "document" in data:
+                if not isinstance(data["document"],str):
+                    raise ValueError
+                return resolve(user,[data.get("number")],data["document"])[0]
+            return resolve(user, [data.get("number")])[0]
+        except PermissionError:
+            raise Problem(403, "需要检索运行管理和证据查看权限。")
+        except (ValueError, OSError, TypeError, KeyError, IndexError):
+            if name in ("wikiHistory","wikiIncrement"):
+                raise Problem(409, "无法核对 Wiki 回执，请检查来源版本、编纂暂停状态和本机记录。")
+            raise Problem(409, "无法核对该段。请检查段号、当前版本、编纂暂停状态和权限。")
+    if name == "weknora":
+        principal = actor()
+        if not has_capability(principal, Capability.MANAGE_SEARCH_RUNTIME):
+            raise Problem(403, "需要检索运行管理权限。")
+        from weknora_control import ROOT, control
+        import compilation_status as d2
+        try:
+            action = data.get("action")
+            path = ROOT / "d2-20261225"
+            if action in {"d2_hold", "d2_release", "d2_cancel"}:
+                d2.control(path,action[3:])
+                action = "status"
+            info = control(action)
+            try:
+                from edition_desk import route
+                info["links"]["edition"] = route(principal)
+            except (OSError, ValueError, TypeError, KeyError, ImportError):
+                # Optional local pilot. Never disable existing runtime controls.
+                pass
+            try:
+                info["compilation"] = d2.status(path)
+                if info["compilation"] is not None:
+                    import operations_host
+                    from reading_conditions import dashboard
+                    info["compilation"]["conditions"] = dashboard(runtime, operations_host)
+            except (OSError, ValueError, TypeError):
+                info["compilationError"] = True
+            return info
+        except RuntimeError as exc:
+            raise Problem(503, str(exc))
+        except (OSError, ValueError):
+            raise Problem(503, "未能操作独立检索服务。请检查本机安装、端口及运行日志。")
     if name == "desk":
         user = None if data.get("route") == "home" and (not refresh or data.get("public") is True) else actor()
         records = runtime / "operations-records"

@@ -11,11 +11,13 @@ from catalog.services.discovery_sources import edition_revision, source_queryset
 from catalog.services.publication_eligibility import public_editions
 
 SCOPE_PREFILTER_LIMIT = 400
-SQL_FILTERS = {"work_ids", "_asset_id", "_primary_only", "_excluded_edition_ids", "access"}
+SQL_FILTERS = {"_edition_ids", "work_ids", "_asset_id", "_primary_only", "_excluded_edition_ids", "access"}
 CONTROL_FILTERS = {"_keyword_only", "_baseline", "_relevance_first", "search_scope"}
 
 
 def filter_editions(rows, filters):
+    if "_edition_ids" in filters:
+        rows = rows.filter(pk__in=filters["_edition_ids"])
     if filters.get("work_ids"):
         rows = rows.filter(work_id__in=filters["work_ids"])
     if filters.get("_asset_id"):

@@ -1,0 +1,1544 @@
+{
+  "one": {
+    "n": 58,
+    "arms": {
+      "A": {
+        "work": [
+          39,
+          51,
+          55,
+          56,
+          56
+        ],
+        "edition": [
+          39,
+          50,
+          55,
+          56,
+          56
+        ],
+        "cue": [
+          12,
+          18,
+          18,
+          19,
+          21
+        ],
+        "two": [
+          3,
+          3,
+          3,
+          5,
+          5
+        ]
+      },
+      "B": {
+        "work": [
+          41,
+          50,
+          52,
+          53,
+          54
+        ],
+        "edition": [
+          40,
+          50,
+          52,
+          52,
+          53
+        ],
+        "cue": [
+          8,
+          11,
+          14,
+          15,
+          20
+        ],
+        "two": [
+          1,
+          2,
+          3,
+          3,
+          4
+        ]
+      },
+      "C": {
+        "work": [
+          41,
+          53,
+          55,
+          55,
+          55
+        ],
+        "edition": [
+          41,
+          52,
+          54,
+          55,
+          55
+        ],
+        "cue": [
+          11,
+          17,
+          17,
+          17,
+          23
+        ],
+        "two": [
+          2,
+          2,
+          2,
+          3,
+          3
+        ]
+      },
+      "D": {
+        "work": [
+          40,
+          52,
+          55,
+          56,
+          57
+        ],
+        "edition": [
+          40,
+          51,
+          54,
+          56,
+          57
+        ],
+        "cue": [
+          10,
+          15,
+          16,
+          18,
+          23
+        ],
+        "two": [
+          2,
+          2,
+          2,
+          3,
+          3
+        ]
+      }
+    },
+    "pairs": {
+      "AB": {
+        "gain": 0,
+        "loss": 2,
+        "ties": 56,
+        "sign_p": 0.5
+      },
+      "BC": {
+        "gain": 1,
+        "loss": 0,
+        "ties": 57,
+        "sign_p": 1
+      },
+      "CD": {
+        "gain": 2,
+        "loss": 0,
+        "ties": 56,
+        "sign_p": 0.5
+      },
+      "AD": {
+        "gain": 1,
+        "loss": 0,
+        "ties": 57,
+        "sign_p": 1
+      }
+    }
+  },
+  "pair": {
+    "n": 4,
+    "arms": {
+      "A": {
+        "work": [
+          0,
+          0,
+          0,
+          2,
+          2
+        ],
+        "edition": [
+          1,
+          3,
+          4,
+          4,
+          4
+        ],
+        "cue": [
+          1,
+          3,
+          4,
+          4,
+          4
+        ],
+        "two": [
+          1,
+          3,
+          3,
+          4,
+          4
+        ]
+      },
+      "B": {
+        "work": [
+          0,
+          0,
+          2,
+          2,
+          2
+        ],
+        "edition": [
+          2,
+          3,
+          3,
+          3,
+          3
+        ],
+        "cue": [
+          1,
+          3,
+          3,
+          3,
+          3
+        ],
+        "two": [
+          0,
+          1,
+          1,
+          2,
+          2
+        ]
+      },
+      "C": {
+        "work": [
+          0,
+          1,
+          2,
+          2,
+          2
+        ],
+        "edition": [
+          2,
+          3,
+          3,
+          3,
+          4
+        ],
+        "cue": [
+          2,
+          3,
+          3,
+          3,
+          4
+        ],
+        "two": [
+          1,
+          1,
+          2,
+          2,
+          2
+        ]
+      },
+      "D": {
+        "work": [
+          0,
+          1,
+          2,
+          2,
+          3
+        ],
+        "edition": [
+          2,
+          4,
+          4,
+          4,
+          4
+        ],
+        "cue": [
+          2,
+          4,
+          4,
+          4,
+          4
+        ],
+        "two": [
+          1,
+          2,
+          3,
+          3,
+          3
+        ]
+      }
+    },
+    "pairs": {
+      "AB": {
+        "gain": 0,
+        "loss": 0,
+        "ties": 4,
+        "sign_p": 1
+      },
+      "BC": {
+        "gain": 0,
+        "loss": 0,
+        "ties": 4,
+        "sign_p": 1
+      },
+      "CD": {
+        "gain": 1,
+        "loss": 0,
+        "ties": 3,
+        "sign_p": 1
+      },
+      "AD": {
+        "gain": 1,
+        "loss": 0,
+        "ties": 3,
+        "sign_p": 1
+      }
+    }
+  },
+  "gaps": [
+    {
+      "A": {
+        "work": null,
+        "edition": null,
+        "cue": null,
+        "two": null,
+        "returned": 20
+      },
+      "B": {
+        "work": null,
+        "edition": null,
+        "cue": null,
+        "two": null,
+        "returned": 20
+      },
+      "C": {
+        "work": null,
+        "edition": null,
+        "cue": null,
+        "two": null,
+        "returned": 20
+      },
+      "D": {
+        "work": null,
+        "edition": null,
+        "cue": null,
+        "two": null,
+        "returned": 20
+      }
+    },
+    {
+      "A": {
+        "work": null,
+        "edition": null,
+        "cue": null,
+        "two": null,
+        "returned": 20
+      },
+      "B": {
+        "work": null,
+        "edition": null,
+        "cue": null,
+        "two": null,
+        "returned": 20
+      },
+      "C": {
+        "work": null,
+        "edition": null,
+        "cue": null,
+        "two": null,
+        "returned": 20
+      },
+      "D": {
+        "work": null,
+        "edition": null,
+        "cue": null,
+        "two": null,
+        "returned": 20
+      }
+    }
+  ],
+  "verified_unique_per_query": 2635,
+  "review_count": 476,
+  "timing": {
+    "discovery_ms": {
+      "n": 64,
+      "p50": 457.38,
+      "p95": 844.74,
+      "max": 1669.72
+    },
+    "walk": {
+      "n": 64,
+      "p50": 10.25,
+      "p95": 12.38,
+      "max": 97.46
+    },
+    "graph_with_proofs": {
+      "n": 64,
+      "p50": 71.67,
+      "p95": 80.7,
+      "max": 157.9
+    },
+    "S": {
+      "n": 64,
+      "p50": 1654.09,
+      "p95": 2542.89,
+      "max": 4123.21
+    },
+    "W": {
+      "n": 64,
+      "p50": 1847.0,
+      "p95": 2568.19,
+      "max": 2644.36
+    },
+    "D": {
+      "n": 64,
+      "p50": 1160.53,
+      "p95": 1303.27,
+      "max": 1357.6
+    },
+    "go_ms": {
+      "n": 64,
+      "p50": 57.28,
+      "p95": 70.4,
+      "max": 153.86
+    }
+  },
+  "repository_us": {
+    "original": {
+      "n": 64,
+      "p50": 14530,
+      "p95": 22493,
+      "max": 117911
+    },
+    "patched": {
+      "n": 64,
+      "p50": 11739,
+      "p95": 14932,
+      "max": 24081
+    },
+    "dense": {
+      "n": 64,
+      "p50": 15648,
+      "p95": 21909,
+      "max": 24400
+    }
+  },
+  "time_query_ms": {
+    "n": 64,
+    "p50": 392.47,
+    "p95": 427.14,
+    "max": 447.13
+  },
+  "total_s": 431.93399999999997,
+  "embedding_tokens": 1937,
+  "warnings": {},
+  "arms": {
+    "A": 1280,
+    "B": 1280,
+    "C": 1280,
+    "D": 1280
+  },
+  "D": {
+    "fresh": 498,
+    "out": 498,
+    "changed": 64,
+    "changed_first": 10,
+    "all": {
+      "queries": 64,
+      "admitted": 498,
+      "new_top20": 302,
+      "new_top1": 3
+    },
+    "wiki": {
+      "queries": 40,
+      "admitted": 75,
+      "new_top20": 41,
+      "new_top1": 0
+    },
+    "authority": {
+      "queries": 60,
+      "admitted": 335,
+      "new_top20": 213,
+      "new_top1": 1
+    },
+    "lost_by_depth": {
+      "1": 8,
+      "3": 24,
+      "5": 40,
+      "10": 55,
+      "20": 64
+    },
+    "first_prepool": [
+      32,
+      25,
+      27,
+      26,
+      31,
+      26,
+      29,
+      29
+    ]
+  },
+  "tasks": {
+    "作者反驳了哪种解释，理由是什么": {
+      "n": 10,
+      "work": {
+        "A": 10,
+        "B": 10,
+        "C": 10,
+        "D": 10
+      }
+    },
+    "将一个核心命题用于新研究时有哪些限制": {
+      "n": 9,
+      "work": {
+        "A": 9,
+        "B": 8,
+        "C": 9,
+        "D": 9
+      }
+    },
+    "找作者关于一个重要理论问题的判断及依据": {
+      "n": 9,
+      "work": {
+        "A": 8,
+        "B": 7,
+        "C": 7,
+        "D": 8
+      }
+    },
+    "找作者解释一种现象的具体机制和适用条件": {
+      "n": 10,
+      "work": {
+        "A": 10,
+        "B": 10,
+        "C": 10,
+        "D": 10
+      }
+    },
+    "请找关于研究方法或论证方法的原话": {
+      "n": 10,
+      "work": {
+        "A": 9,
+        "B": 9,
+        "C": 9,
+        "D": 10
+      }
+    },
+    "请辨析本书一个专门概念的边界": {
+      "n": 10,
+      "work": {
+        "A": 10,
+        "B": 10,
+        "C": 10,
+        "D": 10
+      }
+    }
+  },
+  "clues": {
+    "name": {
+      "n": 4,
+      "work": {
+        "A": 4,
+        "B": 4,
+        "C": 4,
+        "D": 4
+      }
+    },
+    "other": {
+      "n": 9,
+      "work": {
+        "A": 9,
+        "B": 9,
+        "C": 9,
+        "D": 9
+      }
+    },
+    "title": {
+      "n": 45,
+      "work": {
+        "A": 43,
+        "B": 41,
+        "C": 42,
+        "D": 44
+      }
+    }
+  },
+  "source_access": {
+    "registered": 47,
+    "public": 11
+  },
+  "machine": {
+    "A": {
+      "1": 32,
+      "0": 16,
+      "2": 10
+    },
+    "B": {
+      "1": 39,
+      "0": 13,
+      "2": 5,
+      "3": 1
+    },
+    "C": {
+      "0": 15,
+      "1": 30,
+      "2": 13
+    },
+    "D": {
+      "1": 31,
+      "0": 15,
+      "2": 12
+    }
+  },
+  "fidelity": {
+    "2": 110,
+    "1": 6
+  },
+  "human": 0,
+  "resources": {
+    "exam": {
+      "n": 16,
+      "elapsed": 184,
+      "vector_rss": 0,
+      "memory": [
+        20074184704,
+        22915891200,
+        22830284800
+      ],
+      "swap": [
+        15821764035,
+        19676790784,
+        19676790784
+      ],
+      "gpu": [
+        44,
+        100,
+        99
+      ],
+      "cpu": [
+        null,
+        46.2,
+        36.6
+      ],
+      "disk_read_bps": [
+        null,
+        357379901,
+        50597888
+      ],
+      "disk_write_bps": [
+        null,
+        148560555,
+        9490432
+      ]
+    },
+    "extract": {
+      "n": 50,
+      "elapsed": 284,
+      "vector_rss": 0,
+      "memory": [
+        22807019520,
+        22833233920,
+        17917591552
+      ],
+      "swap": [
+        19740554691,
+        19740554691,
+        19445967749
+      ],
+      "gpu": [
+        59,
+        64,
+        64
+      ],
+      "cpu": [
+        null,
+        57.8,
+        30.2
+      ],
+      "disk_read_bps": [
+        null,
+        98357248,
+        1105920
+      ],
+      "disk_write_bps": [
+        null,
+        12165120,
+        147456
+      ]
+    },
+    "wiki": {
+      "n": 22,
+      "elapsed": 654,
+      "vector_rss": 0,
+      "memory": [
+        17774919680,
+        23074963456,
+        22912630784
+      ],
+      "swap": [
+        19445967749,
+        21585723392,
+        21197425213
+      ],
+      "gpu": [
+        44,
+        99,
+        28
+      ],
+      "cpu": [
+        null,
+        37.2,
+        null
+      ],
+      "disk_read_bps": [
+        null,
+        379704434,
+        null
+      ],
+      "disk_write_bps": [
+        null,
+        34755812,
+        null
+      ]
+    },
+    "graph": {
+      "n": 3,
+      "elapsed": 6,
+      "vector_rss": 0,
+      "memory": [
+        22851649536,
+        22851649536,
+        22813556736
+      ],
+      "swap": [
+        21172259389,
+        21262961213,
+        21262961213
+      ],
+      "gpu": [
+        52,
+        52,
+        48
+      ],
+      "cpu": [
+        null,
+        33.5,
+        33.5
+      ],
+      "disk_read_bps": [
+        null,
+        34104934,
+        675840
+      ],
+      "disk_write_bps": [
+        null,
+        25011814,
+        1622016
+      ]
+    },
+    "bench": {
+      "n": 25,
+      "elapsed": 463,
+      "vector_rss": 1307492352,
+      "memory": [
+        13594165248,
+        19374718976,
+        18420514816
+      ],
+      "swap": [
+        21221018173,
+        21221018173,
+        19300026941
+      ],
+      "gpu": [
+        51,
+        59,
+        48
+      ],
+      "cpu": [
+        null,
+        34.6,
+        26.1
+      ],
+      "disk_read_bps": [
+        null,
+        655933440,
+        14229504
+      ],
+      "disk_write_bps": [
+        null,
+        23547718,
+        1392640
+      ]
+    },
+    "judge": {
+      "n": 16,
+      "elapsed": 207,
+      "vector_rss": 0,
+      "memory": [
+        22612410368,
+        23001399296,
+        22878879744
+      ],
+      "swap": [
+        18981259837,
+        26554862141,
+        26554862141
+      ],
+      "gpu": [
+        47,
+        99,
+        90
+      ],
+      "cpu": [
+        null,
+        38.7,
+        33.0
+      ],
+      "disk_read_bps": [
+        null,
+        134890752,
+        134890752
+      ],
+      "disk_write_bps": [
+        null,
+        131729067,
+        105863680
+      ]
+    },
+    "control": {
+      "n": 13,
+      "elapsed": 216,
+      "vector_rss": 1260404736,
+      "memory": [
+        15141519360,
+        19330547712,
+        18309824512
+      ],
+      "swap": [
+        26635204035,
+        26635204035,
+        20007029309
+      ],
+      "gpu": [
+        63,
+        63,
+        53
+      ],
+      "cpu": [
+        null,
+        39.4,
+        31.8
+      ],
+      "disk_read_bps": [
+        null,
+        333832192,
+        2349056
+      ],
+      "disk_write_bps": [
+        null,
+        41810944,
+        339968
+      ]
+    },
+    "origin": {
+      "n": 7,
+      "elapsed": 75,
+      "vector_rss": 0,
+      "memory": [
+        19510378496,
+        22829318144,
+        22648799232
+      ],
+      "swap": [
+        19023202877,
+        19023202877,
+        18998037053
+      ],
+      "gpu": [
+        35,
+        99,
+        95
+      ],
+      "cpu": [
+        null,
+        34.2,
+        23.8
+      ],
+      "disk_read_bps": [
+        null,
+        559541589,
+        3028992
+      ],
+      "disk_write_bps": [
+        null,
+        1482752,
+        729088
+      ]
+    },
+    "second_judge": {
+      "n": 7,
+      "elapsed": 66,
+      "vector_rss": 0,
+      "memory": [
+        18280316928,
+        22924443648,
+        22920544256
+      ],
+      "swap": [
+        19906366013,
+        22233544131,
+        22233544131
+      ],
+      "gpu": [
+        36,
+        99,
+        96
+      ],
+      "cpu": [
+        null,
+        38.5,
+        34.6
+      ],
+      "disk_read_bps": [
+        null,
+        604104518,
+        36329882
+      ],
+      "disk_write_bps": [
+        null,
+        108795319,
+        54833152
+      ]
+    },
+    "whole_host_peak_swap": 26635204035
+  },
+  "model": {
+    "exam": {
+      "calls": 15,
+      "generated": 2936,
+      "prompt": 3888,
+      "ms": 171633,
+      "complete": 15
+    },
+    "wiki": {
+      "calls": 58,
+      "generated": 11365,
+      "prompt": 33649,
+      "ms": 630350,
+      "complete": 58
+    },
+    "judge": {
+      "calls": 111,
+      "generated": 1734,
+      "prompt": 53227,
+      "ms": 200545,
+      "complete": 111
+    },
+    "origin": {
+      "calls": 26,
+      "generated": 992,
+      "prompt": 4492,
+      "ms": 62054,
+      "complete": 26
+    }
+  },
+  "pressure": {
+    "1": 8681,
+    "2": 6805
+  },
+  "graph": {
+    "versions": 58,
+    "scan": {
+      "read": 150562,
+      "eligible": 80973,
+      "selected": 5236
+    },
+    "page_fallback": 1,
+    "counts": {
+      "edition": 58,
+      "work": 57,
+      "person": 42,
+      "evidence": 5236,
+      "spelling": 7335,
+      "wiki": 58,
+      "claim": 116
+    },
+    "relations": {
+      "has_edition": 58,
+      "author": 62,
+      "contains": 5236,
+      "contains_spelling": 33384,
+      "reads_edition": 58,
+      "proposes": 116,
+      "based_on": 116,
+      "discusses": 116,
+      "chief_editor": 3,
+      "title_mention": 7
+    },
+    "roles": {
+      "解释": 53,
+      "定义": 18,
+      "比较": 20,
+      "批评": 19,
+      "方法": 6
+    },
+    "voices": {
+      "叙述者": 29,
+      "未明": 87
+    },
+    "terms": {
+      "verbatim": 96,
+      "extractor": 20
+    },
+    "blocks": 128,
+    "withdrawn_links": 140,
+    "proofs": 116,
+    "real_removals": 0,
+    "rehearsals": 58,
+    "graph_removals": 3
+  },
+  "management": {
+    "tests": {
+      "original": {
+        "blocks": 12,
+        "proofs": 25,
+        "ms": 89.7
+      },
+      "wiki": {
+        "blocks": 58,
+        "proofs": 116,
+        "ms": 73.0
+      },
+      "graph": {
+        "blocks": 70,
+        "proofs": 140,
+        "ms": 110.7
+      },
+      "pair": {
+        "blocks": 1,
+        "proofs": 2,
+        "ms": 57.2
+      },
+      "one": {
+        "blocks": 1,
+        "proofs": 2,
+        "ms": 51.1
+      },
+      "singleNoLinks": {
+        "blocks": 0,
+        "proofs": 0,
+        "ms": 45.7
+      },
+      "shortProjection": {
+        "blocks": 1,
+        "proofs": 2,
+        "ms": 46.3
+      },
+      "beforeHold": {
+        "blocks": 2,
+        "proofs": 4,
+        "ms": 43.6
+      },
+      "hold": {
+        "blocks": 1,
+        "proofs": 2,
+        "ms": 48.5
+      },
+      "heldPair": {
+        "blocks": 0,
+        "proofs": 0,
+        "ms": 89.0
+      },
+      "checkHeld": {
+        "blocks": 1,
+        "proofs": 2,
+        "ms": 56.6
+      },
+      "restore": {
+        "blocks": 2,
+        "proofs": 4,
+        "ms": 54.9
+      },
+      "restoreGraph": {
+        "blocks": 1,
+        "proofs": 2,
+        "ms": 48.8
+      }
+    },
+    "negative": 4
+  },
+  "audit": {
+    "exam-seal.json": "b92c5541128319e50b225595cd7092bc21b697e63e7f80d3a90ddb3d3173de8d",
+    "four-seal.json": "69991bd8aba977dcc6853e23bf850479afbb669947eb0a4640c923eab6617be4",
+    "runs.jsonl": "1da882dce01dab5fd65e7616a2641ec8d38697aeebc1238cdd59af4cd08e4776",
+    "scores.json": "87535fd07fa59baa59b1a9fd1aeac2b99c3a68c36175c1c9e71493b9b3349ff0",
+    "relations.json": "6cb8f4007a2947530a0eb3749b35f15f03cf996eb7b5b5266651a11842458071",
+    "wiki-pages.json": "327618e8c9531bdcc7ec7bb5689dcb17fa7bc215d2c95844e6fa38a86e513043",
+    "grades.jsonl": "906cdad20767805c676456f374f4438b21fe5bf0dd6d802c59901ff7d80cccf1",
+    "extra-grades.jsonl": "a925097f7c82ef48c7b8ec89394c6128da6e7abc447e34a4b3ac29b020338544",
+    "again.jsonl": "d1331ca1eee7b7f0975f433af231609147e90cdd5dbacde9e9ba4c41d4a4ce05",
+    "reader-seal.json": "bdacabc27f7f277ed191af3935df152dd642d9ad2131cac1fad73a83116a37fb",
+    "origin-seal.json": "da5da6ff21d3bed95f9a85799cf7a6e3ff1eea599ad860f6a54987457194e3fc"
+  },
+  "origin_trial": {
+    "n": 11,
+    "categories": {
+      "概念界定": 5,
+      "机制及限定": 3,
+      "质疑和辨析": 3
+    },
+    "compiled": 2,
+    "review": 78,
+    "warning": {},
+    "at": {
+      "A": [
+        7,
+        7,
+        7,
+        7,
+        7
+      ],
+      "B": [
+        2,
+        4,
+        4,
+        4,
+        6
+      ],
+      "C": [
+        6,
+        6,
+        6,
+        6,
+        6
+      ],
+      "D": [
+        6,
+        6,
+        6,
+        6,
+        6
+      ]
+    },
+    "works": {
+      "A": 9,
+      "B": 9,
+      "C": 11,
+      "D": 11
+    },
+    "deeper": {
+      "s_sparse": 4,
+      "s_dense": 8,
+      "original": 0,
+      "patched": 0,
+      "dense": 8,
+      "native": 8,
+      "candidate": 8,
+      "S_pool": 7,
+      "W_pool": 6,
+      "D_pool": 6
+    },
+    "origin": "da5da6ff21d3bed95f9a85799cf7a6e3ff1eea599ad860f6a54987457194e3fc",
+    "receipt": "d1331ca1eee7b7f0975f433af231609147e90cdd5dbacde9e9ba4c41d4a4ce05"
+  },
+  "research_trial": {
+    "one": {
+      "n": 12,
+      "arms": {
+        "A": {
+          "work": [
+            4,
+            8,
+            8,
+            9,
+            9
+          ],
+          "edition": [
+            4,
+            8,
+            8,
+            9,
+            9
+          ],
+          "cue": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "two": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "B": {
+          "work": [
+            7,
+            7,
+            8,
+            8,
+            10
+          ],
+          "edition": [
+            7,
+            7,
+            8,
+            8,
+            10
+          ],
+          "cue": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "two": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "C": {
+          "work": [
+            5,
+            9,
+            10,
+            10,
+            10
+          ],
+          "edition": [
+            5,
+            9,
+            10,
+            10,
+            10
+          ],
+          "cue": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "two": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "D": {
+          "work": [
+            4,
+            7,
+            11,
+            11,
+            12
+          ],
+          "edition": [
+            4,
+            7,
+            11,
+            11,
+            12
+          ],
+          "cue": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "two": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "pairs": {
+        "AB": {
+          "gain": 1,
+          "loss": 0,
+          "ties": 11,
+          "sign_p": 1
+        },
+        "BC": {
+          "gain": 2,
+          "loss": 2,
+          "ties": 8,
+          "sign_p": 1
+        },
+        "CD": {
+          "gain": 2,
+          "loss": 0,
+          "ties": 10,
+          "sign_p": 0.5
+        },
+        "AD": {
+          "gain": 3,
+          "loss": 0,
+          "ties": 9,
+          "sign_p": 0.25
+        }
+      }
+    },
+    "pair": {
+      "n": 4,
+      "arms": {
+        "A": {
+          "work": [
+            0,
+            0,
+            1,
+            2,
+            2
+          ],
+          "edition": [
+            1,
+            3,
+            3,
+            4,
+            4
+          ],
+          "cue": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "two": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "B": {
+          "work": [
+            0,
+            0,
+            1,
+            1,
+            1
+          ],
+          "edition": [
+            2,
+            2,
+            3,
+            3,
+            4
+          ],
+          "cue": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "two": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "C": {
+          "work": [
+            0,
+            1,
+            2,
+            2,
+            3
+          ],
+          "edition": [
+            1,
+            2,
+            3,
+            4,
+            4
+          ],
+          "cue": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "two": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "D": {
+          "work": [
+            0,
+            2,
+            3,
+            3,
+            4
+          ],
+          "edition": [
+            3,
+            4,
+            4,
+            4,
+            4
+          ],
+          "cue": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "two": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "pairs": {
+        "AB": {
+          "gain": 0,
+          "loss": 1,
+          "ties": 3,
+          "sign_p": 1
+        },
+        "BC": {
+          "gain": 2,
+          "loss": 0,
+          "ties": 2,
+          "sign_p": 0.5
+        },
+        "CD": {
+          "gain": 1,
+          "loss": 0,
+          "ties": 3,
+          "sign_p": 1
+        },
+        "AD": {
+          "gain": 2,
+          "loss": 0,
+          "ties": 2,
+          "sign_p": 0.5
+        }
+      }
+    }
+  },
+  "all_experiments": {
+    "n": 91,
+    "warnings": {},
+    "combined_review": 688,
+    "signature": "2306a19a2de99fefc0cb9d45fbeb936792dd75348deac1be018d704274436935"
+  },
+  "target_cues_both_present": 17,
+  "machine_extra": {
+    "origin": {
+      "A": {
+        "1": 4,
+        "2": 6,
+        "3": 1
+      },
+      "B": {
+        "0": 3,
+        "1": 2,
+        "2": 5,
+        "3": 1
+      },
+      "C": {
+        "1": 3,
+        "2": 6,
+        "3": 1,
+        "0": 1
+      },
+      "D": {
+        "1": 2,
+        "2": 8,
+        "3": 1
+      }
+    },
+    "research": {
+      "A": {
+        "1": 6,
+        "2": 2,
+        "0": 4
+      },
+      "B": {
+        "0": 7,
+        "2": 2,
+        "1": 3
+      },
+      "C": {
+        "2": 5,
+        "1": 3,
+        "0": 4
+      },
+      "D": {
+        "2": 5,
+        "1": 4,
+        "0": 3
+      }
+    },
+    "pair": {
+      "A": {
+        "1": 4
+      },
+      "B": {
+        "1": 3,
+        "0": 1
+      },
+      "C": {
+        "2": 2,
+        "0": 1,
+        "1": 1
+      },
+      "D": {
+        "0": 1,
+        "2": 1,
+        "1": 2
+      }
+    }
+  },
+  "gate_events": 0,
+  "storage_contract": {
+    "rehearsal": "WeKnora v0.9.1 repository, private SQLite, offline",
+    "pages": 58,
+    "revisions": 116,
+    "recovery": 58,
+    "digest": "5c84908e99926a2480e4f52821865f258eacd8547ccc4bef47ae901a26300aee"
+  },
+  "restore": {
+    "replay": 58,
+    "calls": 0,
+    "removed": 4
+  },
+  "formal_switch": false
+}

@@ -26,13 +26,14 @@ final class Delegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterD
 }
 @main struct OperationsApp: App {
   @NSApplicationDelegateAdaptor(Delegate.self) var delegate
+  @Environment(\.openWindow) private var openWindow
   @StateObject private var store = Store()
   @AppStorage("stlDesktopType") private var family = "balanced"
   @AppStorage("stlDesktopTextSize") private var size = "standard"
   @AppStorage("stlDesktopTheme") private var theme = "system"
   var body: some Scene {
     let type = LibraryType(family: family, size: size)
-    return Window("书库运行台", id: "operations") {
+    Window("书库运行台", id: "operations") {
       Workspace().environmentObject(store).environment(\.libraryType, type).font(type.font(.ui))
         .foregroundStyle(LibraryColor.ink).tint(LibraryColor.ochre).preferredColorScheme(
           theme == "system" ? nil : theme == "dark" ? .dark : .light
@@ -75,10 +76,14 @@ final class Delegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterD
               KeyEquivalent(Character(String(i + 1))), modifiers: .command)
           }
           Button("Intelligent") { store.go(.intelligent) }
+          Button("WeKnora 技术管理") { openWindow(id: "weknora") }
           Button("账户活动") { store.go(.activity) }
           Divider()
           Button("刷新") { store.requestRefresh() }.keyboardShortcut("r", modifiers: .command)
         }
       }
+    Window("WeKnora 技术管理", id: "weknora") {
+      WeKnoraPanel().environmentObject(store).frame(minWidth: 900, minHeight: 600)
+    }.defaultSize(width: 1260, height: 840)
   }
 }

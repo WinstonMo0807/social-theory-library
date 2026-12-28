@@ -1,0 +1,23 @@
+{
+  "post_trial": true,
+  "same_outputs": 30,
+  "source": "6790db255c53a94a14ec01fd0166238a9ff064eca7390d3ad95f053f1375d422",
+  "result": {
+    "regular": {
+      "d_stage_ms": {
+        "n": 30,
+        "p50": 70.9,
+        "p95": 101.31
+      },
+      "sql_in_c_and_d": 425
+    },
+    "empty_check": {
+      "d_stage_ms": {
+        "n": 30,
+        "p50": 25.06,
+        "p95": 41.66
+      },
+      "sql_in_c_and_d": 365
+    }
+  }
+}

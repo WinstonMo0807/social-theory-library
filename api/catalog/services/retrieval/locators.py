@@ -18,7 +18,7 @@ def current_source_locators(rows, access_statuses):
             ids.add(UUID(str(row.get("anchor_id"))))
         except (ValueError, TypeError):
             continue
-    anchors = list(EvidenceAnchor.objects.filter(pk__in=ids).filter(
+    anchors = list(EvidenceAnchor.objects.filter(pk__in=ids, validation="verified_text").filter(
         active_document_revision_q(revision_prefix="document_revision"),
         current_retrieval_source_q(asset_prefix="document_revision__asset", access_statuses=access_statuses),
     ).select_related("document_revision__asset__edition__work").prefetch_related(

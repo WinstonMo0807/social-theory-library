@@ -53,6 +53,8 @@ def stage_source(demand):
     structure = current_structure(run.document_revision)
     if not structure or structure.pk != run.structure_id:
         raise ValidationError("正文结构已变化，请恢复任务以复用仍有效的章节产物。")
+    from catalog.services.knowledge_compilation import check_queued_context
+    check_queued_context(artifact)
     return artifact,config
 
 

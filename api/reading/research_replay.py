@@ -64,17 +64,28 @@ def detail(user, project_id, turn_id, compare_id=None):
     compared = turn_for(user, project, compare_id) if compare_id else project.turns.filter(pk=turn.parent_id).first() if turn.parent_id else None
     data = inputs(turn)
     current, previous = references(turn), references(compared) if compared else []
-    before, after = {research.reference_identity(ref) for ref in previous}, {research.reference_identity(ref) for ref in current}
+    # The same reader location can refer to two revisions. Show each on its own side.
+    before = {research.reference_identity(ref): research.locator_fingerprint(ref) for ref in previous}
+    after = {research.reference_identity(ref): research.locator_fingerprint(ref) for ref in current}
+    common = {key for key in after if after[key] and before.get(key) == after[key]}
     resolved = [research.resolve_reference(ref, user) for ref in current]
-    previous_results = {research.reference_identity(ref) for ref in references(compared, "result_refs")} if compared else set()
-    new_evidence = [research.resolve_reference(ref, user) for ref in references(turn, "result_refs")
-        if research.reference_identity(ref) not in previous_results | after]
-    removed = [research.resolve_reference(ref, user) for ref in previous if research.reference_identity(ref) not in after]
+    previous_results = {research.locator_fingerprint(ref) for ref in references(compared, "result_refs")} if compared else set()
+    found = [ref for ref in references(turn, "result_refs")
+             if research.reference_identity(ref) not in after and research.locator_fingerprint(ref) not in previous_results]
+    prior = [ref for ref in previous if research.reference_identity(ref) not in common]
+    new_evidence = [research.resolve_reference(ref, user) for ref in found]
+    removed = [research.resolve_reference(ref, user) for ref in prior]
+    from .research_source_review import attach_reviews
+    if attach_reviews(user,[(current,resolved),(found,new_evidence),(prior,removed)]):
+        if (not ResearchProject.objects.filter(pk=project.pk,user=user,revision=project.revision).exists()
+                or any(not project.turns.filter(pk=row.pk,revision=row.revision).exists()
+                       for row in (turn,compared) if row)):
+            raise research.ResearchConflict("研究轮次已变化，请刷新后查看勘误。")
     snapshot = data["project_snapshot"]
     # Snapshot selections are locators, never cached source paragraphs or model authorization.
     return {"owner_id": str(user.pk), "project_id": str(project.pk), "project_revision": project.revision,
         "turn": descriptor(turn), "scope": data["scope"], "materials": resolved, "evidence": new_evidence,
-        "added_ids": sorted(after - before), "unchanged_ids": sorted(after & before), "removed": removed,
+        "added_ids": sorted(after.keys() - common), "unchanged_ids": sorted(common), "removed": removed,
         "compared": descriptor(compared) if compared else None,
         "scope_changed": compared is not None and data["scope"] != inputs(compared)["scope"],
         "previous_scope": inputs(compared)["scope"] if compared else None,
@@ -149,8 +160,15 @@ def fork_project(user, project_id, turn_id, data):
     turn = turn_for(user, project, turn_id)
     turn = research.owned(ResearchTurn, user, turn.pk, lock=True)
     research.expect(turn, data["expected_revision"])
-    all_refs = {research.reference_identity(ref): ref for ref in [*references(turn), *references(turn, "result_refs")]}
     ids = data["reference_ids"]
+    all_refs = {}
+    state = research.unpack(turn)
+    requested = set(ids)
+    for ref in [*state.get("selected_refs", []), *state.get("result_refs", [])]:
+        key = research.reference_identity(ref)
+        if key in requested and key in all_refs and research.locator_fingerprint(ref) != research.locator_fingerprint(all_refs[key]):
+            raise ValidationError("同一位置保存了不同修订，请分别核对原文后再另开研究。")
+        all_refs[key] = ref
     if not ids or len(ids) > 400 or len(set(ids)) != len(ids) or any(key not in all_refs for key in ids):
         raise ValidationError("请选择本轮实际保存的1至400项材料，不能混入其他轮次。")
     refs = [research.compact_reference(research.resolve_reference(all_refs[key], user, strict=True)) for key in ids]

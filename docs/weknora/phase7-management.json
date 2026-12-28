@@ -1,0 +1,34 @@
+{
+  "diagnostic": "in-memory only",
+  "review": {
+    "3": {
+      "candidate_occurrences": 1344,
+      "locations": 237,
+      "question_location_pairs": 583,
+      "reused_locations": 157,
+      "cross_page": 0,
+      "human_grades": 0,
+      "minutes_saved": null
+    },
+    "20": {
+      "candidate_occurrences": 8960,
+      "locations": 493,
+      "question_location_pairs": 2975,
+      "reused_locations": 431,
+      "cross_page": 0,
+      "human_grades": 0,
+      "minutes_saved": null
+    }
+  },
+  "questions": 64,
+  "split_questions": 3,
+  "checks": {
+    "rejected_modified_revision": 1,
+    "rejected_modified_content_hash": 1,
+    "packets": 67,
+    "verified_links": 583
+  },
+  "official_changes": 0,
+  "remote_writes": 0,
+  "live_withdrawal_tested": false
+}

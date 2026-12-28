@@ -195,15 +195,108 @@ def test_person_lookup_tolerates_middle_initial_without_confirming_identity(admi
     assert not result["queries"][0]["results"][0]["exact_label"]
 
 
-def test_keyword_lookup_does_not_duplicate_matching_span_as_full_pages(admin_user):
-    from catalog.models import Asset, Page, DocumentRevision, EvidenceSpan
+def source_fixture(admin_user, text="准确原文", *, snapshot=True, bad_hash=False):
+    from catalog.models import Asset, Page, DocumentRevision, EvidenceSpan, RevisionPage
+    from catalog.services.knowledge_sources import digest
     work, edition, op, baseline = setup(admin_user)
     asset = Asset.objects.create(edition=edition, kind="normalized", file="mcp-keyword.pdf", is_current=True,
         status="ready", validation_status="valid", access_status="registered", sha256="a" * 64, page_count=1)
-    page = Page.objects.create(asset=asset, index=1, text="准确原文")
+    page = Page.objects.create(asset=asset, index=1, text=text)
     revision = DocumentRevision.objects.create(asset=asset, revision=1, source_checksum=asset.sha256, text_checksum="b" * 64)
     span = EvidenceSpan.objects.create(page=page, document_revision=revision, page_number=1, start_offset=0, end_offset=4,
         original_text="准确原文", content_hash="c" * 64)
+    frozen = None
+    if snapshot:
+        frozen = RevisionPage.objects.create(document_revision=revision, page_number=1, text=text, printed_label="v",
+            text_source="ocr", content_hash="0" * 64 if bad_hash else digest(text))
+    return edition, span, frozen
+
+
+def test_keyword_lookup_does_not_duplicate_matching_span_as_full_pages(admin_user):
+    edition, span, _ = source_fixture(admin_user)
     result = domain.sources({"requests": [{"edition_id": str(edition.pk), "query": "原文"}]}, admin_user)
     assert result["ok"] and result["requests"][0]["results"][0]["span_id"] == str(span.pk)
     assert result["requests"][0]["pages"] == []
+
+
+def read_source(user, edition, **kwargs):
+    request = {"edition_id": str(edition.pk), **kwargs}
+    return domain.redact_sources(domain.sources({"requests": [request]}, user))["requests"][0]
+
+
+def test_source_continues_by_raw_codepoints_without_changing_span_offset(admin_user):
+    from hashlib import sha256
+    import json
+    text = "准确原文" + "甲" * 8995 + '𠮷\n"乙"'
+    edition, span, page = source_fixture(admin_user, text)
+    first = read_source(admin_user, edition, pages=[1], limit=1)
+    head = first["pages"][0]
+    assert head["next_page_offset"] == 9000 and head["has_more_text"] and head["text"][-1] == "𠮷"
+    assert first["next_offset"] is None and first["results"][0]["revision_page_id"] == str(page.pk)
+    second = read_source(admin_user, edition, pages=[1], page_offset=head["next_page_offset"],
+                         document_revision_id=first["document_revision_id"])
+    tail = second["pages"][0]
+    assert not tail["has_more_text"] and tail["next_page_offset"] is None
+    assert head["text"] + tail["text"] == text and tail["start_offset"] == 9000
+    for part in (head, tail):
+        assert part["page_length"] == len(text) and part["revision_page_id"] == str(page.pk)
+        assert part["page_text_hash"] == sha256(json.dumps(text, ensure_ascii=False).encode()).hexdigest()
+        assert part["revision_page_hash"] == sha256(text.encode()).hexdigest()
+    assert not second["ocr_started"]
+
+
+def test_source_never_substitutes_a_later_page_or_its_span(admin_user):
+    from catalog.models import Page, EvidenceSpan
+    edition, span, page = source_fixture(admin_user)
+    Page.objects.filter(pk=span.page_id).update(text="后来改写", printed_label="other")
+    EvidenceSpan.objects.filter(pk=span.pk).update(original_text="后来改写")
+    result = read_source(admin_user, edition, pages=[1])
+    assert result["state"] == "invalid_source_locator" and result["results"] == []
+    assert result["pages"][0]["text"] == page.text and result["pages"][0]["printed_label"] == "v"
+    assert "后来改写" not in str(result)
+    fallback = read_source(admin_user, edition, query="准确原")
+    assert fallback["pages"][0]["text"] == page.text and not fallback["results"]
+
+
+@pytest.mark.parametrize("options", [{"snapshot": False}, {"bad_hash": True}])
+def test_unverifiable_snapshot_never_supplies_page_or_span(admin_user, options):
+    edition, _, _ = source_fixture(admin_user, **options)
+    for query in ({"pages": [1]}, {"query": "原文"}):
+        result = read_source(admin_user, edition, **query)
+        assert result["state"] == "unverified_revision_page"
+        assert result["results"] == result["pages"] == [] and not result["ocr_started"]
+
+
+def test_source_requires_one_bound_page_to_continue(admin_user):
+    edition, span, _ = source_fixture(admin_user)
+    pinned = {"document_revision_id": str(span.document_revision_id)}
+    for kwargs in ({"pages": [1]}, pinned, {**pinned, "pages": [1, 2]},
+                   {**pinned, "pages": [1], "page_offset": 4}, {**pinned, "pages": [1], "page_offset": True}):
+        with pytest.raises(ValueError):
+            read_source(admin_user, edition, **{"page_offset": 1, **kwargs})
+    wrong = read_source(admin_user, edition, document_revision_id=str(uuid4()), pages=[1], page_offset=1)
+    assert wrong["state"] == "no_authorized_current_text" and not wrong["results"] and not wrong.get("pages")
+
+
+def test_source_rechecks_revision_after_read(admin_user, monkeypatch):
+    from catalog.models import DocumentRevision
+    edition, span, _ = source_fixture(admin_user)
+    original = domain.revision_material
+
+    def withdraw(*args):
+        material = original(*args)
+        DocumentRevision.objects.filter(pk=span.document_revision_id).update(is_active=False)
+        return material
+
+    monkeypatch.setattr(domain, "revision_material", withdraw)
+    result = read_source(admin_user, edition, pages=[1])
+    assert result["state"] == "no_authorized_current_text" and "准确原文" not in str(result)
+
+
+def test_source_does_not_expand_permissions(admin_user, reader_user):
+    edition, _, _ = source_fixture(admin_user)
+    with pytest.raises(PermissionError):
+        read_source(reader_user, edition, pages=[1])
+    other = Edition.objects.create(work=Work.objects.create(title="范围外"))
+    with pytest.raises(PermissionError):
+        read_source(admin_user, other, pages=[1])

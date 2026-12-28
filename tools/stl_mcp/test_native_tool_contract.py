@@ -137,10 +137,18 @@ class NativeToolContract(unittest.IsolatedAsyncioTestCase):
         await server.mcp.call_tool('stl_read_sources', valid)
         self.assertEqual(self.calls, [('sources', valid)])
         for change in ({'limit': 10}, {'limit': 0}, {'limit': True}, {'offset': -1}, {'offset': 10001},
+                       {'page_offset': -1}, {'page_offset': True}, {'page_offset': '9000'},
                        {'pages': list(range(1, 10))}, {'pages': [0]}, {'pages': [True]}):
             with self.subTest(change=change), self.assertRaises(ToolError):
                 await server.mcp.call_tool('stl_read_sources', {'requests': [{'edition_id': 'fixture', **change}]})
         self.assertEqual(len(self.calls), 1)
+
+
+    async def test_page_continuation_reaches_domain_with_revision_intact(self):
+        request = {'requests': [{'edition_id': 'fixture', 'pages': [1], 'document_revision_id': str(uuid4()),
+                                 'page_offset': 9000, 'offset': 3}]}
+        await server.mcp.call_tool('stl_read_sources', request)
+        self.assertEqual(self.calls, [('sources', request)])
 
 
 if __name__ == '__main__':

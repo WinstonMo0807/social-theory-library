@@ -1,0 +1,72 @@
+{
+  "meili_keyword": {
+    "n": 12,
+    "failures": 0,
+    "checked": 12,
+    "hit20": 9,
+    "first": 9,
+    "top3": 9,
+    "p50": 44.89,
+    "p95": 413.47
+  },
+  "meili_vector": {
+    "n": 12,
+    "failures": 0,
+    "checked": 144,
+    "hit20": 12,
+    "first": 10,
+    "top3": 12,
+    "p50": 27.93,
+    "p95": 89.74
+  },
+  "wk_keyword": {
+    "n": 12,
+    "failures": 2,
+    "checked": 19,
+    "hit20": 10,
+    "first": 6,
+    "top3": 9,
+    "p50": 29.37,
+    "p95": 1264.17
+  },
+  "wk_vector": {
+    "n": 12,
+    "failures": 0,
+    "checked": 144,
+    "hit20": 12,
+    "first": 12,
+    "top3": 12,
+    "p50": 35.12,
+    "p95": 313.15
+  },
+  "wk_hybrid": {
+    "n": 12,
+    "failures": 0,
+    "checked": 144,
+    "hit20": 12,
+    "first": 12,
+    "top3": 12,
+    "p50": 32.28,
+    "p95": 95.18
+  },
+  "wk_full_raw": {
+    "n": 12,
+    "failures": 0,
+    "checked": 144,
+    "hit20": 12,
+    "first": 11,
+    "top3": 12,
+    "p50": 82.31,
+    "p95": 1958.4
+  },
+  "wk_rerank": {
+    "n": 12,
+    "failures": 0,
+    "checked": 120,
+    "hit20": 12,
+    "first": 11,
+    "top3": 11,
+    "p50": 399.54,
+    "p95": 6454.39
+  }
+}

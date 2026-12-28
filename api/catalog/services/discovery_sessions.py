@@ -465,6 +465,10 @@ def _rerank(query: str, rows: list[dict], limit: int, expected_artifact: str, *,
     from catalog.services.discovery_inference import DiscoveryInferenceError, rerank
     candidates=rows[:limit]
     reserved=budget.reserve_windows(min(32 if budget.state['round']==0 else 8,48)) if budget else min(32,limit)
+    stats = getattr(budget, 'ranking', None)
+    if stats is not None:
+        stats.update(selected=len(candidates), windows_reserved=reserved,
+                     windows_executed=None if reserved else 0)
     if not reserved:
         return rows, [_warning('rerank_budget','本次重排预算已用完，保留已核原文次序。','passages')]
     try:
@@ -473,7 +477,11 @@ def _rerank(query: str, rows: list[dict], limit: int, expected_artifact: str, *,
         ranked=rerank(query,[str(row.get('text') or row.get('excerpt') or '') for row in candidates],
             top_n=len(candidates),expected_artifact=expected_artifact,window_budget=reserved,contexts=contexts)
         order=[item['index'] for item in ranked['results']]
+        if len(set(order)) != len(order) or any(type(i) is not int or not 0 <= i < len(candidates) for i in order):
+            raise ValueError('invalid rerank order')
         if budget: budget.settle_windows(reserved,ranked['windows_executed'])
+        if stats is not None:
+            stats.update(scored=len(order), windows_executed=ranked['windows_executed'])
         warnings=[]
         if ranked.get('query_truncated') or len(order)<len(candidates) or any(r.get('truncated') for r in ranked['results']):
             warnings.append(_warning('rerank_windowed','长文按有界窗口重排，未评分候选保留融合次序。','passages'))
@@ -746,6 +754,11 @@ def execute_session(session_id, generation: int, task_id: str) -> None:
             channel_state["timings"] = {key:timings[key] for key in (
                 "recall_ms", "knowledge_graph_ms", "source_validation_ms", "ranking_ms",
                 "final_validation_locators_ms", "total_ms") if type(timings.get(key)) is int and timings[key] >= 0}
+            ranking = diagnostics.get("ranking") or {}
+            channel_state["ranking"] = {k: ranking[k] for k in (
+                "candidate_limit", "rerank_limit", "selected", "scored",
+                "windows_reserved", "windows_executed")
+                if type(ranking.get(k)) is int and ranking[k] >= 0}
             inference = diagnostics.get("inference") or {}
             channel_state["inference"] = {key:inference[key] for key in ("calls", "elapsed_ms")
                 if type(inference.get(key)) is int and inference[key] >= 0}

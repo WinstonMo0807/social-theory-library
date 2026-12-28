@@ -59,7 +59,7 @@ def _source_overlap(rows):
 
 
 def _current_segments(anchor_ids, access_statuses):
-    return m.EvidenceSegment.objects.filter(anchor_id__in=anchor_ids).filter(
+    return m.EvidenceSegment.objects.filter(anchor_id__in=anchor_ids, anchor__validation="verified_text").filter(
         active_document_revision_q(revision_prefix="anchor__document_revision"),
         current_retrieval_source_q(asset_prefix="anchor__document_revision__asset", access_statuses=access_statuses),
     ).select_related("anchor").prefetch_related("page").order_by("anchor_id", "order")
@@ -71,6 +71,24 @@ def _valid_segment(segment):
         and digest(segment.page.text) == segment.page.content_hash
         and 0 <= segment.start < segment.end <= len(segment.page.text)
         and digest(segment.page.text[segment.start:segment.end]) == segment.content_hash)
+
+
+def _complete_parts(ids, access_statuses):
+    """Reject a missing anchor or changed concatenation, even with valid individual slices."""
+    from catalog.services.knowledge_sources import digest
+    keys = {UUID(str(key)) for key in ids}
+    parts = list(_current_segments(keys, access_statuses)[:257])
+    if not parts or len(parts) > 256:
+        return None
+    grouped = defaultdict(list)
+    for part in parts:
+        if not _valid_segment(part):
+            return None
+        grouped[part.anchor_id].append(part.page.text[part.start:part.end])
+    if keys != set(grouped) or any(digest(grouped[anchor.pk]) != anchor.content_hash
+                                  for anchor in {part.anchor for part in parts}):
+        return None
+    return parts
 
 
 def _ppr(adjacency, seeds, *, damping=0.85, diagnostics=None):
@@ -123,11 +141,8 @@ def _statement_parts(statement, docs, access_statuses):
     if not links or len(links) > ANCHORS:
         return None
     ids = {v["anchor_id"] for v in links}
-    parts = list(_current_segments(ids, access_statuses)[:257])
-    if not parts or len(parts) > 256 or any(not _valid_segment(v) for v in parts):
-        return None
-    # An inactive segment may have disappeared from the access-filtered queryset.
-    if len(parts) != m.EvidenceSegment.objects.filter(anchor_id__in=ids).count():
+    parts = _complete_parts(ids, access_statuses)
+    if not parts:
         return None
     if any(not source.document_revision_id for source in statement.retrieval_sources):
         return None
@@ -347,9 +362,8 @@ def _wiki_block_parts(page, block, docs, access_statuses):
             return None
     if not anchors or len(anchors) > ANCHORS:
         return None
-    parts = list(_current_segments(anchors, access_statuses)[:257])
-    if (not parts or len(parts) > 256 or any(not _valid_segment(p) for p in parts)
-            or len(parts) != m.EvidenceSegment.objects.filter(anchor_id__in=anchors).count()):
+    parts = _complete_parts(anchors, access_statuses)
+    if not parts:
         return None
     revisions = {p.anchor.document_revision_id for p in parts}
     if set(docs.filter(document_revision_id__in=revisions).values_list("document_revision_id", flat=True).distinct()) != revisions:
@@ -361,48 +375,37 @@ def _wiki_recall(query, access_statuses, *, generation, scopes, filters, limit):
     """Published blocks are pointers; only current original passages leave here."""
     from catalog.services.knowledge_sources import digest
     docs = _scope_documents(generation, scopes, filters, access_statuses)
-    pages = m.KnowledgePage.objects.filter(status="published").filter(
-        Q(title__icontains=query) | Q(body_blocks__icontains=query)).order_by("id")[:31]
+    from .wiki_match import ranked_blocks
+    pages = m.KnowledgePage.objects.filter(status="published")
     results, seen = [], set()
     metadata = {"status": "no_evidence", "pages_scanned": 0, "truncated": False, "ineligible_blocks": 0}
-    page_rows = list(pages)
-    metadata["truncated"] = len(page_rows) > 30
-    scanned_blocks = 0
-    for page in page_rows[:30]:
-        metadata["pages_scanned"] += 1
-        for block in page.body_blocks:
-            scanned_blocks += 1
-            if scanned_blocks > 120:
-                metadata.update(truncated=True, status="ready" if results else "no_evidence")
+    for page, block in ranked_blocks(pages, query, metadata):
+        checked = _wiki_block_parts(page, block, docs, access_statuses)
+        if checked is None:
+            metadata["ineligible_blocks"] += 1
+            continue
+        parts, assertion_ids = checked
+        query_parts = Q(pk__in=[])
+        for part in parts:
+            query_parts |= Q(document_revision_id=part.anchor.document_revision_id, payload__pdf_page=part.page.page_number)
+        for doc in docs.filter(query_parts).order_by("id")[:1200]:
+            start = int(doc.payload.get("source_start_offset") or 0) + doc.start_offset
+            end = int(doc.payload.get("source_start_offset") or 0) + doc.end_offset
+            matched = [p for p in parts if p.anchor.document_revision_id == doc.document_revision_id
+                and p.page.page_number == doc.payload.get("pdf_page") and p.start < end and p.end > start]
+            if not matched or str(doc.pk) in seen:
+                continue
+            seen.add(str(doc.pk))
+            results.append({"id": str(doc.pk), "source_revision": doc.source_revision,
+                "document_revision_id": str(doc.document_revision_id), "generation": str(generation.pk),
+                "derived_kind": "wiki", "knowledge_assertion_ids": assertion_ids[:4],
+                "paths": [{"kind": "wiki", "page_id": str(page.pk), "block_id": str(block["id"]),
+                    "block_hash": digest(block),
+                    "anchor_ids": sorted({str(p.anchor_id) for p in matched}),
+                    "evidence_segments": [{"page": p.page.page_number, "start": p.start, "end": p.end, "text_hash": p.content_hash} for p in matched]}]})
+            if len(results) >= limit:
+                metadata.update(status="ready", truncated=True)
                 return results, metadata
-            if query.casefold() not in (page.title + " " + str(block.get("text", ""))).casefold():
-                continue
-            checked = _wiki_block_parts(page, block, docs, access_statuses)
-            if checked is None:
-                metadata["ineligible_blocks"] += 1
-                continue
-            parts, assertion_ids = checked
-            query_parts = Q(pk__in=[])
-            for part in parts:
-                query_parts |= Q(document_revision_id=part.anchor.document_revision_id, payload__pdf_page=part.page.page_number)
-            for doc in docs.filter(query_parts).order_by("id")[:1200]:
-                start = int(doc.payload.get("source_start_offset") or 0) + doc.start_offset
-                end = int(doc.payload.get("source_start_offset") or 0) + doc.end_offset
-                matched = [p for p in parts if p.anchor.document_revision_id == doc.document_revision_id
-                    and p.page.page_number == doc.payload.get("pdf_page") and p.start < end and p.end > start]
-                if not matched or str(doc.pk) in seen:
-                    continue
-                seen.add(str(doc.pk))
-                results.append({"id": str(doc.pk), "source_revision": doc.source_revision,
-                    "document_revision_id": str(doc.document_revision_id), "generation": str(generation.pk),
-                    "derived_kind": "wiki", "knowledge_assertion_ids": assertion_ids[:4],
-                    "paths": [{"kind": "wiki", "page_id": str(page.pk), "block_id": str(block["id"]),
-                        "block_hash": digest(block),
-                        "anchor_ids": sorted({str(p.anchor_id) for p in matched}),
-                        "evidence_segments": [{"page": p.page.page_number, "start": p.start, "end": p.end, "text_hash": p.content_hash} for p in matched]}]})
-                if len(results) >= limit:
-                    metadata.update(status="ready", truncated=True)
-                    return results, metadata
     metadata["status"] = "ready" if results else "no_evidence"
     return results, metadata
 

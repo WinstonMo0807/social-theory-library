@@ -81,10 +81,78 @@ def source_value(kind, key):
     return row
 
 
-def source_hash(kind, key):
+def _fingerprint(value):
     # UUIDs inside ORM values need a stable, non-secret JSON representation.
     import json
-    return digest(json.loads(json.dumps(source_value(kind, key), default=str, ensure_ascii=False)))
+    return digest(json.loads(json.dumps(value, default=str, ensure_ascii=False)))
+
+
+def _pinned_work_hash(key, value):
+    # A book title/abstract change still requires review. Activity of another
+    # edition does not change what a pinned passage on this edition says.
+    return digest(["work-with-revision-v1", str(key), value["title"], value["abstract"]])
+
+
+def _valid_hashes(kind, key, value):
+    current = {_fingerprint(value)}
+    if kind == "work" and value is not None:
+        current.add(_pinned_work_hash(key, value))
+    return current
+
+
+def general_work_links(rows):
+    """Existing broad work references keep their original meaning until re-reviewed."""
+    works = rows.filter(source_type="work")
+    pinned = [_pinned_work_hash(row["pk"], row) for row in m.Work.objects.filter(
+        pk__in=works.values("source_id")).values("pk", "title", "abstract")]
+    return works.exclude(source_hash__in=pinned)
+
+
+def source_hash(kind, key):
+    return _fingerprint(source_value(kind, key))
+
+
+def _unavailable_revisions(revisions):
+    """Keep never-published editorial inputs separate from retired public sources."""
+    from django.db.models import Q
+    from catalog.services.publication_eligibility import active_document_revision_q, current_retrieval_source_q
+    from catalog.services.semantic_search import viewer_access_statuses
+    current = m.DocumentRevision.objects.filter(
+        active_document_revision_q(revision_prefix=""),
+        current_retrieval_source_q(asset_prefix="asset", access_statuses=viewer_access_statuses(authenticated=True)))
+    published = m.CatalogPublicationRevision.objects.filter(
+        status__in=["active", "superseded", "withdrawn"], fulltext_ready=True).values("document_revision_id")
+    return revisions.filter(Q(is_active=False) | Q(pk__in=published) | Q(asset__edition__state="withdrawn")
+                            ).exclude(pk__in=current.values("pk"))
+
+
+def _usable(kind, value, key):
+    # Reprojecting a page must not silently re-authorize a retired source.
+    if value is None:
+        return False
+    if kind == "document_revision":
+        return value["is_active"] and not _unavailable_revisions(m.DocumentRevision.objects.filter(pk=key)).exists()
+    if kind == "anchor":
+        if value["validation"] != "verified_text":
+            return False
+        from catalog.services.knowledge_sources import locator_payload
+        try:
+            locator_payload(m.EvidenceAnchor.objects.select_related(
+                "document_revision__asset__edition").get(pk=key))
+        except (m.EvidenceAnchor.DoesNotExist, ValidationError):
+            return False
+    if kind == "assertion":
+        for source in value["sources"]:
+            if not source["document_revision_id"]:
+                continue
+            revision = m.DocumentRevision.objects.filter(pk=source["document_revision_id"])
+            if source["edition_id"]:
+                revision = revision.filter(asset__edition_id=source["edition_id"])
+            if source["work_id"]:
+                revision = revision.filter(asset__edition__work_id=source["work_id"])
+            if not revision.exists():
+                return False
+    return kind not in {"assertion", "knowledge_page"} or value["status"] not in {"withdrawn", "superseded"}
 
 
 def revision_evidence_hashes(key):
@@ -96,7 +164,7 @@ def revision_evidence_hashes(key):
     return {digest(value), *[digest({**value, "structure_hash": h}) for h in [None, *structures]]}
 
 
-def reference_sources(ref):
+def reference_sources(ref, *, general_works=None):
     kind, key = ref.get("type"), ref.get("id")
     if kind == "node":
         kind = "knowledge_node"
@@ -109,6 +177,8 @@ def reference_sources(ref):
         return []
     key = UUID(str(key))
     result = [(kind, key)]
+    if kind == "work" and general_works is not None:
+        general_works.add(key)
     if kind == "assertion":
         statement = m.Assertion.objects.filter(pk=key).first()
         if statement is None:
@@ -117,6 +187,8 @@ def reference_sources(ref):
         for source in statement.sources.all():
             if source.work_id:
                 result.append(("work", source.work_id))
+                if general_works is not None and not source.document_revision_id:
+                    general_works.add(source.work_id)
             if source.document_revision_id:
                 result.append(("document_revision", source.document_revision_id))
         for anchor in m.EvidenceAnchor.objects.filter(assertion_links__assertion=statement):
@@ -129,13 +201,49 @@ def reference_sources(ref):
 
 
 def block_dependency_state(page, block_id):
-    """Read-time freshness gate; a partial source set never certifies a synthesis."""
-    dependencies = list(page.dependencies.filter(block_id=block_id))
-    if not dependencies:
-        return {"eligible": False, "reason": "dependency_missing"}
-    for dependency in dependencies:
-        if dependency.stale or source_hash(dependency.source_type, dependency.source_id) != dependency.source_hash:
-            return {"eligible": False, "reason": "dependency_stale"}
+    """Check the reachable sources even before the change event is delivered.
+
+    A page reference names the whole page. Cyclic links remain navigable but
+    cannot certify each other. Visibility is checked separately by the caller.
+    """
+    missing = {"eligible": False, "reason": "dependency_missing"}
+    stale = {"eligible": False, "reason": "dependency_stale"}
+    active, done = set(), set()
+    hashes, linked_pages = {}, {}
+    stack = [(page.pk, page.dependencies.filter(block_id=block_id))]
+    while stack:
+        current, rows = stack.pop()
+        if rows is None:
+            active.remove(current)
+            done.add(current)
+            continue
+        if current in done:
+            continue
+        if current in active:
+            return stale
+        if not rows:
+            return missing
+        active.add(current)
+        stack.append((current, None))
+        for dependency in rows:
+            kind, key = pair = (dependency.source_type, dependency.source_id)
+            if dependency.stale:
+                return stale
+            if pair not in hashes:
+                value = source_value(kind, key)
+                if not _usable(kind, value, key):
+                    return stale
+                hashes[pair] = _valid_hashes(kind, key, value)
+                if kind == "knowledge_page":
+                    linked = list(m.KnowledgeBlockDependency.objects.filter(page_id=key))
+                    expected = {str(b["id"]) for b in value["blocks"]}
+                    if not expected or {str(r.block_id) for r in linked} != expected:
+                        return missing
+                    linked_pages[key] = linked
+            if dependency.source_hash not in hashes[pair]:
+                return stale
+            if kind == "knowledge_page" and key not in done:
+                stack.append((key, linked_pages[key]))
     return {"eligible": True, "reason": "current"}
 
 
@@ -144,29 +252,43 @@ def sync_dependencies(page, blocks=None, *, changed_blocks=None):
     """Rebuild this page only; removed references are disposable projection rows."""
     blocks = page_content(page)[0] if blocks is None else blocks
     from catalog.services.editorial_blocks import block_references
-    rows, seen, hashes = [], set(), {}
+    rows, seen, hashes, owners = [], set(), {}, {}
     retained = {(str(r.block_id), r.source_type, r.source_id): r for r in page.dependencies.all()}
     for block in blocks:
-        refs = block_references(block)
+        general = set()
+        links = [pair for ref in block_references(block)
+                 for pair in reference_sources(ref, general_works=general)]
         if page.work_id:
-            refs = [*refs, {"type": "work", "id": str(page.work_id)}]
+            links.append(("work", page.work_id))
         if page.entity_id:
-            refs = [*refs, {"type": "entity", "id": str(page.entity_id)}]
-        for ref in refs:
-            for kind, key in reference_sources(ref):
-                identity = (str(block["id"]), kind, key)
-                if identity in seen:
-                    continue
-                seen.add(identity)
-                old = retained.get(identity) if changed_blocks is not None and str(block["id"]) not in changed_blocks else None
-                if not old and (kind, key) not in hashes:
-                    hashes[kind, key] = source_hash(kind, key)
-                rows.append(m.KnowledgeBlockDependency(page=page, block_id=block["id"], source_type=kind,
-                    source_id=key, source_hash=old.source_hash if old else hashes[kind, key], stale=old.stale if old else False))
+            links.append(("entity", page.entity_id))
+        revisions = {key for kind,key in links if kind == "document_revision"}
+        if revisions and any(kind == "work" for kind,_ in links):
+            missing = revisions - owners.keys()
+            if missing:
+                owners.update(m.DocumentRevision.objects.filter(pk__in=missing)
+                              .values_list("pk", "asset__edition__work_id"))
+        pinned = {owners.get(key) for key in revisions} - general
+        for kind, key in links:
+            identity = (str(block["id"]), kind, key)
+            if identity in seen:
+                continue
+            seen.add(identity)
+            old = retained.get(identity) if changed_blocks is not None and str(block["id"]) not in changed_blocks else None
+            narrow = kind == "work" and key in pinned
+            cache = (kind, key, narrow)
+            if not old and cache not in hashes:
+                value = source_value(kind, key)
+                stamp = _pinned_work_hash(key, value) if narrow and value else _fingerprint(value)
+                hashes[cache] = (stamp, not _usable(kind, value, key))
+            rows.append(m.KnowledgeBlockDependency(page=page, block_id=block["id"], source_type=kind,
+                source_id=key, source_hash=old.source_hash if old else hashes[cache][0],
+                stale=old.stale if old else hashes[cache][1]))
     page.dependencies.all().delete()
     m.KnowledgeBlockDependency.objects.bulk_create(rows)
 
 
+@transaction.atomic
 def invalidate_source(kind, key):
     """Called by the existing canonical change coordinator, without model work."""
     targets = [(kind, key)]
@@ -185,21 +307,44 @@ def invalidate_source(kind, key):
             work = m.DocumentRevision.objects.filter(pk=key).values_list("asset__edition__work_id", flat=True).first()
         if work:
             targets.append(("work", work))
+    affected = set()
+    # Activation and withdrawal emit a work event. An anchor-only citation has
+    # no work dependency and the old file can still have an active revision.
+    works = {source_id for source_type, source_id in targets if source_type == "work"}
+    if works:
+        lost = _unavailable_revisions(m.DocumentRevision.objects.filter(asset__edition__work_id__in=works))
+        retired = m.KnowledgeBlockDependency.objects.filter(
+            source_type="document_revision", source_id__in=lost.values("pk"), stale=False)
+        affected.update(retired.values_list("page_id", flat=True))
+        retired.update(stale=True)
     for source_type, source_id in targets:
         if not m.KnowledgeBlockDependency.objects.filter(source_type=source_type, source_id=source_id).exists():
             continue
-        current = source_hash(source_type, source_id)
-        if source_type == "document_revision":
+        value = source_value(source_type, source_id)
+        current = _fingerprint(value)
+        usable = _usable(source_type, value, source_id)
+        if source_type == "document_revision" and usable:
             # Normalize the old structure-sensitive projection, never accepting
             # a changed text checksum or a withdrawn/inactive revision.
             m.KnowledgeBlockDependency.objects.filter(source_type=source_type, source_id=source_id,
                 source_hash__in=revision_evidence_hashes(source_id)).update(source_hash=current, stale=False)
-        changed = m.KnowledgeBlockDependency.objects.filter(source_type=source_type, source_id=source_id, stale=False).exclude(source_hash=current)
-        page_ids = list(changed.values_list("page_id", flat=True).distinct())
+        changed = m.KnowledgeBlockDependency.objects.filter(source_type=source_type, source_id=source_id, stale=False)
+        if usable:
+            changed = changed.exclude(source_hash__in=_valid_hashes(source_type, source_id, value))
+        affected.update(changed.values_list("page_id", flat=True))
         changed.update(stale=True)
-        if page_ids:
-            from catalog.services.knowledge_compilation import request_page_refresh
-            request_page_refresh(page_ids)
+    # A withdrawn assertion can leave the referencing page's own text unchanged.
+    # Follow the reverse index, marking only blocks that use the affected page.
+    frontier = affected.copy()
+    while frontier:
+        links = m.KnowledgeBlockDependency.objects.filter(source_type="knowledge_page",
+            source_id__in=frontier, stale=False)
+        frontier = set(links.values_list("page_id", flat=True)) - affected
+        links.update(stale=True)
+        affected.update(frontier)
+    if affected:
+        from catalog.services.knowledge_compilation import request_page_refresh
+        request_page_refresh(sorted(affected))
 
 
 def page_directory(actor, *, query="", kind="", state="", offset=0, limit=30):
@@ -238,8 +383,14 @@ def page_workspace(page, actor):
     dependencies = list(page.dependencies.values("block_id", "source_type", "source_id", "source_hash", "stale"))
     # This also catches an older producer that has not emitted a canonical event yet.
     for row in dependencies:
-        row["stale"] = (row["source_hash"] not in revision_evidence_hashes(row["source_id"]) if row["source_type"] == "document_revision"
-            else row["stale"] or row["source_hash"] != source_hash(row["source_type"], row["source_id"]))
+        kind, key = row["source_type"], row["source_id"]
+        if kind == "knowledge_page":
+            row["stale"] |= not block_dependency_state(page, row["block_id"])["eligible"]
+        else:
+            value = source_value(kind, key)
+            row["stale"] |= not _usable(kind, value, key) or (
+                row["source_hash"] not in revision_evidence_hashes(key) if kind == "document_revision"
+                else row["source_hash"] not in _valid_hashes(kind, key, value))
     links = m.KnowledgeBlockDependency.objects.filter(source_type="knowledge_page", source_id=page.pk).select_related("page")
     revisions = m.EditorialRevision.objects.filter(target_type="knowledge_page", target_id=page.pk).order_by("-revision")[:20]
     data.update({"kind": page.entity.kind if page.entity_id else "work" if page.work_id else "special",

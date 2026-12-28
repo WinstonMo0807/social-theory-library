@@ -38,7 +38,6 @@ def prime_assertion_visibility(statements, visibility):
     The dictionary is valid for this read only. Callers still use
     assertion_public, and create a fresh dictionary after any model call.
     """
-    from django.db.models import F
     sources = [s for statement in statements for s in statement.retrieval_sources]
     participants = [p for statement in statements for p in statement.retrieval_participants]
     identities = {s.attribution_id for s in sources if s.attribution_id} | {p.entity_id for p in participants if p.entity_id}
@@ -68,13 +67,21 @@ def prime_assertion_visibility(statements, visibility):
     editions = {p.edition_id for p in participants if p.edition_id and ("edition", p.edition_id) not in visibility}
     published_editions = set(public_editions().filter(pk__in=editions).values_list("pk", flat=True))
     visibility.update((("edition", key), key in published_editions) for key in editions)
-    pairs = {(s.edition_id, s.document_revision_id) for s in sources if s.document_revision_id}
-    pairs = {pair for pair in pairs if ("source", pair) not in visibility}
-    fulltext = set(public_editions(require_fulltext=True).filter(pk__in={e for e, _ in pairs}).values_list("pk", flat=True))
-    revisions = set(m.CatalogPublicationRevision.objects.filter(document_revision_id__in={r for _, r in pairs},
-        reader_asset_id=F("document_revision__asset_id"), status__in=["active", "superseded"], fulltext_ready=True)
-        .values_list("document_revision_id", flat=True))
-    visibility.update((("source", pair), pair[0] in fulltext and pair[1] in revisions) for pair in pairs)
+    keys = {(s.edition_id, s.document_revision_id, s.work_id) for s in sources if s.document_revision_id}
+    keys = {key for key in keys if ("source", key) not in visibility}
+    published = {(ed, rev): work for ed, rev, work in _published_sources().filter(
+        document_revision_id__in={key[1] for key in keys}).values_list("edition_id", "document_revision_id", "edition__work_id")}
+    for ed, rev, work in keys:
+        visibility["source", (ed, rev, work)] = (ed, rev) in published and (not work or published[ed, rev] == work)
+
+
+def _published_sources():
+    """Historical publication requires one matching edition, asset and revision."""
+    from django.db.models import F
+    return m.CatalogPublicationRevision.objects.filter(
+        edition_id__in=public_editions(require_fulltext=True).values("pk"),
+        edition_id=F("reader_asset__edition_id"), reader_asset_id=F("document_revision__asset_id"),
+        status__in=["active", "superseded"], fulltext_ready=True)
 
 
 def assertion_public(statement, *, visibility=None):
@@ -97,10 +104,10 @@ def assertion_public(statement, *, visibility=None):
         if source.attribution_id and not visible("entity", source.attribution_id,
                 lambda: public_entities().filter(pk=canonical_entity(source.attribution).pk).exists()):
             return False
-        if source.document_revision_id and not visible("source", (source.edition_id, source.document_revision_id),
-                lambda: public_editions(require_fulltext=True).filter(pk=source.edition_id).exists()
-                and m.CatalogPublicationRevision.objects.filter(document_revision=source.document_revision,
-                    reader_asset_id=source.document_revision.asset_id, status__in=["active", "superseded"], fulltext_ready=True).exists()):
+        if source.document_revision_id and not visible("source", (source.edition_id, source.document_revision_id, source.work_id),
+                lambda: _published_sources().filter(edition_id=source.edition_id,
+                    document_revision_id=source.document_revision_id,
+                    **({"edition__work_id": source.work_id} if source.work_id else {})).exists()):
             return False
         if not source.document_revision_id and source.work_id and not visible("work", source.work_id,
                 lambda: public_editions().filter(work_id=source.work_id).exists()):
@@ -190,6 +197,79 @@ def publish_reviewed_identity(entity, actor):
     entity.save(update_fields=["status", "updated_at"])
 
 
+def _reader_access(actor):
+    from catalog.services.semantic_search import viewer_access_statuses
+    return viewer_access_statuses(authenticated=bool(actor and actor.is_authenticated and actor.is_active))
+
+
+def _current_anchors(ids, actor):
+    from catalog.services.retrieval.locators import current_source_locators
+    keys = {str(key) for key in ids}
+    if not keys:
+        return True
+    try:
+        return keys == set(current_source_locators([{"anchor_id": key} for key in keys], _reader_access(actor)))
+    except ValidationError:
+        # A damaged multi-page citation disqualifies the block, not its neighbours.
+        return False
+
+
+def _current_statement(statement, actor):
+    from catalog.services.publication_eligibility import active_document_revision_q, current_retrieval_source_q
+    if statement.status != "published" or not assertion_public(statement):
+        return False
+    sources = statement.sources.filter(document_revision__isnull=False)
+    if sources.exclude(active_document_revision_q(revision_prefix="document_revision"),
+                       current_retrieval_source_q(asset_prefix="document_revision__asset",
+                                                  access_statuses=_reader_access(actor))).exists():
+        return False
+    return _current_anchors(statement.evidence.values_list("anchor_id", flat=True), actor)
+
+
+def _current_page_evidence(page_id, root_id, checked, actor):
+    """Follow published evidence only. Workspace dependencies may already reflect a later draft.
+
+    A whole-page citation does not identify a safe subset if one of its sources
+    has gone away. A separate block on the citing page can still stand alone.
+    The caller has already checked visibility of the first page.
+    """
+    from catalog.services.editorial_blocks import block_references, resolve_target
+    active = {str(root_id)}
+    pending = [(str(page_id), False)]
+    while pending:
+        key, leaving = pending.pop()
+        if leaving:
+            active.remove(key)
+            checked.add(key)
+            continue
+        if key in active:
+            return False
+        if key in checked:
+            continue
+        blocks = m.KnowledgePage.objects.filter(pk=key, status="published").values_list(
+            "body_blocks", flat=True).first()
+        if not blocks:
+            return False
+        active.add(key)
+        pending.append((key, True))
+        for block in blocks:
+            for ref in block_references(block):
+                if ref["type"] == "assertion":
+                    statement = m.Assertion.objects.filter(pk=ref["id"], status="published").first()
+                    if not statement or not _current_statement(statement, actor):
+                        return False
+                    continue
+                if ref["type"] == "anchor" and not _current_anchors([ref["id"]], actor):
+                    return False
+                try:
+                    resolve_target(ref, public=True)
+                except Http404:
+                    return False
+                if ref["type"] == "knowledge_page":
+                    pending.append((str(ref["id"]), False))
+    return True
+
+
 def page_data(page, actor, *, draft=False):
     if draft:
         require_editor(actor)
@@ -203,6 +283,7 @@ def page_data(page, actor, *, draft=False):
         revision = m.EditorialRevision.objects.filter(target_type="knowledge_page", target_id=page.pk, status="published").order_by("-revision").first()
     assertions, anchors, references, visible = {}, {}, {}, []
     from catalog.services.editorial_blocks import block_references
+    checked = set()
     for block in blocks:
         keep = True
         block_assertions, block_anchors, block_sources = {}, {}, {}
@@ -218,13 +299,20 @@ def page_data(page, actor, *, draft=False):
                 else:
                     keep = False
                     break
+            if not draft and ref["type"] == "knowledge_page" and not _current_page_evidence(
+                    ref["id"], page.pk, checked, actor):
+                keep = False
+                break
             if ref.get("type") == "assertion":
                 statement = get_object_or_404(m.Assertion, pk=ref["id"])
-                if not draft and not assertion_public(statement):
+                if not draft and not _current_statement(statement, actor):
                     keep = False
                     break
                 block_assertions[ref["id"]] = assertion_data(statement, actor, draft=draft)
             if ref.get("type") == "anchor":
+                if not draft and not _current_anchors([ref["id"]], actor):
+                    keep = False
+                    break
                 anchor = get_object_or_404(m.EvidenceAnchor, pk=ref["id"])
                 value = {"anchor_id": str(anchor.pk)}
                 if actor and actor.is_authenticated:
@@ -266,16 +354,20 @@ def validate_page_publication(page, actor):
     if page.work_id and not public_editions().filter(work_id=page.work_id).exists():
         raise ValidationError("作品未公开，不能发布对应知识页。")
     from catalog.services.editorial_blocks import block_references, resolve_target
+    checked = set()
     for block in page.body_blocks:
         for ref in block_references(block):
             if ref["type"] == "assertion":
                 statement = get_object_or_404(m.Assertion,pk=ref["id"])
-                if not assertion_public(statement):
+                if not _current_statement(statement, actor):
                     raise ValidationError("知识页引用包含未发布或来源已撤回的陈述。")
             elif ref["type"] == "anchor":
-                require_revision_access(get_object_or_404(m.EvidenceAnchor,pk=ref["id"]).document_revision, actor)
+                if not _current_anchors([ref["id"]], actor):
+                    raise ValidationError("知识页所引原文已失效，请重新核引。")
             else:
                 resolve_target(ref,public=True)
+                if ref["type"] == "knowledge_page" and not _current_page_evidence(ref["id"], page.pk, checked, actor):
+                    raise ValidationError("被引用的知识页存在失效依据或循环引用，请重新核引。")
 
 
 @transaction.atomic
@@ -309,6 +401,8 @@ def publish_page(page_id, revision_id, actor):
         for ref in block.get("references", []):
             if ref.get("type") == "assertion":
                 statement = get_object_or_404(m.Assertion.objects.select_for_update(), pk=ref["id"])
+                if statement.status in {"withdrawn", "superseded"}:
+                    raise ValidationError("该陈述已撤回或已被修订取代，请更新引用后再发布。")
                 # Only an applied human-reviewed item may enter publication.
                 reviewed = m.ChangeItem.objects.filter(application__id=str(statement.pk), decision="accepted")
                 legacy_confirmed = statement.status == "published" and statement.origin.get("human_confirmation_preserved")

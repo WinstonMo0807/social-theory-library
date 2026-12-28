@@ -1,0 +1,256 @@
+{
+  "works": 57,
+  "editions": 58,
+  "full_standard": 1,
+  "standard_mapped": 640,
+  "public": 11,
+  "current_rows": 150573,
+  "indexed": 150562,
+  "prior_pages": 23462,
+  "prior_nonspace": 17720873,
+  "pending": 11,
+  "basic_only": 51,
+  "verified_positions": 18,
+  "curated": 0,
+  "published": false,
+  "matrix": {
+    "S0": {
+      "state": "ran_ungraded",
+      "editions": 58,
+      "score": null
+    },
+    "S1": {
+      "state": "no_approved_material",
+      "editions": 58,
+      "score": null
+    },
+    "W0": {
+      "state": "incomplete_index",
+      "editions": 1,
+      "score": null
+    },
+    "W1": {
+      "state": "incomplete_index",
+      "editions": 1,
+      "score": null
+    }
+  },
+  "runtime": {
+    "S0": {
+      "n": 16,
+      "p50_p95": [
+        6121.59,
+        10474.84
+      ],
+      "scored": 512,
+      "windows": 512,
+      "inference": 48,
+      "validated": 320,
+      "warnings": 0
+    },
+    "SM": {
+      "n": 5,
+      "p50_p95": [
+        1071.06,
+        3127.84
+      ],
+      "scored": 160,
+      "windows": 160,
+      "inference": 5,
+      "validated": 100,
+      "warnings": 0
+    }
+  },
+  "exact_20": 58,
+  "literal_ms": [
+    96.38,
+    153.41
+  ],
+  "keyword_20": 41,
+  "rechecked": 916,
+  "effects": {
+    "changed": [
+      "family-6"
+    ],
+    "retained": 11,
+    "withdrawn": [
+      "method-3",
+      "method-4"
+    ],
+    "corrected": [
+      "family-3",
+      "family-4"
+    ],
+    "public_hidden": [
+      "family-1",
+      "family-6",
+      "family-7"
+    ],
+    "old_hits": 40,
+    "new_hits": 40,
+    "added_ranks": [
+      4,
+      7,
+      9,
+      11,
+      25,
+      29,
+      30,
+      37,
+      38,
+      39
+    ],
+    "references": 25,
+    "source_positions": 18
+  },
+  "entered": 10,
+  "displaced": 10,
+  "entered_top20": 4,
+  "samples": 16,
+  "host_minmax": {
+    "memory": [
+      23294935040,
+      23713071104
+    ],
+    "swap": [
+      20197471683,
+      21481190851
+    ],
+    "cpu": [
+      40.0,
+      69.4
+    ],
+    "gpu": [
+      0,
+      61
+    ]
+  },
+  "swap_delta": 1283719168,
+  "expert_grades": null,
+  "minutes": null,
+  "method": "Local engineering check. 16 catalogue-first questions from the implementer, no independent grades. SM uses S0 recall and re-runs ranking only on trigger.",
+  "unit_ms": "median and nearest-rank p95",
+  "draft_passages": 12,
+  "before": {
+    "24": {
+      "short": 247,
+      "misordered": 168,
+      "lost_first_path": 1
+    },
+    "32": {
+      "short": 247,
+      "misordered": 168,
+      "lost_first_path": 1
+    }
+  },
+  "after": {
+    "24": {
+      "short": 0,
+      "misordered": 0,
+      "lost_first_path": 0
+    },
+    "32": {
+      "short": 0,
+      "misordered": 0,
+      "lost_first_path": 0
+    }
+  },
+  "client": {
+    "cases": {
+      "shelf": [
+        58,
+        0,
+        12
+      ],
+      "query": [
+        58,
+        20,
+        2
+      ],
+      "pair": [
+        58,
+        20,
+        0
+      ],
+      "one": [
+        58,
+        20,
+        0
+      ]
+    },
+    "reader": 18,
+    "external": 18
+  },
+  "profile_trace": [
+    {
+      "rank": {
+        "candidate_limit": 120,
+        "rerank_limit": 12,
+        "selected": 12,
+        "scored": 12,
+        "windows_reserved": 32,
+        "windows_executed": 12
+      },
+      "elapsed": {
+        "recall_ms": 3250,
+        "knowledge_graph_ms": 0,
+        "source_validation_ms": 56,
+        "ranking_ms": 245,
+        "final_validation_locators_ms": 218,
+        "total_ms": 3768
+      },
+      "graph": "disabled",
+      "admitted": 120,
+      "scope_count": 58
+    },
+    {
+      "rank": {
+        "candidate_limit": 120,
+        "rerank_limit": 12,
+        "selected": 12,
+        "scored": 12,
+        "windows_reserved": 32,
+        "windows_executed": 12
+      },
+      "elapsed": {
+        "recall_ms": 1033,
+        "knowledge_graph_ms": 5,
+        "source_validation_ms": 96,
+        "ranking_ms": 240,
+        "final_validation_locators_ms": 154,
+        "total_ms": 1528
+      },
+      "graph": "no_evidence",
+      "admitted": 120,
+      "scope_count": 58
+    },
+    {
+      "rank": {
+        "candidate_limit": 120,
+        "rerank_limit": 24,
+        "selected": 24,
+        "scored": 24,
+        "windows_reserved": 32,
+        "windows_executed": 24
+      },
+      "elapsed": {
+        "recall_ms": 1053,
+        "knowledge_graph_ms": 2,
+        "source_validation_ms": 97,
+        "ranking_ms": 240,
+        "final_validation_locators_ms": 161,
+        "total_ms": 1552
+      },
+      "graph": "no_evidence",
+      "admitted": 120,
+      "scope_count": 58
+    }
+  ],
+  "wide_100_additional": 0,
+  "per_query_normalization_additional": 0,
+  "official_gain": null,
+  "cutover_net_memory": null,
+  "actual_standard_online": false,
+  "ui_login": false,
+  "installed": false
+}

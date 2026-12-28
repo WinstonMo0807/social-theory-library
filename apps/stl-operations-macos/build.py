@@ -21,7 +21,13 @@ parser.add_argument(
     type=Path,
     help="Prepare dated reports in this Mac runtime’s private data directory.",
 )
+parser.add_argument(
+    "--serial-review", action="store_true",
+    help="Build a non-optimized local validation bundle one Swift source file at a time.",
+)
 args = parser.parse_args()
+if args.serial_review and args.records_dir:
+    parser.error("Local review bundles do not install runtime records.")
 app = args.output.resolve()
 if app.exists():
     raise SystemExit("目标已存在，请另选输出目录。")
@@ -62,19 +68,90 @@ with tempfile.TemporaryDirectory(dir=app.parent) as directory:
             destination = api / source.relative_to(src / "api")
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination)
+    # Keep the pinned runtime and copy only the pilot read-side helpers.
+    for module in ("research_review", "exact_reading", "wiki_match", "academic_exact", "word_survey", "scholarly_context",
+                   "context_dossiers", "context_names", "source_reading", "speech_evidence", "speech_links",
+                   "speaker_index", "speaker_choice", "report_wiki", "argument_reading",
+                   "discourse_reading", "discourse_notes", "wording_passages", "reading_extent",
+                   "edition_proofs", "page_witness", "chapter_map", "chapter_reading",
+                   "chapter_revisit", "chapter_notes", "clause_review", "chapter_graph", "chapter_gap",
+                   "argument_return", "term_navigation", "section_recall", "chapter_routes",
+                   "comparison_reading", "continuous_reading", "continuous_notes", "continuous_focus",
+                   "continuous_review", "continuous_links", "quotation_scope", "continuous_clauses",
+                   "reported_passages", "report_origin", "report_book", "report_introduction", "report_backlinks",
+                   "report_margin", "chapter_sequence", "chapter_dialogue", "chapter_questions",
+                   "reading_queue", "reading_progress", "definition_reading",
+                   "argument_transitions", "argument_evidence", "transition_locations", "chapter_inquiry",
+                   "correction_impact", "inquiry_locations", "attribution_scope", "quote_continuation",
+                   "ordered_compilation", "ordered_recall", "ordered_review", "review_cues", "claim_witness",
+                   "argument_ranges", "argument_paths", "argument_roles", "argument_comparison", "chapter_lookups",
+                   "section_notebook", "chapter_threads", "chapter_passages", "route_documents",
+                   "chapter_supplement", "ordered_wiki",
+                   "reading_routes", "route_search", "excerpt_windows", "excerpt_readback",
+                   "reading_dependencies", "parallel_reading", "correction_history", "citation_changes"):
+        relative = Path("catalog/services/retrieval") / (module + ".py")
+        shutil.copy2(root / "api" / relative, api / relative)
+    for module in ("reading_context", "context_reread", "context_backlinks", "book_compilation",
+                   "compilation_receipts", "compilation_intake", "subscription_review", "book_review", "selected_notebook", "context_retry", "context_changes", "context_review",
+                   "reading_markers", "marker_comparison", "marker_layout", "reading_gaps",
+                   "scan_layout", "scan_queue", "scan_worklist", "source_use_impact", "worksheet_sources",
+                   "selection_readings", "result_readings", "unseen_sources", "work_mentions", "edition_labels",
+                   "worksheet_review", "worksheet_evidence", "repeat_review", "pending_context", "chapter_qualifiers", "source_neighbours",
+                   "chapter_followups", "reading_interruptions", "reading_register", "reading_attribution",
+                   "reading_sections", "reading_passages", "chapter_arguments", "argument_steps", "argument_history",
+                   "book_revisit", "book_wording", "wording_inventory", "sentence_uses", "scope_evidence", "increment_review",
+                   "scan_excerpts", "scan_dependencies", "reading_alternatives", "reading_terms", "reading_echoes"):
+        relative = Path("catalog/services/research") / (module + ".py")
+        shutil.copy2(root / "api" / relative, api / relative)
+    for module in ("academic_links", "academic_reading", "academic_wiki", "academic_units", "academic_notebook"):
+        relative = Path("catalog/services") / (module + ".py")
+        shutil.copy2(root / "api" / relative, api / relative)
+    shutil.copy2(root / "api/reading/academic_reference.py", api / "reading")
     shutil.copy2(api / "catalog/services/operations_host.py", resources)
     shutil.copy2(root / "api/distribution/intelligent_budget.py", resources / "ops_meter.py")
     shutil.copy2(root / "api/distribution/intelligent_monitor.py", resources)
-    for filename in ("host.py", "bridge.py", "monitor.py"):
+    for filename in ("host.py", "bridge.py", "monitor.py", "weknora_control.py", "research_desk.py", "survey_desk.py", "compilation_status.py", "reading_conditions.py", "blind_review.py", "context_desk.py", "voice_review.py", "discourse_desk.py", "wording_desk.py", "edition_desk.py"):
         shutil.copy2(src / filename, resources)
+    shutil.copy2(src / "proof_desk.py", resources)
+    shutil.copy2(src / "chapter_desk.py", resources)
+    shutil.copy2(src / "chapter_catalog.py", resources)
+    shutil.copy2(src / "ordered_desk.py", resources)
+    shutil.copy2(src / "book_review_desk.py", resources)
+    shutil.copy2(src / "increment_desk.py", resources)
+    shutil.copy2(src / "evidence_notes_desk.py", resources)
+    shutil.copy2(src / "marker_review.py", resources)
+    shutil.copy2(src / "scan_followup.py", resources)
+    shutil.copy2(src / "scan_page_desk.py", resources)
+    shutil.copy2(src / "scan_preview.py", resources)
+    shutil.copy2(src / "selection_desk.py", resources)
+    shutil.copy2(src / "work_trace_desk.py", resources)
+    shutil.copy2(src / "wiki_review_desk.py", resources)
+    shutil.copy2(src / "wiki_increment_desk.py", resources)
+    shutil.copy2(src / "repeat_desk.py", resources)
+    shutil.copy2(src / "ordered_units_desk.py", resources)
+    shutil.copy2(src / "route_desk.py", resources)
+    shutil.copy2(src / "compiled_sources_desk.py", resources)
+    shutil.copy2(src / "argument_ranges_desk.py", resources)
+    shutil.copy2(src / "chapter_lookup_desk.py", resources)
+    shutil.copy2(src / "section_notebook_desk.py", resources)
+    shutil.copy2(src / "chapter_thread_desk.py", resources)
+    shutil.copy2(src / "chapter_passage_desk.py", resources)
+    shutil.copy2(src / "unit_judgment.py", resources)
+    shutil.copy2(src / "transition_desk.py", resources)
+    shutil.copy2(src / "inquiry_desk.py", resources)
+    shutil.copy2(src / "voice_scope_desk.py", resources)
+    shutil.copy2(src / "continuous_desk.py", resources)
+    shutil.copy2(src / "passage_desk.py", resources)
+    shutil.copy2(src / "sequence_desk.py", resources)
+    shutil.copy2(src / "return_desk.py", resources)
     plist = dict(
         CFBundleIdentifier="com.winston.stl.operations.mac",
         CFBundleName="书库运行台",
         CFBundleDisplayName="书库运行台",
         CFBundleExecutable="STLOperations",
         CFBundlePackageType="APPL",
-        CFBundleShortVersionString="1.5",
-        CFBundleVersion="6",
+        CFBundleShortVersionString="1.6",
+        CFBundleVersion="7",
         CFBundleDevelopmentRegion="zh_CN",
         CFBundleLocalizations=["zh_CN"],
         CFBundleIconFile="Operations",
@@ -83,6 +160,8 @@ with tempfile.TemporaryDirectory(dir=app.parent) as directory:
         NSPrincipalClass="NSApplication",
         LSApplicationCategoryType="public.app-category.utilities",
     )
+    if args.serial_review:
+        plist["STLSerialReview"] = True
     (contents / "Info.plist").write_bytes(plistlib.dumps(plist))
     cmd = [
         "xcrun",
@@ -91,9 +170,11 @@ with tempfile.TemporaryDirectory(dir=app.parent) as directory:
         "5",
         "-target",
         os.uname().machine + "-apple-macos14.0",
-        "-O",
-        "-whole-module-optimization",
     ]
+    if args.serial_review:
+        cmd += ["-Onone", "-j", "1", "-disable-batch-mode", "-num-threads", "1"]
+    else:
+        cmd += ["-O", "-whole-module-optimization"]
     subprocess.run(
         cmd
         + [str(f) for f in sorted((src / "Sources").glob("*.swift"))]
