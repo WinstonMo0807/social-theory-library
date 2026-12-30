@@ -45,6 +45,7 @@ from .ai_metadata import metadata_candidates_from_ai
 from .candidate_store import persist_metadata_candidates
 from .catalog_reconciliation import effective_catalog_reconciliation, find_catalog_match, normalize_doi, normalize_isbn
 from .extract import extract_native_pages, ocr_required_page_indexes, persist_pages
+from .ocr_detection import OCR_DETECTION_VERSION, auto_excluded_indexes
 from .files import (
     canonical_pdf_filename,
     is_pdf,
@@ -849,13 +850,22 @@ def _run_staged_file_pipeline(item: UploadItem, source_path: Path) -> UploadItem
     with processing_attempt(item, "asset"):
         original = _copy_asset(item, edition, Asset.Kind.ORIGINAL, item.source_filename)
         normalized = _copy_asset(item, edition, Asset.Kind.NORMALIZED, Path(item.source_filename).stem + ".pdf")
-    if document_asset_is_published(normalized):
+    if normalized.is_current or document_asset_is_published(normalized):
         # A delayed retry must never reparse an adopted historical snapshot.
         set_stage(item, UploadItem.Status.READY, 100)
         return item
     with processing_attempt(item, "text_extraction", reuse_completed=False) as attempt:
         pages, _ = extract_native_pages(source_path)
         detected = ocr_required_page_indexes(pages)
+        strategy = item.batch.ocr_strategy
+        targets = detected
+        decision = "required" if detected else "not_required"
+        if strategy == UploadBatch.OcrStrategy.SKIP:
+            targets = []
+            decision = "skipped" if detected else "not_required"
+        elif strategy == UploadBatch.OcrStrategy.FORCE:
+            targets = [page.index for page in pages]
+            decision = "forced"
         reasons: dict[str, int] = {}
         for page in pages:
             for reason in page.ocr_reasons:
@@ -867,15 +877,16 @@ def _run_staged_file_pipeline(item: UploadItem, source_path: Path) -> UploadItem
             if current.status in {UploadItem.Status.DELETED, UploadItem.Status.WITHDRAWN} or current.dispatch_task_id != item.dispatch_task_id:
                 raise ProcessingCancelled("文件任务已停止。")
             normalized = Asset.objects.select_for_update(nowait=True).get(pk=normalized.pk)
-            if not document_asset_is_published(normalized):
+            if not normalized.is_current and not document_asset_is_published(normalized):
                 persist_pages(normalized, pages)
                 normalized.page_count = len(pages)
-                normalized.extraction_method = "ocr_disabled" if detected else "embedded"
+                normalized.extraction_method = "pending_ocr" if targets else "ocr_disabled" if detected else "embedded"
                 normalized.status, normalized.validation_status = Asset.Status.READY, Asset.ValidationStatus.VALID
                 normalized.validation_details = {**(normalized.validation_details or {}), "page_count": len(pages),
                     "sha256": normalized.sha256, "validated_at": timezone.now().isoformat(), "staged_file": True,
-                    "ocr_required_page_indexes": [], "ocr_detected_page_indexes": detected, "ocr_reason_counts": reasons,
-                    "ocr_strategy": "skip", "ocr_detection_version": "per-page-v1"}
+                    "ocr_required_page_indexes": targets, "ocr_detected_page_indexes": detected, "ocr_reason_counts": reasons,
+                    "ocr_auto_excluded_page_indexes": auto_excluded_indexes(pages),
+                    "ocr_strategy": strategy, "ocr_detection_version": OCR_DETECTION_VERSION}
                 normalized.save(update_fields=["page_count", "extraction_method", "status", "validation_status", "validation_details", "updated_at"])
                 intelligence = best_effort_native_extraction(normalized, actor=item.batch.created_by,
                                                             schedule_claims=False, schedule_outline=False)
@@ -888,17 +899,21 @@ def _run_staged_file_pipeline(item: UploadItem, source_path: Path) -> UploadItem
                 original.save(update_fields=["page_count", "status", "validation_status", "validation_details", "updated_at"])
             item.preflight_summary = {**item.preflight_summary, "page_count": len(pages),
                 "text_profile": "born_digital" if not detected else "scanned" if len(detected) == len(pages) else "mixed",
-                "detected_ocr_pages": len(detected), "scheduled_ocr_pages": 0, "ocr_strategy": "skip",
-                "ocr_decision": "skipped" if detected else "not_required", "ocr_reason_counts": reasons}
+                "detected_ocr_pages": len(detected), "scheduled_ocr_pages": len(targets), "ocr_strategy": strategy,
+                "ocr_decision": decision, "ocr_reason_counts": reasons, "ocr_detection_version": OCR_DETECTION_VERSION}
             item.save(update_fields=["preflight_summary", "updated_at"])
-        attempt.output_summary = {"pages": len(pages), "ocr_scheduled": False, "catalog_metadata_changed": False}
+        attempt.output_summary = {"pages": len(pages), "ocr_required": bool(targets), "catalog_metadata_changed": False}
         attempt.save(update_fields=["output_summary", "updated_at"])
     set_stage(item, UploadItem.Status.INDEXING, 82)
     with processing_attempt(item, "index"):
         index_asset(normalized, is_public=False)
     # Supplemental material stays local until a separate, explicit public
     # preparation command. An upload is not permission to transmit to a CDN.
-    set_stage(item, UploadItem.Status.READY, 100)
+    with transaction.atomic():
+        Edition.objects.select_for_update().get(pk=edition.pk)
+        set_stage(item, UploadItem.Status.READY, 100)
+        if targets and not normalized.is_current and not document_asset_is_published(normalized):
+            queue_ocr_job(normalized, upload_item=item, actor=item.batch.created_by)
     return item
 
 
@@ -1151,7 +1166,7 @@ def run_pipeline(item_id: str) -> UploadItem:
                 {
                     "ocr_reason_counts": ocr_reason_counts,
                     "ocr_decision": ocr_decision,
-                    "ocr_detection_version": "per-page-v1",
+                    "ocr_detection_version": OCR_DETECTION_VERSION,
                 }
             )
             item.save(update_fields=["preflight_summary", "updated_at"])
@@ -1176,7 +1191,8 @@ def run_pipeline(item_id: str) -> UploadItem:
                 "validated_at": timezone.now().isoformat(),
                 "ocr_required_page_indexes": ocr_page_indexes,
                 "ocr_reason_counts": ocr_reason_counts,
-                "ocr_detection_version": "per-page-v1",
+                "ocr_detection_version": OCR_DETECTION_VERSION,
+                "ocr_auto_excluded_page_indexes": auto_excluded_indexes(pages),
                 "ocr_strategy": item.batch.ocr_strategy,
                 "ocr_detected_page_indexes": detected_page_indexes,
             }

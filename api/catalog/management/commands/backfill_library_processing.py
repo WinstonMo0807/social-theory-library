@@ -19,6 +19,7 @@ from catalog.services.semantic_indexing import (
 from catalog.services.semantic_search import current_semantic_runtime, semantic_model_health
 from ingestion.models import ProcessingJob
 from ingestion.services.extract import extract_native_pages, ocr_required_page_indexes
+from ingestion.services.ocr_detection import OCR_DETECTION_VERSION, auto_excluded_indexes
 from ingestion.services.files import materialize_field_file
 from ingestion.services.processing import queue_ocr_job, queue_page_label_job
 
@@ -130,7 +131,8 @@ class Command(BaseCommand):
                     **(asset.validation_details or {}),
                     "ocr_required_page_indexes": targets,
                     "ocr_reason_counts": reason_counts,
-                    "ocr_detection_version": "per-page-v1",
+                    "ocr_detection_version": OCR_DETECTION_VERSION,
+                    "ocr_auto_excluded_page_indexes": auto_excluded_indexes(pages),
                     "ocr_reclassified_at": timezone.now().isoformat(),
                 }
                 asset.extraction_method = "pending_ocr"

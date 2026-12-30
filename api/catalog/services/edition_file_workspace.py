@@ -347,6 +347,8 @@ def adoption_context(edition_id, asset_id, actor, *, lock=False):
         blocking.append("此版本公开修订不完整，请先核对正式发布。")
     if asset.kind != "normalized" or asset.status != "ready" or asset.validation_status != "valid":
         blocking.append("所选文件尚不是通过校验的规范阅读副本。")
+    if (asset.validation_details or {}).get("staged_file") and asset.extraction_method == "pending_ocr":
+        blocking.append("所选阅读副本的文字识别尚未完成，请在处理中心核对任务后再采用。")
     from ingestion.services.publication import _asset_storage_readable
     if not _asset_storage_readable(asset):
         blocking.append("所选文件当前无法读取，请先恢复存储。")

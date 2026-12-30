@@ -151,7 +151,7 @@ def _submit_file(*, edition_id, actor, uploaded, action, request_key, expected_u
         raise
     batch = UploadBatch.objects.create(created_by=actor, source=f"edition-{action}", expected_count=1,
         status=UploadBatch.Status.PROCESSING if generate_reader else UploadBatch.Status.COMPLETED,
-        access_policy=policy, ocr_strategy=UploadBatch.OcrStrategy.SKIP, external_enrichment_enabled=False,
+        access_policy=policy, ocr_strategy=UploadBatch.OcrStrategy.AUTO, external_enrichment_enabled=False,
         notes="保留原件与历史；阅读副本处理完成后须明确采用。")
     metadata = {"staged": True, "action": action, "generate_reader": generate_reader, "extension": extension,
                 "original_asset_id": str(original.pk), "original_sha256": digest, "original_size": size,

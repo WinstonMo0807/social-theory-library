@@ -875,6 +875,7 @@ def synchronize_ocr_completion(
     model: str = "",
     provider_version: str = "",
     schedule_claims: bool = True,
+    schedule_outline: bool = True,
     actor=None,
 ) -> dict:
     return synchronize_document_revision(
@@ -888,6 +889,7 @@ def synchronize_ocr_completion(
         ocr_version=str(provider_version or "runtime-default"),
         changed_page_indexes=page_indexes,
         schedule_claims=schedule_claims,
+        schedule_outline=schedule_outline,
         actor=actor,
     )
 

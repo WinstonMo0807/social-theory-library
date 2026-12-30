@@ -299,7 +299,7 @@ def _update_ocr_edition_if_current(job, *, expected_status=None, **fields):
     claim = ProcessingJob.objects.select_for_update().filter(
         pk=job.pk, task_id=job.task_id, status=expected_status or job.status,
     ).first()
-    if claim is None:
+    if claim is None or (claim.stats or {}).get("staged_file"):
         return False
     try:
         ensure_source_current(claim)
@@ -509,6 +509,10 @@ def create_ocr_job(asset: Asset, *, upload_item=None, actor=None, force: bool = 
         return pending
     config = ocr_runtime_config()
     paused = processing_workload_paused(ProcessingJob.JobType.OCR)
+    stats = {"force_reprocess": bool(force), "requested_asset_id": str(asset.pk),
+             "source_sha256": asset.sha256, "source_page_count": asset.page_count}
+    if upload_item and not asset.is_current and (asset.validation_details or {}).get("staged_file"):
+        stats["staged_file"] = True
     return ProcessingJob.objects.create(
         job_type=ProcessingJob.JobType.OCR,
         status=ProcessingJob.Status.PAUSED if paused else ProcessingJob.Status.PENDING,
@@ -519,8 +523,7 @@ def create_ocr_job(asset: Asset, *, upload_item=None, actor=None, force: bool = 
         settings_version=_settings_version(),
         created_by=actor,
         pause_requested_at=timezone.now() if paused else None,
-        stats={"force_reprocess": bool(force), "requested_asset_id": str(asset.pk),
-               "source_sha256": asset.sha256, "source_page_count": asset.page_count},
+        stats=stats,
     )
 
 
@@ -1081,6 +1084,8 @@ def _stage_ocr_job_asset(job: ProcessingJob) -> ProcessingJob:
     from .catalog_ocr import ensure_source_current
 
     ensure_source_current(locked)
+    if locked.stats.get("staged_file"):
+        return locked
     if (locked.stats or {}).get("staging_asset_id") == str(locked.asset_id):
         return locked
     staged = stage_document_asset(
@@ -1108,6 +1113,9 @@ def _save_claimed_ocr_progress(job, asset, claim_task_id):
     current = ProcessingJob.objects.select_for_update().filter(pk=job.pk, status="running", task_id=claim_task_id).first()
     if current is None:
         raise OCRClaimSuperseded()
+    if current.stats.get("staged_file"):
+        from .catalog_ocr import ensure_source_current
+        ensure_source_current(current)
     asset.save(update_fields=["validation_details", "updated_at"])
 
 
@@ -1146,6 +1154,51 @@ def _persist_claimed_ocr_pages(job, pages, claim_task_id):
     current.stats = job.stats
     current.save(update_fields=["stats", "updated_at"])
     return True
+
+
+@transaction.atomic
+def _finish_staged_ocr(job, stats, provider):
+    """Keep candidate text private. Only explicit reader adoption may activate it."""
+    from catalog.services.document_intelligence import synchronize_native_extraction, synchronize_ocr_completion
+    from .catalog_ocr import ensure_source_current
+
+    Edition.objects.select_for_update().get(pk=job.edition_id)
+    current = ProcessingJob.objects.select_for_update().filter(
+        pk=job.pk, status=ProcessingJob.Status.RUNNING, task_id=job.task_id,
+    ).first()
+    if not current or not current.stats.get("staged_file"):
+        raise OCRClaimSuperseded()
+    asset = ensure_source_current(current)
+    count, targets, remaining = ocr_page_selection(asset, current)
+    if remaining:
+        raise ValueError("候选阅读副本仍有待识别页面，请从原任务继续。")
+    if not targets:
+        # Every target was protected after enqueue. Never claim machine output
+        # or leave a fully reviewed candidate permanently pending adoption.
+        provider = ""
+        asset.validation_details["ocr_required_page_indexes"] = []
+        stats.update(ocr_skipped="protected_pages", processed_pages=0)
+    asset.extraction_method = provider or "embedded"
+    asset.validation_details = {
+        **asset.validation_details, "ocr_pages": len(targets), "ocr_engine": provider,
+        "ocr_finished_at": timezone.now().isoformat(),
+    }
+    asset.save(update_fields=["extraction_method", "validation_details", "updated_at"])
+    if targets:
+        stats["document_intelligence"] = synchronize_ocr_completion(
+            asset, page_indexes=targets, provider=provider, model=stats.get("last_ocr_model", ""),
+            provider_version=stats.get("last_ocr_configuration") or job.settings_version,
+            schedule_claims=False, schedule_outline=False, actor=job.created_by,
+        )
+    else:
+        stats["document_intelligence"] = synchronize_native_extraction(
+            asset, schedule_claims=False, schedule_outline=False, actor=job.created_by,
+        )
+    stats.update(pages=count, target_pages=len(targets), engine=provider,
+                 ocr_phase="complete", active_page_indexes=[], publication_changed=False)
+    _write_ocr_checkpoint(job, status=ProcessingJob.Status.SUCCEEDED, progress=100,
+                          stats=stats, finished_at=timezone.now())
+    return job
 
 
 @transaction.atomic
@@ -1361,6 +1414,9 @@ def run_ocr_job(job_id: str, *, task_id: str = "") -> ProcessingJob:
         if next_task_id:
             return job
 
+        if stats.get("staged_file"):
+            return _finish_staged_ocr(job, stats, provider)
+
         asset.page_count = document_page_count
         asset.extraction_method = provider
         asset.validation_status = Asset.ValidationStatus.VALID
@@ -1456,7 +1512,10 @@ def run_ocr_job(job_id: str, *, task_id: str = "") -> ProcessingJob:
             except Exception as exc:
                 stats["taxonomy_candidate_warning"] = str(exc)[:2000]
         reason_counts = (asset.validation_details or {}).get("ocr_reason_counts") or {}
-        should_build_ocr_pdf = stats.get("requested_mode") in {"all_pages", "selected_pages"} or not reason_counts or int(reason_counts.get("scanned_page") or 0) > 0
+        should_build_ocr_pdf = (
+            stats.get("requested_mode") in {"all_pages", "selected_pages"} or not reason_counts
+            or any(reason_counts.get(key) for key in ("scanned_page", "invalid_text_layer"))
+        )
         if should_build_ocr_pdf:
             _ocr_phase(job, stats, "pdf")
             try:

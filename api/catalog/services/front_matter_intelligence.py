@@ -25,6 +25,7 @@ from catalog.services.research.task_profiles import resolve_task_profile
 from ingestion.models import UploadBatch, UploadItem
 from ingestion.services.candidate_store import persist_metadata_candidates
 from ingestion.services.metadata import Candidate
+from ingestion.services.ocr_detection import supplemental_ocr_exclusions
 from ingestion.services.reconciliation import persist_resolution_candidates
 
 
@@ -546,7 +547,11 @@ def targeted_front_matter_ocr_pages(
     revision: DocumentRevision,
     *,
     missing_fields: Iterable[str] | None = None,
+    ocr_strategy: str | None = None,
 ) -> list[int]:
+    excluded = supplemental_ocr_exclusions(revision.asset.validation_details, strategy=ocr_strategy)
+    if excluded is None:
+        return []
     missing = set(missing_fields or missing_bibliographic_fields(revision.asset))
     if not missing:
         return []
@@ -555,6 +560,8 @@ def targeted_front_matter_ocr_pages(
     critical = {int(value) for value in (assessment.critical_pages if assessment else []) if str(value).isdigit()}
     candidates: list[tuple[int, int]] = []
     for page in _page_window(revision.asset):
+        if page.index in excluded:
+            continue
         if page.index > page_limit and page.index not in critical:
             continue
         low_quality = (
@@ -689,7 +696,10 @@ def run_front_matter_intelligence(
         and upload_item.batch.ocr_strategy == UploadBatch.OcrStrategy.SKIP
     )
     targeted_pages = (
-        targeted_front_matter_ocr_pages(revision, missing_fields=missing)
+        targeted_front_matter_ocr_pages(
+            revision, missing_fields=missing,
+            ocr_strategy=upload_item.batch.ocr_strategy if upload_item is not None else None,
+        )
         if ocr_allowed
         else []
     )

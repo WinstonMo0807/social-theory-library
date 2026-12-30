@@ -13,6 +13,7 @@ from catalog.models import (
     PublicationPlaceEvidence,
     PublisherAuthority,
 )
+from ingestion.services.ocr_detection import supplemental_ocr_exclusions
 
 
 CHINESE_STANDARD_RE = re.compile(
@@ -58,14 +59,16 @@ def _publication_page_texts(asset: Asset, *, allow_targeted_ocr: bool = True) ->
         {"page": page, "text": page.text or "", "source": "pdf_text_layer"}
         for page in pages
     ]
+    excluded = supplemental_ocr_exclusions(asset.validation_details)
+    if excluded is None or not allow_targeted_ocr:
+        return output
     missing = [
         row["page"].index
         for row in output
-        if len(re.sub(r"\s+", "", row["text"])) < 32
+        if row["page"].index not in excluded and len(re.sub(r"\s+", "", row["text"])) < 32
     ]
     if (
         not missing
-        or not allow_targeted_ocr
         or asset.extraction_method.startswith(("rapidocr", "paddleocr", "remote_ocr"))
     ):
         return output

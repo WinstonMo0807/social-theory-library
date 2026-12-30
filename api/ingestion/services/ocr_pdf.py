@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING
 import tempfile
@@ -12,6 +13,7 @@ from catalog.models import Asset, Page
 from catalog.services.page_geometry import normalized_bbox, validated_geometry
 
 from .files import materialize_field_file, safe_component, sha256_file, validate_pdf_structure
+from .ocr_pdf_layer import LAYER_VERSION, write_ocr_page
 
 
 if TYPE_CHECKING:
@@ -19,6 +21,10 @@ if TYPE_CHECKING:
 
 
 class OcrPdfValidationError(RuntimeError):
+    pass
+
+
+class _LostTextLayer(OcrPdfValidationError):
     pass
 
 
@@ -38,74 +44,84 @@ def _scaled_rectangle(block_bbox, source_page: Page, pdf_page) -> fitz.Rect | No
     return None if rectangle.is_empty else rectangle
 
 
-def _insert_invisible_text(pdf_page, rectangle: fitz.Rect, text: str) -> bool:
-    import fitz
-    text = str(text or "").replace("\x00", "").strip()
-    if not text:
-        return False
-    displayed = rectangle * pdf_page.rotation_matrix
-    font_size = max(4, min(18, displayed.height * 0.72))
-    result = pdf_page.insert_textbox(
-        rectangle,
-        text,
-        fontname="china-s",
-        fontsize=font_size,
-        lineheight=1,
-        render_mode=3,
-        overlay=True,
-        rotate=pdf_page.rotation,
-    )
-    if result >= 0:
-        return True
-    # OCR boxes can be slightly tighter than the font metrics. Invisible text
-    # may safely use a smaller baseline fallback while preserving copy/search.
-    pdf_page.insert_text(
-        fitz.Point(displayed.x0, max(displayed.y0 + font_size, displayed.y1 - 1)) * pdf_page.derotation_matrix,
-        text.replace("\n", " "),
-        fontname="china-s",
-        fontsize=max(3, min(font_size, displayed.height * 0.55)),
-        render_mode=3,
-        overlay=True,
-        rotate=pdf_page.rotation,
-    )
-    return True
-
-
 def _write_searchable_copy(source_path: Path, target_path: Path, asset: Asset) -> dict:
     import fitz
+    try:
+        return _write_and_verify(source_path, target_path, asset)
+    except _LostTextLayer:
+        # Some PDFs have stale cross-reference tables. Their pages look
+        # correct in memory but lose the new streams at save time. Rebuild
+        # the container on disk, then retry once without touching the source.
+        with tempfile.TemporaryDirectory(prefix="library-ocr-repack-") as folder:
+            repacked = Path(folder) / "repacked.pdf"
+            with fitz.open(str(source_path)) as original:
+                original.save(str(repacked), garbage=4, deflate=True)
+            return {**_write_and_verify(repacked, target_path, asset), "repacked": True}
+
+
+def _text_digest(page):
+    text = page.get_text("text", flags=0, sort=False)
+    if not text.strip():
+        raise _LostTextLayer("OCR 下载副本的文字层未能保留。")
+    return sha256(text.encode("utf-8")).digest()
+
+
+def _write_and_verify(source_path: Path, target_path: Path, asset: Asset) -> dict:
+    import fitz
     document = fitz.open(str(source_path))
+    expected = {}
     inserted_blocks = 0
     inserted_pages = 0
     unlocated_blocks = 0
+    preserved_blocks = 0
+    replaced_layers = 0
     try:
         if document.page_count != asset.page_count:
             raise OcrPdfValidationError(
                 f"源 PDF 页数 {document.page_count} 与馆藏记录 {asset.page_count} 不一致。"
             )
+        font = fitz.Font("china-s")
         pages = asset.pages.filter(
+            is_text_manual=False, manual_text_revision__isnull=True,
             text_source__in=[Page.TextSource.OCR, Page.TextSource.HYBRID],
         ).prefetch_related("blocks").order_by("index")
         for source_page in pages:
             if source_page.index < 1 or source_page.index > document.page_count:
                 continue
             pdf_page = document[source_page.index - 1]
-            page_insertions = 0
-            for block in source_page.blocks.all().order_by("order"):
+            lines = []
+            missing = 0
+            # TextBlock.Meta orders by order, including the prefetched list.
+            for block in source_page.blocks.all():
+                text = " ".join(str(block.text or "").replace("\x00", "").splitlines()).strip()
+                if not text:
+                    continue
                 rectangle = _scaled_rectangle(block.bbox, source_page, pdf_page)
                 if rectangle is None:
-                    unlocated_blocks += 1
+                    missing += 1
                     continue
-                if _insert_invisible_text(pdf_page, rectangle, block.text):
-                    page_insertions += 1
-                    inserted_blocks += 1
-            if page_insertions:
-                inserted_pages += 1
-        if inserted_blocks == 0:
+                lines.append((rectangle, text))
+            added, preserved, replaced = write_ocr_page(pdf_page, lines, font, incomplete=bool(missing))
+            if added or replaced:
+                expected[source_page.index - 1] = _text_digest(pdf_page)
+            inserted_blocks += added
+            inserted_pages += int(added > 0)
+            unlocated_blocks += missing
+            preserved_blocks += preserved
+            replaced_layers += replaced
+        if not (inserted_blocks or preserved_blocks):
             raise OcrPdfValidationError("OCR 正文已保留，但文字块缺少与源 PDF 相符的坐标，未生成定位不可靠的 OCR 下载副本。")
         document.save(str(target_path), garbage=4, deflate=True)
     finally:
         document.close()
-    return {"inserted_blocks": inserted_blocks, "inserted_pages": inserted_pages,
+    with fitz.open(str(target_path)) as saved:
+        for index, digest in expected.items():
+            if _text_digest(saved[index]) != digest:
+                raise _LostTextLayer("OCR 下载副本保存前后的文字层不一致。")
+    return {"text_layer_version": LAYER_VERSION,
+            "verified_text_pages": len(expected),
+            "preserved_blocks": preserved_blocks, "replaced_hidden_layers": replaced_layers,
+            "inserted_blocks": inserted_blocks, "inserted_pages": inserted_pages,
             "unlocated_blocks": unlocated_blocks, "geometry_schema": 1,
             "geometry_status": "partial" if unlocated_blocks else "validated"}
 
@@ -129,6 +145,7 @@ def create_searchable_ocr_pdf(
     if asset.kind != Asset.Kind.NORMALIZED or asset.status != Asset.Status.READY:
         raise OcrPdfValidationError("只有已验证的规范阅读 PDF 可以生成 OCR 下载副本。")
     staging = bool(asset.text_revision and not asset.is_current)
+    processor_version = f"{processor_version[:119 - len(LAYER_VERSION)]}/{LAYER_VERSION}"
 
     source_path, cleanup_source = materialize_field_file(asset.file)
     temporary = tempfile.NamedTemporaryFile(prefix="library-ocr-pdf-", suffix=".pdf", delete=False)
@@ -148,7 +165,10 @@ def create_searchable_ocr_pdf(
             text_revision=asset.text_revision if staging else 0,
         ).first()
         if existing is not None:
+            existing.processor_version = processor_version
             if staging:
+                existing.validation_details = {**(existing.validation_details or {}), **details}
+                existing.save(update_fields=["processor_version", "validation_details", "updated_at"])
                 return existing
             Asset.objects.filter(
                 edition=asset.edition,
@@ -165,6 +185,7 @@ def create_searchable_ocr_pdf(
             }
             existing.save(
                 update_fields=[
+                    "processor_version",
                     "is_current",
                     "status",
                     "validation_status",

@@ -7,6 +7,8 @@ from django.db import transaction
 from catalog.models import Asset, Edition, Page, Passage, TextBlock
 from catalog.services.text import clean_page_label, normalize_search_text, sanitize_unicode
 from catalog.services.page_geometry import native_geometry, ocr_geometry, validated_geometry
+from .ocr_detection import automatic_page_decision, image_coverage, invalid_text_layer
+from .ocr_layout import LAYOUT_VERSION, NON_PROSE, arrange_ocr_blocks
 from .ocr_provider import (
     OCRConfigurationError,
     OCRServiceUnavailable,
@@ -30,6 +32,7 @@ class ExtractedBlock:
     bbox: list[float]
     block_type: str = "paragraph"
     confidence: float = 1
+    column: int = 0
 
 
 @dataclass
@@ -49,6 +52,7 @@ class ExtractedPage:
     ocr_reasons: tuple[str, ...] = ()
     geometry: dict = field(default_factory=dict)
     ocr_metadata: dict = field(default_factory=dict)
+    ocr_exclusion: str = ""
 
 
 def _explicit_page_labels(document) -> bool:
@@ -71,18 +75,7 @@ def _page_label(page, *, explicit_labels: bool) -> tuple[str, str, float]:
 
 
 def _page_raster_coverage(page) -> float:
-    import fitz
-    page_area = max(float(page.rect.width) * float(page.rect.height), 1)
-    coverage = 0.0
-    try:
-        for image in page.get_image_info():
-            rectangle = fitz.Rect(image.get("bbox", (0, 0, 0, 0))) & page.rect
-            if rectangle.is_empty:
-                continue
-            coverage = max(coverage, (rectangle.width * rectangle.height) / page_area)
-    except (AttributeError, RuntimeError, TypeError, ValueError):
-        return 0
-    return round(max(0, min(1, coverage)), 4)
+    return image_coverage(page)
 
 
 def _has_unmapped_composite_font(document, page) -> bool:
@@ -159,13 +152,11 @@ def _native_pages(path: str | Path) -> list[ExtractedPage]:
                         )
                     )
             text = "\n\n".join(block.text for block in blocks)
-            compact_length = len(re.sub(r"\s+", "", text))
             raster_coverage = _page_raster_coverage(page)
-            reasons = []
-            if raster_coverage >= 0.35 and compact_length < 40:
-                reasons.append("scanned_page")
-            if _has_unmapped_composite_font(document, page):
-                reasons.append("missing_tounicode")
+            reasons, exclusion = automatic_page_decision(
+                page, text, blocks, coverage=raster_coverage,
+                unmapped=_has_unmapped_composite_font(document, page),
+            )
             pages.append(
                 ExtractedPage(
                     index=page_index,
@@ -180,7 +171,8 @@ def _native_pages(path: str | Path) -> list[ExtractedPage]:
                     label_source=label_source,
                     label_confidence=label_confidence,
                     raster_coverage=raster_coverage,
-                    ocr_reasons=tuple(reasons),
+                    ocr_reasons=reasons,
+                    ocr_exclusion=exclusion,
                     geometry=native_geometry(page),
                 )
             )
@@ -210,7 +202,10 @@ def ocr_required_page_indexes(pages: list[ExtractedPage]) -> list[int]:
     # Compatibility fallback for image-only PDFs whose image metadata cannot
     # be inspected. Blank pages in an otherwise healthy born-digital PDF do
     # not reach this branch.
-    return [page.index for page in pages if len(re.sub(r"\s+", "", page.text)) < 40]
+    return [
+        page.index for page in pages
+        if not page.ocr_exclusion and len(re.sub(r"\s+", "", page.text)) < 40
+    ]
 
 
 def _needs_ocr(pages: list[ExtractedPage]) -> bool:
@@ -264,6 +259,7 @@ def _ocr_pages(
             for index, block in enumerate(raw_page.get("blocks", []))
             if block.get("text", "").strip()
         ]
+        layout = arrange_ocr_blocks(blocks, float(raw_page.get("width", 0)), float(raw_page.get("height", 0)))
         pages.append(
             ExtractedPage(
                 index=page_index,
@@ -273,12 +269,14 @@ def _ocr_pages(
                 height=float(raw_page.get("height", 0)),
                 text="\n\n".join(block.text for block in blocks),
                 source=Page.TextSource.OCR,
+                raster_coverage=_page_raster_coverage(source_page),
                 confidence=float(raw_page.get("confidence", 0)),
                 blocks=blocks,
                 label_source=label_source,
                 label_confidence=label_confidence,
                 geometry=geometry,
-                ocr_metadata={"provider": provider, **{key: payload.get(key, "") for key in
+                ocr_metadata={"provider": provider, "layout_version": LAYOUT_VERSION, "layout": layout,
+                              **{key: payload.get(key, "") for key in
                     ("engine", "model", "model_revision", "runtime", "runtime_version")}},
             )
         )
@@ -357,17 +355,20 @@ def _passage_chunks(blocks: list[ExtractedBlock], page_text: str, target_size: i
                 yield 0, page_text, 0, len(page_text), []
             return
         cursor = start + len(text)
-        ranges.append((start, cursor, block.bbox))
+        if block.block_type not in NON_PROSE:
+            ranges.append((start, cursor, block.bbox, block.column))
     chunk_boxes = []
     chunk_start = chunk_end = order = 0
-    for start, end, bbox in ranges:
-        if chunk_boxes and (end - chunk_start > target_size or page_text[chunk_end:start].strip()):
+    previous_column = None
+    for start, end, bbox, column in ranges:
+        if chunk_boxes and (column != previous_column or end - chunk_start > target_size or page_text[chunk_end:start].strip()):
             yield order, page_text[chunk_start:chunk_end], chunk_start, chunk_end, _bbox_union(chunk_boxes)
             order += 1
             chunk_boxes = []
         if not chunk_boxes:
             chunk_start = start
         chunk_end = end
+        previous_column = column
         chunk_boxes.append(bbox)
     if chunk_boxes:
         yield order, page_text[chunk_start:chunk_end], chunk_start, chunk_end, _bbox_union(chunk_boxes)
@@ -427,7 +428,15 @@ def persist_pages(
         if existing:
             old_length = len("".join(existing.text.split()))
             new_length = len("".join(extracted.text.split()))
-            if new_length * 2 < old_length:
+            damaged_embedded = (
+                existing.text_source == Page.TextSource.EMBEDDED
+                and extracted.source == Page.TextSource.OCR
+                and not existing.reviewed_text_revision_id
+                and new_length > 0
+                and invalid_text_layer(existing.text, raster_coverage=extracted.raster_coverage)
+                and not invalid_text_layer(extracted.text, raster_coverage=1.0)
+            )
+            if new_length * 2 < old_length and not damaged_embedded:
                 raise OCRTextRegression(
                     f"PDF 第 {extracted.index} 页识别文字骤减（{old_length} → {new_length} 字）。"
                     "已保留本批原文和定位，请核对原页及识别范围。"
@@ -484,7 +493,7 @@ def persist_pages(
                     text=block.text,
                     normalized_text=(
                         ""
-                        if block.block_type in {"header", "footer"}
+                        if block.block_type in {"header", "footer"} or block.block_type in NON_PROSE
                         else normalize_search_text(block.text)
                     ),
                     bbox=block.bbox,

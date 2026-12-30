@@ -9,7 +9,7 @@ from rest_framework.exceptions import ValidationError, NotFound
 
 from common.capabilities import Capability, has_capability
 from catalog.models import Asset, Edition, KnowledgePublicationEvent
-from ingestion.models import AuditEvent, ProcessingJob
+from ingestion.models import AuditEvent, ProcessingJob, UploadItem
 from .processing_outcomes import STAGES
 from .ocr_provider import normalize_task_options, ocr_runtime_config
 from .processing import (
@@ -52,6 +52,35 @@ def source_problem(asset):
     return ""
 
 
+def _ensure_staged_reader(job, source):
+    """Authorize writing only this private, unadopted intake's own reader."""
+    from catalog.services.document_intelligence import document_asset_is_published
+    from catalog.services.edition_file_intake import workspace_file
+
+    if (not source or source.pk != job.asset_id or source.is_current
+            or source.kind != Asset.Kind.NORMALIZED or not source.file
+            or source.status != Asset.Status.READY or source.validation_status != Asset.ValidationStatus.VALID
+            or not (source.validation_details or {}).get("staged_file")
+            or source.sha256 != job.stats.get("source_sha256")
+            or source.page_count != job.stats.get("source_page_count") or source.page_count < 1
+            or document_asset_is_published(source)):
+        raise OCRSourceChanged("候选阅读副本已采用或来源发生变化，已停止写入。")
+    item = UploadItem.objects.filter(
+        pk=job.upload_item_id, edition_id=source.edition_id, sha256=source.sha256,
+        asset_id=source.source_asset_id, asset__kind=Asset.Kind.ORIGINAL,
+        asset__edition_id=source.edition_id, status=UploadItem.Status.READY,
+    ).exclude(workflow_state__in=["cancelled", "archived"]).first()
+    workspace = workspace_file(item) if item else {}
+    if (not workspace.get("staged") or not workspace.get("generate_reader")
+            or workspace.get("original_asset_id") != str(source.source_asset_id)
+            or workspace.get("original_sha256") != item.asset.sha256
+            or (item.asset.validation_details or {}).get("reader_asset_id") != str(source.pk)
+            or ProcessingJob.objects.filter(asset_id=source.pk, job_type="ocr", created_at__gt=job.created_at)
+                .exclude(status="canceled").exists()):
+        raise OCRSourceChanged("候选阅读副本的入库记录已变化，已停止写入。")
+    return source
+
+
 def ensure_source_current(job):
     """Resolve the authoritative source, never treating staging as current.
 
@@ -62,6 +91,8 @@ def ensure_source_current(job):
     stats = job.stats or {}
     source_id = stats.get("requested_asset_id") or stats.get("text_source_asset_id") or job.asset_id
     source = Asset.objects.filter(pk=source_id, edition_id=job.edition_id).first()
+    if stats.get("staged_file"):
+        return _ensure_staged_reader(job, source)
     from .source_identity import pending_replacement_source
 
     replacement = pending_replacement_source(source, upload_item_id=job.upload_item_id) if source and job.upload_item_id else None
@@ -88,7 +119,8 @@ def ensure_source_current(job):
         allowed_current.append(replacement.replacement_of_asset_id)
     if Asset.objects.filter(edition_id=job.edition_id, kind=Asset.Kind.NORMALIZED, is_current=True).exclude(pk__in=allowed_current).exists():
         raise OCRSourceChanged("此版本的当前阅读文件已变化，旧识别任务不能覆盖新文件。")
-    if ProcessingJob.objects.filter(edition_id=job.edition_id, job_type="ocr", created_at__gt=job.created_at).exclude(status="canceled").exists():
+    if (ProcessingJob.objects.filter(edition_id=job.edition_id, job_type="ocr", created_at__gt=job.created_at)
+            .exclude(status="canceled").exclude(stats__has_key="staged_file").exists()):
         raise OCRSourceChanged("此版本已有较新的 OCR 任务，旧任务不能覆盖新结果。")
     if job.edition.catalog_revisions.filter(status="preparing", created_at__gt=job.created_at, reader_asset__isnull=False).exclude(reader_asset_id__in=[source.pk, job.asset_id]).exists():
         raise OCRSourceChanged("此版本正在发布另一份阅读文件，请先完成文件更新。")
@@ -170,7 +202,7 @@ def progress_row(job, *, actor, event=None, edition=None, legacy_controls=False)
 def check_resume_source(job, *, manual_retry=False):
     if (job.attempt >= job.max_attempts and not manual_retry) or job.error_kind in {"manual_intervention", "permanent"}:
         raise ValueError("已达到重试上限或需要人工处理，请查看任务详情。")
-    if job.stats.get("requested_mode") in {"all_pages", "selected_pages"}:
+    if job.stats.get("staged_file") or job.stats.get("requested_mode") in {"all_pages", "selected_pages"}:
         ensure_source_current(job)
         return
     from copy import copy
@@ -303,7 +335,7 @@ def start_catalog_ocr(data, actor):
     eligible = [index for index in requested if index not in protected and index not in reviewed]
     if not eligible:
         raise ValueError("所选页均有人工文字保护或按策略跳过已核验页，没有需要识别的页面。")
-    active = ProcessingJob.objects.filter(edition=edition, job_type="ocr", status__in=ACTIVE).first()
+    active = ProcessingJob.objects.filter(edition=edition, job_type="ocr", status__in=ACTIVE).exclude(stats__has_key="staged_file").first()
     if active:
         raise ValueError("这个版本已有识别任务。请等它完成，或先取消再试。")
     else:

@@ -325,6 +325,21 @@ def prepare_mapping(asset, row):
     return result
 
 
+def _remap_ocr_targets(details, positions, inserted):
+    """Keep original physical-page decisions aligned through repeated insertions."""
+    def mapped(indexes):
+        return sorted({positions[int(i)] for i in indexes if str(i).isdigit() and int(i) in positions})
+
+    for key in ("ocr_required_page_indexes", "ocr_detected_page_indexes", "front_matter_ocr_page_indexes"):
+        if isinstance(details.get(key), list):
+            details[key] = mapped(details[key])
+    prior_blanks = (details.get("physical_page_mapping") or {}).get("inserted_pages") or []
+    blanks = set(mapped(prior_blanks)) | {item["pdf_page"] for item in inserted}
+    excluded = mapped(details.get("ocr_auto_excluded_page_indexes") or [])
+    details["ocr_auto_excluded_page_indexes"] = sorted(blanks.union(excluded))
+    return sorted(blanks)
+
+
 @transaction.atomic
 def apply_mapping(identifier, *, data, actor):
     from catalog.services.document_intelligence import stage_document_asset, synchronize_document_revision
@@ -365,15 +380,12 @@ def apply_mapping(identifier, *, data, actor):
         staged.file = copy_asset.file.name
         staged.sha256, staged.byte_size, staged.page_count = copy_asset.sha256, copy_asset.byte_size, copy_asset.page_count
         details = dict(staged.validation_details or {})
-        for key in ("ocr_required_page_indexes", "ocr_detected_page_indexes"):
-            if isinstance(details.get(key), list):
-                details[key] = [positions[index] for index in details[key] if index in positions]
-        prior_blanks = (details.get("physical_page_mapping") or {}).get("inserted_pages", [])
+        blanks = _remap_ocr_targets(details, positions, inserted)
         details["physical_page_mapping"] = {"copy_asset_id": str(copy_asset.pk), "source_asset_id": str(asset.pk),
             "target_asset_id": str(staged.pk), "mapping_revision_id": str(row.pk),
             "source_document_revision_id": str(document.pk) if document else "",
             "positions": {str(old): new for old, new in positions.items()},
-            "inserted_pages": sorted({positions[index] for index in prior_blanks if index in positions} | {item["pdf_page"] for item in inserted})}
+            "inserted_pages": blanks}
         staged.validation_details = details
         staged.save(update_fields=["file", "sha256", "byte_size", "page_count", "validation_details", "updated_at"])
     segments = {}

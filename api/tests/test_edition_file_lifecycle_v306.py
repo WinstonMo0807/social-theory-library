@@ -18,7 +18,9 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
 
 from catalog.models import Asset, CatalogPublicationRevision, CatalogingSession, DocumentRevision, Edition, KnowledgePublicationEvent, Page, Person, Work
-from ingestion.models import AuditEvent, FieldLock, UploadBatch, UploadItem
+from ingestion.models import AuditEvent, FieldLock, ProcessingJob, UploadBatch, UploadItem
+from ingestion.services import processing
+from ingestion.services.extract import ExtractedBlock, ExtractedPage
 from ingestion.services.pipeline import run_pipeline
 from reading.models import Annotation, Bookmark, ReadingProgress, SavedItem
 from .publication_fixtures import acknowledge_catalog_projections
@@ -68,6 +70,16 @@ def pdf_bytes(marker):
     result = document.tobytes()
     document.close()
     return result
+
+
+def mixed_pdf():
+    """Real PDF with two scanned pages and one intact embedded page."""
+    with fitz.open(stream=pdf_bytes("mixed"), filetype="pdf") as native, fitz.open() as mixed:
+        for index in (0, 1):
+            page = mixed.new_page(width=595, height=842)
+            page.insert_image(page.rect, pixmap=native[index].get_pixmap())
+        mixed.insert_pdf(native, from_page=2, to_page=2)
+        return mixed.tobytes()
 
 
 def manual_report(client, actor, *, complete=True):
@@ -129,6 +141,95 @@ def range_header(client, asset):
     assert response["Content-Range"].startswith("bytes 0-4/")
     assert b"".join(response.streaming_content) == b"%PDF-"
     assert response.closed
+
+
+@pytest.mark.parametrize("strategy, targets", [("auto", [1, 2]), ("skip", []), ("force", [1, 2, 3])])
+def test_use_edition_respects_staged_ocr_policy(api_client, admin_user, strategy, targets):
+    from ingestion.services.ocr_detection import OCR_DETECTION_VERSION
+
+    _, edition = manual_report(api_client, admin_user, complete=False)
+    batch = UploadBatch.objects.create(created_by=admin_user, ocr_strategy=strategy)
+    item = UploadItem.objects.create(batch=batch, edition=edition, source_filename="mixed.pdf",
+        file=SimpleUploadedFile("mixed.pdf", mixed_pdf(), content_type="application/pdf"),
+        preflight_summary={"intake_identity": {"mode": "use_edition"}})
+    with patch("ingestion.services.pipeline.queue_ocr_job", processing.queue_ocr_job), \
+            patch("ingestion.services.processing.dispatch_ocr_job") as dispatch:
+        completed = run_pipeline(str(item.pk))
+        run_pipeline(str(item.pk))
+    candidate = edition.assets.get(kind="normalized")
+    assert not candidate.is_current
+    assert candidate.validation_details["ocr_detected_page_indexes"] == [1, 2]
+    assert candidate.validation_details["ocr_required_page_indexes"] == targets
+    assert candidate.validation_details["ocr_detection_version"] == OCR_DETECTION_VERSION
+    assert "ocr_auto_excluded_page_indexes" in candidate.validation_details
+    assert completed.preflight_summary["scheduled_ocr_pages"] == len(targets)
+    assert dispatch.call_count == int(bool(targets))
+    assert ProcessingJob.objects.filter(asset=candidate, job_type="ocr").count() == int(bool(targets))
+
+
+@pytest.mark.parametrize("action, protect_all", [("supplement", False), ("replace", False), ("replace", True)])
+def test_staged_ocr_pause_resume_and_no_implicit_adoption(api_client, admin_user, action, protect_all):
+    from ingestion.services.catalog_ocr import OCRSourceChanged, ensure_source_current
+
+    _, edition = manual_report(api_client, admin_user)
+    _, initial = submit_file(api_client, edition, pdf_bytes("existing"))
+    run_pipeline(str(initial.pk))
+    old, *_ = select_prepared_file(api_client, initial)
+    publish(api_client, edition)
+    acknowledge_catalog_projections(edition)
+    old.pages.filter(index=1).update(is_text_manual=True, text="已核定的旧正文")
+    edition.refresh_from_db()
+    original_state = (edition.active_catalog_revision_id, edition.ocr_status, edition.page_label_status)
+    event_count = KnowledgePublicationEvent.objects.count()
+    processing.set_processing_workload_paused("ocr", True, actor=admin_user)
+    old_job = processing.create_ocr_job(old, actor=admin_user)
+    content = mixed_pdf()
+    _, item = submit_file(api_client, edition, content, action=action)
+    assert item.batch.ocr_strategy == "auto"
+    with patch("ingestion.services.pipeline.queue_ocr_job", processing.queue_ocr_job), \
+            patch("ingestion.services.processing.dispatch_ocr_job") as dispatch:
+        run_pipeline(str(item.pk))
+        job = ProcessingJob.objects.get(upload_item=item, job_type="ocr")
+        assert job.status == "paused" and job.stats["staged_file"] is True
+        dispatch.assert_not_called()
+        assert ensure_source_current(old_job).pk == old.pk
+        candidate = job.asset
+        path = f"/api/catalog/admin/editions/{edition.pk}/files/{candidate.pk}/adopt/"
+        assert not api_client.get(path).data["can_adopt"]
+        candidate.pages.filter(index=2).update(is_text_manual=True, text="候选人工修订")
+        if protect_all:
+            candidate.pages.filter(index=1).update(is_text_manual=True, text="人工确认")
+        processing.set_processing_workload_paused("ocr", False, actor=admin_user)
+        job = processing.resume_processing_job(job, actor=admin_user)
+        dispatch.assert_called_once()
+    text = "候选文件的校对示例。社会结构如何影响个人经验，需要结合历史和制度变迁加以说明。"
+    page = ExtractedPage(1, "", "", 595, 842, text, "ocr", .99, [ExtractedBlock(1, text, [50, 50, 540, 85])])
+    with patch("ingestion.services.processing.extract_ocr_page_batch", return_value=([page], "rapidocr_nas")) as extract, \
+            patch("ingestion.services.processing.create_searchable_ocr_pdf") as derivative, \
+            patch("ingestion.services.processing.run_front_matter_intelligence") as metadata:
+        done = processing.run_ocr_job(str(job.pk), task_id=job.task_id)
+    assert done.status == "succeeded" and done.stats["publication_changed"] is False
+    if protect_all:
+        extract.assert_not_called()
+        assert done.stats["ocr_skipped"] == "protected_pages"
+    else:
+        assert extract.call_args.args[1] == [1]
+    derivative.assert_not_called()
+    metadata.assert_not_called()
+    edition.refresh_from_db()
+    candidate.refresh_from_db()
+    assert not candidate.is_current and edition.assets.get(kind="normalized", is_current=True).pk == old.pk
+    assert (edition.active_catalog_revision_id, edition.ocr_status, edition.page_label_status) == original_state
+    assert KnowledgePublicationEvent.objects.count() == event_count
+    assert old.pages.get(index=1).text == "已核定的旧正文"
+    assert candidate.pages.get(index=1).text == ("人工确认" if protect_all else text)
+    assert candidate.pages.get(index=2).text == "候选人工修订"
+    assert candidate.document_revisions.get(is_active=True).extraction_method == ("native" if protect_all else "selective_ocr")
+    assert candidate.file.read() == item.asset.file.read() == content
+    assert api_client.get(path).data["can_adopt"]
+    UploadItem.objects.filter(pk=item.pk).update(status=UploadItem.Status.WITHDRAWN)
+    with pytest.raises(OCRSourceChanged):
+        ensure_source_current(done)
 
 
 def test_A05_manual_report_without_pdf_publishes_via_real_http_and_activation(api_client, admin_user):
