@@ -24,6 +24,17 @@ def test_matching_title_is_preserved_once(mode):
         assert page.get_text().strip() == title
 
 
+def test_adjacent_cells_and_overlapping_line_ends_keep_distinct_text():
+    with fitz.open() as doc:
+        page = doc.new_page()
+        lines = [(fitz.Rect(182.8, 222, 219.6, 235.6), "Missing"),
+                 (fitz.Rect(213.2, 222.8, 244, 234.8), "g Cases"),
+                 (fitz.Rect(148.8, 123.2, 172.4, 135.6), "堂兄弟"),
+                 (fitz.Rect(148.4, 131.2, 172.4, 144), "堂兄弟")]
+        assert write_ocr_page(page, lines + [lines[-1]], fitz.Font("china-s")) == (4, 1, 0)
+        assert compact(page.get_text()) == "MissinggCases堂兄弟堂兄弟"
+
+
 def test_replace_stale_hidden_text_preserves_visible_text_art_and_link():
     with fitz.open() as doc:
         page = doc.new_page()

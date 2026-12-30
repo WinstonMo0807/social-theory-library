@@ -1,7 +1,7 @@
 """A separate downloadable PDF from the active automatic or corrected outline."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from django.core.files import File
 from django.db import transaction
@@ -33,6 +33,22 @@ def current_download_copy(asset):
         kind=Asset.Kind.WEB_DERIVATIVE, processor=PROCESSOR, status="ready", validation_status="valid",
         page_count=asset.page_count, mime_type="application/pdf",
         validation_details__source_sha256=asset.sha256, validation_details__title_page_position_roundtrip=True).exclude(file="").first()
+
+
+def refresh_bookmarked_ocr(asset, derivative):
+    """Refresh only an already authorized export, retaining its exact active outline."""
+    if not derivative or not derivative.is_current:
+        return None
+    prior = current_download_copy(asset)
+    if not prior or prior.validation_details.get("export_base_sha256") == derivative.sha256:
+        return None
+    revision = prior.validation_details.get("outline_revision_id")
+    if not revision:
+        return None
+    return queue_export(
+        asset.pk, revision_id=revision, actor=None,
+        request_id=uuid5(asset.pk, f"ocr-download:{revision}:{derivative.sha256}"),
+    )
 
 
 def queue_download_cloud_copy(anchor):
@@ -233,7 +249,13 @@ def run_export(job_id, *, task_id):
                     after={**details, "result_asset_id": str(artifact.pk), "job_id": str(job.pk)})
             committed = True
             if not mapping:
-                queue_download_cloud_copy(asset)
+                # OCR may have committed between the initial read and the
+                # export. Never send a superseded base to the cloud queue.
+                newest = validated_ocr_rendition(asset)
+                if newest and newest.sha256 != base.sha256:
+                    refresh_bookmarked_ocr(asset, newest)
+                else:
+                    queue_download_cloud_copy(asset)
             return current
     except OutlineJobInterrupted:
         return ProcessingJob.objects.get(pk=job.pk)

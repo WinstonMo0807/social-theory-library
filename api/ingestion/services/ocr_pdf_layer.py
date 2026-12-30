@@ -4,7 +4,7 @@ from __future__ import annotations
 import unicodedata
 
 
-LAYER_VERSION = "ocr-pdf-v2"
+LAYER_VERSION = "ocr-pdf-v2.1"
 
 
 def _key(text):
@@ -99,12 +99,25 @@ def write_ocr_page(page, lines, font, *, incomplete=False):
     writer = fitz.TextWriter(page.rect)
     inserted = 0
     seen = {}
-    for rect, text in lines:
+    for index, (rect, text) in enumerate(lines):
         key = _key(text)
-        if _covered(rect, key, visible) or _covered(rect, key, seen.get(key, ())):
+        # Adjacent cells often repeat a short value. Loose matching is for
+        # native text vs OCR only; require the same footprint within OCR.
+        repeated = any((rect & other).get_area() >= .90 * max(rect.get_area(), other.get_area())
+                       for other in seen.get(key, ()))
+        if repeated or _covered(rect, key, visible):
             continue
-        seen.setdefault(key, []).append((rect, key))
-        _append_line(writer, font, rect * page.rotation_matrix, text)
+        seen.setdefault(key, []).append(rect)
+        box = rect * page.rotation_matrix
+        # Two nearly superimposed glyphs at the join look like simulated
+        # bold to PDF parsers. Fit the first run before its neighbour without
+        # changing the saved OCR boxes, content or inter-line spacing.
+        if index + 1 < len(lines):
+            following = lines[index + 1][0] * page.rotation_matrix
+            if (box.x0 + .55 * box.width < following.x0 < box.x1
+                    and abs(box.y0 - following.y0) < .4 * min(box.height, following.height)):
+                box.x1 = following.x0
+        _append_line(writer, font, box, text)
         inserted += 1
     if inserted:
         # TextWriter uses bottom-up displayed coordinates. Derotate them and

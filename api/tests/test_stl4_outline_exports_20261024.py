@@ -33,6 +33,28 @@ def test_export_preserves_original_and_roundtrips_rotated_cropped_target(tmp_pat
 
 
 @pytest.mark.django_db
+def test_refresh_reuses_active_bookmarks_only_when_download_base_changed(outline_source, admin_user):
+    from catalog.services.outline_exports import refresh_bookmarked_ocr, current_download_copy
+    from types import SimpleNamespace
+    asset, document, path = outline_source
+    derivative = SimpleNamespace(sha256="a" * 64, is_current=True)
+    assert refresh_bookmarked_ocr(asset, derivative) is None
+    nodes, diagnostics = extract_outline(asset, path)
+    draft = DocumentOutlineRevision.objects.create(asset=asset, document_revision=document, revision=1,
+        source_checksum=asset.sha256, nodes=nodes, diagnostics=diagnostics)
+    adopted = adopt_outline(asset.pk, revision_id=draft.pk, expected_revision=1, actor=admin_user)
+    with patch("catalog.services.outline_exports.dispatch_export"):
+        job = queue_export(asset.pk, revision_id=adopted.pk, request_id=uuid4(), actor=admin_user)
+        run_export(job.pk, task_id=job.task_id)
+        prior = current_download_copy(asset)
+        assert prior and refresh_bookmarked_ocr(asset, asset) is None
+        update = refresh_bookmarked_ocr(asset, derivative)
+        assert update.pk == refresh_bookmarked_ocr(asset, derivative).pk
+        assert update.stats["outline_revision_id"] == str(adopted.pk)
+        assert current_download_copy(asset).pk == prior.pk
+
+
+@pytest.mark.django_db
 def test_export_requires_adoption_and_reuses_original_request(outline_source, admin_user):
     asset, document, path = outline_source
     nodes, diagnostics = extract_outline(asset, path)

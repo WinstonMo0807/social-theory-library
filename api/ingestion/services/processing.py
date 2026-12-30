@@ -1546,6 +1546,14 @@ def run_ocr_job(job_id: str, *, task_id: str = "") -> ProcessingJob:
         _ocr_phase(job, stats, "publishing")
         if not _publish_ocr_result(job, stats, claim_task_id):
             return ProcessingJob.objects.get(pk=job.pk)
+        if stats.get("ocr_pdf"):
+            try:
+                from catalog.services.outline_exports import refresh_bookmarked_ocr
+                from distribution.services import validated_ocr_rendition
+                refresh_bookmarked_ocr(asset, validated_ocr_rendition(asset))
+                stats.pop("bookmark_refresh_warning", None)
+            except Exception as exc:
+                stats["bookmark_refresh_warning"] = str(exc)[:2000]
         try:
             from .processing_followup import run_concept_followup
             stats["theory_suggestions"] = run_concept_followup(job)
