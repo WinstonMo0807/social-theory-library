@@ -25,6 +25,26 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
 
 
+# The SSH runner uses the same fixed local code as the HTTP gateway. Send
+# the bundle as the first stdin line to stay below Windows command limits.
+SSH_BOOTSTRAP = (
+    "import base64,sys,zlib;"
+    "exec(compile(zlib.decompress(base64.b64decode(sys.stdin.buffer.readline().strip(),"
+    "validate=True)),'<stl-mcp-domain>','exec'))"
+)
+
+
+def domain_bundle(settings):
+    root = Path(__file__).parent
+    lines = ["import sys, types", "CONFIG = " + repr(settings)]
+    for name in ("curation_pages", "book_targets", "book_workspace"):
+        source = (root / (name + ".py")).read_text(encoding="utf-8")
+        lines += [f"module = sys.modules[{name!r}] = types.ModuleType({name!r})",
+                  f"exec(compile({source!r}, '<{name}>', 'exec'), module.__dict__)"]
+    lines.append((root / "domain.py").read_text(encoding="utf-8"))
+    return base64.b64encode(zlib.compress("\n".join(lines).encode())) + b"\n"
+
+
 class Bridge:
     def __init__(self, config_path=None):
         self.config_path = Path(config_path or os.environ.get("STL_MCP_CONFIG", DEFAULT_CONFIG))
@@ -78,13 +98,8 @@ class Bridge:
                 process.kill()
 
     def _start(self):
-        source = Path(__file__).with_name("domain.py").read_text(encoding="utf-8")
-        # Only trusted local configuration is injected, never a tool argument.
-        settings = self.domain_config
-        source = "CONFIG = " + repr(settings) + "\n" + source
-        encoded = base64.b64encode(zlib.compress(source.encode())).decode("ascii")
-        bootstrap = f"import base64,zlib;exec(compile(zlib.decompress(base64.b64decode('{encoded}')),'<stl-mcp-domain>','exec'))"
-        remote = ["sudo", "-n", "docker", "exec", "-i", self.config["container"], "python", "-u", "-c", bootstrap]
+        bundle = domain_bundle(self.domain_config)
+        remote = ["sudo", "-n", "docker", "exec", "-i", self.config["container"], "python", "-u", "-c", SSH_BOOTSTRAP]
         command = ["ssh", "-T", "-i", self.config["identity_file"], "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
                    "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=15",
                    "-o", "ServerAliveCountMax=2", self.config["host"], shlex.join(remote)]
@@ -102,6 +117,12 @@ class Bridge:
             stderr.close()
         self.responses = queue.Queue()
         process, responses = self.process, self.responses
+        try:
+            process.stdin.write(bundle)
+            process.stdin.flush()
+        except OSError:
+            self.close()
+            raise
 
         def receive():
             try:

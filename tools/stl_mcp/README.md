@@ -1,3 +1,14 @@
+# 从作品进入策展页面
+
+本版注册 11 个工具。下文按日期保留旧的发布说明。新工具只读，无需调用 STL Intelligent。
+
+1. 用 `stl_search_catalog` 对照书名、责任者、ISBN 和已有版本。已有纯书目也可策展。上传后尚在收件确认的文件须先在原工作区核实归属。
+2. 调 `stl_get_book_workspace({"work_id":"作品UUID"})`。核对标题及选定的 edition_id，后续请求都带此版本。响应包含工作流、所需清单、锁和 44 个入口。count 是关联对象数量，不能据此判定学术完整度。mode 区分 draft、evidence、read_only、admin_only、upload。
+3. 同一调用增加 `page`。如 summary 读简介，versions 列版本，scholars 列责任者是否有关联学者，topic、concept、theory 与 reading_path 列对应对象。offset 从 0 起，limit 为 1–30。无可定位对象的页面仍保留说明、路径和可用字段。切换版本要用 versions 的 focus 重建上下文。
+4. 对 targets 中非空的 focus 整体再次调用本工具，可看对象现值、草稿和字段。page.sections 给出下一级栏目的 focus。路径参数可确定时才展开，路由存在不代表已公开。对照同页内 source、in_preview 和状态，避免把草稿当作公开内容。相关书单不能直接作为学术影响证据。
+5. draft.operation_base 是提交的起点，填写唯一 key、核实后的 data 及 note，再按原清单调用 stl_prepare_changes。note 中保留可核实出处、支持的字段及限制，前 420 字以内放关键依据。集合须保留已有成员，受锁或另一编辑者草稿影响时不可覆盖。prepare 才会执行实际校验。仅用原 plan_id、plan_digest 保存机器待审草稿，中断先查原回执。
+6. claims 的正式策展条目为作品级，候选按所选版过滤。外部书目、研究论文和档案可用于编目与导读。原文、页码、概念用例与证据锚点须独立核对当前馆藏修订。无有效来源要保留待核状态。
+
 # STL 策展 MCP
 
 2026-11-16：按用户明确授权，HTTP 认证支持长期、独立撤销的多个客户端。原单项 `token_sha256` / 数值 `expires_at` 配置继续兼容；新 `tokens` 数组最多 8 项，每项必须显式设置有限到期时间，或同时设置 `persistent: true` 与 `expires_at: null`。没有有效期不会隐式转永久。移除某项摘要可立即撤销；配置只由受信运维写入，权限须保持服务用户可读，不能由 MCP 工具修改。主机、Origin、并发、Winston 绑定与领域权限保持。Mac 客户端通过系统钥匙串和 Codex `http_headers_helper` 连接，配置与仓库不保存明文密钥。见 [阅读与长期凭据记录](../../docs/stl4/READER_ACCESS_CREDENTIALS_20261116.md)。

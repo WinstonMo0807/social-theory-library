@@ -4,10 +4,23 @@ import tempfile
 import unittest
 from uuid import uuid4
 
-from bridge import Bridge
+from bridge import Bridge, domain_bundle, SSH_BOOTSTRAP
 
 
 class JournalChecks(unittest.TestCase):
+    def test_fixed_bundle_works_without_installed_modules_and_preserves_first_command(self):
+        import subprocess
+        import sys
+        probe = "__name__ = 'bundle_test';" + SSH_BOOTSTRAP + """
+from book_workspace import PAGE_CATALOG
+assert 'book_workspace' in ACTIONS and 'scholar_profile' in PAGE_CATALOG
+assert CONFIG['fixture'] == 'local'
+assert sys.stdin.readline().strip() == 'first-request'
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run([sys.executable, "-I", "-c", probe], cwd=directory, check=True,
+                           input=domain_bundle({"fixture": "local"}) + b"first-request\n", timeout=10)
+
     def test_plan_survives_restart_and_reuses_same_operation_identity(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"

@@ -28,8 +28,8 @@ for schema in schemas:
 defs = [{'type': 'function', 'function': schema} for schema in schemas]
 default = assemble_tool_defs(defs, context_length=65536, config=ToolSearchConfig.from_raw({'enabled': 'auto'}))
 direct = assemble_tool_defs(defs, context_length=65536, config=ToolSearchConfig.from_raw({'enabled': 'off'}))
-assert default.activated and default.deferred_count == 10
-assert not direct.activated and direct.tool_defs == defs and len(direct.tool_defs) == 10
+assert default.activated and default.deferred_count == len(defs)
+assert not direct.activated and direct.tool_defs == defs and len(direct.tool_defs) == len(defs)
 print(json.dumps({'default_names': [r['function']['name'] for r in default.tool_defs],
  'direct_names': [r['function']['name'] for r in direct.tool_defs],
  'native_definitions_unchanged': direct.tool_defs == defs,
@@ -56,7 +56,7 @@ def prepare(config_path, parent_report):
     proposed.setdefault('tools', {}).setdefault('tool_search', {})['enabled'] = 'off'
     from server import mcp
     schemas = [r.model_dump() for r in asyncio.run(mcp.list_tools())]
-    if {r['name'] for r in schemas} != set(TOOLS) or len(schemas) != 10:
+    if {r['name'] for r in schemas} != set(TOOLS) or len(schemas) != len(TOOLS):
         raise ValueError('Candidate MCP schema set changed')
     with TemporaryDirectory(prefix='stl-hermes-offline-') as temporary:
         environment = {key: os.environ[key] for key in ('PATH', 'HOME', 'LANG') if key in os.environ}

@@ -36,9 +36,22 @@ class NativeToolContract(unittest.IsolatedAsyncioTestCase):
                     'codebook_version': 'fixture', 'input_hash': 'f'*64}}}],
             'requirements': [{'section': 'evidence', 'state': 'pending', 'reason': 'Synthetic fixture'}]}
 
-    async def test_native_nine_schema_exposes_knowledge_structure_and_preserves_valid_arguments(self):
+    async def test_book_workspace_contract(self):
+        tool = next(t for t in await server.mcp.list_tools() if t.name == 'stl_get_book_workspace')
+        self.assertTrue(tool.annotations.read_only_hint)
+        self.assertEqual(tool.input_schema['required'], ['work_id'])
+        valid = dict(work_id=str(uuid4()), page="topic", limit=2)
+        await server.mcp.call_tool(tool.name, valid)
+        self.assertEqual(self.calls[-1][0], "book_workspace")
+        self.assertEqual(self.calls[-1][1]['limit'], 2)
+        for args in [dict(limit=True), dict(limit=31), dict(offset=-1), dict(kind="work")]:
+            with self.assertRaises(ToolError):
+                await server.mcp.call_tool(tool.name, {**valid, **args})
+        self.assertEqual(len(self.calls), 1)
+
+    async def test_native_schema_exposes_knowledge_structure_and_preserves_valid_arguments(self):
         schemas = await server.mcp.list_tools()
-        self.assertEqual(len(schemas), 10)
+        self.assertEqual(len(schemas), 11)
         tool = next(t for t in schemas if t.name == 'stl_prepare_changes')
         self.assertEqual(tool.input_schema['$defs']['DraftOperation']['type'], 'object')
         self.assertEqual(tool.input_schema['$defs']['KnowledgeDraftOperation']['type'], 'object')

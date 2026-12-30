@@ -27,7 +27,8 @@ def main():
                 if path.is_absolute() or ".." in path.parts or "\\" in name:
                     raise ValueError("Unsafe wheel entry")
             archive.extractall(runtime / "vendor")
-    for name in ("bridge.py", "domain.py", "server.py", "public_server.py"):
+    for name in ("bridge.py", "domain.py", "server.py", "public_server.py", "strict_tool_arguments.py",
+                 "curation_pages.py", "book_targets.py", "book_workspace.py"):
         shutil.copyfile(Path(__file__).with_name(name), runtime / name)
     manifest = {str(path.relative_to(runtime)).replace("\\", "/"): hashlib.sha256(path.read_bytes()).hexdigest()
                 for path in sorted(runtime.rglob("*")) if path.is_file()}
