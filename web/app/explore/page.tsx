@@ -439,7 +439,7 @@ function SemanticExplorePage({
         <section className="explore-workbench-head semantic-workbench-head">
           <div className="explore-workbench-title">
             <h1>观点检索</h1>
-            <p>从馆藏学术观点文本中寻找可能回应问题的原文片段，所有出处均回到原文核对。</p>
+            <p>按研究问题查找相关段落。引用前请核对版本、页码与上下文。</p>
           </div>
           <div className="explore-query-column">
             <form className="explore-search" action="/explore/opinions">
@@ -545,7 +545,7 @@ function SemanticExplorePage({
                 {results.query_rewrite_enabled && results.understanding.rewrites.length > 1 ? (
                   <section data-content-section>
                     <header data-section-heading>查看和调整检索表达</header>
-                    <p>原始查询始终参与检索。下面的表达只用于补充语义召回。</p>
+                    <p>系统保留原检索式，并用下列相关表达补充检索。</p>
                     {results.understanding.rewrites.map((rewrite) => <p key={rewrite}>{rewrite}</p>)}
                     <form className="semantic-rewrite-form" action="/explore/opinions">
                       {entriesExcept(params, ["rewrite", "rewrite_disabled"]).map(([name, value]) => (
@@ -570,7 +570,7 @@ function SemanticExplorePage({
             <div className="semantic-result-list semantic-evidence-sections">
               {topEvidence.length ? (
                 <section className="semantic-top-evidence">
-                  <header><span>1</span><div><h2>优先核对的原文</h2><p>排序用于缩小核对范围，不表示已经回答问题，也不是相关概率。</p></div></header>
+                  <header><span>1</span><div><h2>优先核对的原文</h2><p>排序仅供安排核读次序。位置靠前的段落仍须核对其论证，排序分值不表示相关概率。</p></div></header>
                   {topEvidence.map((item, index) => (
                     <SemanticEvidenceCard item={item} query={query} rank={index + 1} key={item.id} />
                   ))}
@@ -588,7 +588,7 @@ function SemanticExplorePage({
               ) : null}
               {topEvidence.length > 1 ? (
                 <section className="semantic-comparison">
-                  <header><span>3</span><div><h2>并排核对</h2><p>请结合原文判断作者立场。</p></div></header>
+                  <header><span>3</span><div><h2>并排核对</h2><p>对照原文，辨明作者的主张、所引观点和讨论范围。</p></div></header>
                   <div>
                     {topEvidence.slice(0, 2).map((item) => (
                       <article key={item.id}>
@@ -630,9 +630,9 @@ function SemanticExplorePage({
             ) : null}
             <section className="semantic-aside-explainer">
               <h2>检索说明</h2>
-              <div><Sparkles size={16} aria-hidden="true" /><p><strong>馆藏语义匹配</strong><span>从已完成检索准备的公开全文中寻找候选。</span></p></div>
+              <div><Sparkles size={16} aria-hidden="true" /><p><strong>馆藏语义匹配</strong><span>检索范围限于已建立索引的公开全文。</span></p></div>
               <div><Quote size={16} aria-hidden="true" /><p><strong>短语原文定位</strong><span>结果保留页码、书页标签和前后文。</span></p></div>
-              <div><Search size={16} aria-hidden="true" /><p><strong>不直接生成答案</strong><span>候选只安排核对顺序，不代替原文判断。</span></p></div>
+              <div><Search size={16} aria-hidden="true" /><p><strong>不直接生成答案</strong><span>候选段落与检索问题可能仅有词义上的联系，须结合原文判断。</span></p></div>
               <dl>
                 <div><dt>检索方式</dt><dd>{results.engine === "hybrid" ? "混合检索" : results.engine === "keyword_fallback" ? "关键词检索" : "状态待确认"}</dd></div>
                 {results.search_version ? <div><dt>索引版本</dt><dd>{results.search_version}</dd></div> : null}
@@ -641,9 +641,9 @@ function SemanticExplorePage({
             <section className="semantic-aside-tips">
               <h2>检索提示</h2>
               <ul>
-                <li>把宽泛主题改写为一个明确问题。</li>
+                <li>明确研究对象与需要解释的现象。</li>
                 <li>可补充人物、年代或理论语境。</li>
-                <li>先看上下文，再决定是否引用。</li>
+                <li>核对引文的上下文和适用条件。</li>
               </ul>
             </section>
           </aside>

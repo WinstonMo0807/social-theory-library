@@ -5,7 +5,7 @@ import { loadHomeViewData } from "@/lib/api/home.server";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import Loading from "../loading";
-export const metadata = { title: "首页", description: "阅读社会理论原典，检索观点并精确回到 PDF 页码。" };
+export const metadata = { title: "首页", description: "查阅社会理论原著和经验研究，按版本核对引文与页码。" };
 export const dynamic = "force-dynamic";
 async function HomeContent() {
   const [data, cookieStore] = await Promise.all([loadHomeViewData(), cookies()]);

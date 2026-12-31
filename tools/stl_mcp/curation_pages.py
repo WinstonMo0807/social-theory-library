@@ -81,7 +81,7 @@ PAGE_CATALOG = {
         "first_publication_date translation_of search_aliases",
         "作品字段跨版本共享。区分原作首版年与本版出版年，检索异名不代替正式题名。", workflow_step="work"),
     "summary": _book("内容简介", "summary", "abstract",
-        "可依据已核实的书目、目录和研究资料撰写，概述不能充作馆藏引文。", workflow_step="work"),
+        "核对本版出版社、作者机构或豆瓣内容简介，保留来源与版本。说明研究问题、材料和论证。编者提要不得标为官方原文或馆藏引文，资料不足标待核。", workflow_step="work"),
     "versions": _book("版本信息与获取状态", "bibliography", "edition_id assets",
         "先用馆藏查重结果选择版本，再按作品和版本读取。新增、替换和切换主版本需走原工作区。",
         mode="read_only", workflow_step="bibliography"),
