@@ -45,9 +45,9 @@ export function EditorialRelated({ related }: { related: EditorialDirectory["rel
   return <section className={styles.related} aria-label="继续探索"><nav aria-label="关联内容">
     {[["scholars","相关学者"],["materials","相关材料"],["paths","相关阅读路径"]].map(([key,label]) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
   </nav><p>{related.notice}</p><div className={styles.relatedRows}>
-    {tab === "scholars" ? related.scholars.length ? related.scholars.map(row => <Link key={row.id} href={row.href}><EditorialImage scholar={{name:row.person.preferred_name,identity:row.href}} src={row.person.portrait} displayUses={row.person.portrait_media?.display_uses} className={styles.relatedPortrait} portrait /><span><strong>{row.person.preferred_name}</strong><small>{row.person.original_name}</small><small>{row.short_description}</small></span><ArrowRight size={16} /></Link>) : <p>这些文章尚未编入公开学者档案。</p> : null}
-    {tab === "materials" ? related.materials.length ? related.materials.map(row => <Link key={row.id} href={row.href}><EditorialImage src={row.cover_url} displayUses={row.cover_display_uses} className={styles.relatedCover} /><span><strong>{row.title}</strong><small>{row.authors}</small><small>{row.source_status === "available" ? "馆藏原文" : "公开书目"}</small></span><ArrowRight size={16} /></Link>) : <p>这些文章暂无可公开的关联材料。</p> : null}
-    {tab === "paths" ? related.paths.length ? related.paths.map(row => <Link key={row.id} href={row.href}><span><strong>{row.title}</strong><small>打开完整阅读路径</small></span><ArrowRight size={16} /></Link>) : <p>这些文章尚未编入公开阅读路径。</p> : null}
+    {tab === "scholars" ? related.scholars.length ? related.scholars.map(row => <Link key={row.id} href={row.href}><EditorialImage scholar={{name:row.person.preferred_name,identity:row.href}} src={row.person.portrait} displayUses={row.person.portrait_media?.display_uses} className={styles.relatedPortrait} portrait /><span><strong>{row.person.preferred_name}</strong><small>{row.person.original_name}</small><small>{row.short_description}</small></span><ArrowRight size={16} /></Link>) : <p>暂无相关学者档案。</p> : null}
+    {tab === "materials" ? related.materials.length ? related.materials.map(row => <Link key={row.id} href={row.href}><EditorialImage src={row.cover_url} displayUses={row.cover_display_uses} className={styles.relatedCover} /><span><strong>{row.title}</strong><small>{row.authors}</small><small>{row.source_status === "available" ? "馆藏原文" : "公开书目"}</small></span><ArrowRight size={16} /></Link>) : <p>暂无公开材料。</p> : null}
+    {tab === "paths" ? related.paths.length ? related.paths.map(row => <Link key={row.id} href={row.href}><span><strong>{row.title}</strong><small>打开完整阅读路径</small></span><ArrowRight size={16} /></Link>) : <p>暂无公开阅读路径。</p> : null}
   </div></section>;
 }
 
@@ -57,12 +57,12 @@ function DirectoryRelated({related}:{related:EditorialDirectory["related"]}){
       {related.scholars.length?<div className={styles.directoryScholars}>{related.scholars.map(row=><Link key={row.id} href={row.href}>
         <EditorialImage scholar={{name:row.person.preferred_name,identity:row.href}} src={row.person.portrait} displayUses={row.person.portrait_media?.display_uses} className={styles.directoryPortrait} portrait/>
         <div><h3>{row.person.preferred_name}</h3>{row.person.birth_year!=null||row.person.death_year!=null?<small>{row.person.birth_year==null?"出生年未详":row.person.birth_year}{row.person.death_year!=null?`—${row.person.death_year}`:""}</small>:null}<p>{row.short_description||row.fields.map(field=>field.name).join("、")||"公开资料待补充"}</p><ArrowRight size={13}/></div>
-      </Link>)}</div>:<p className={styles.directoryRelatedEmpty}>当前文章尚未编入公开学者档案。</p>}
+      </Link>)}</div>:<p className={styles.directoryRelatedEmpty}>暂无相关学者档案。</p>}
     </section>
     <section aria-labelledby="directory-related-materials"><header><h2 id="directory-related-materials">相关材料与阅读路线 </h2><Link href="/explore">检索馆藏 <ArrowRight size={13}/></Link></header>
       {related.materials.length?<ol className={styles.directoryMaterials}>{related.materials.map(row=><li key={row.id}><Link href={row.href}>
         <EditorialImage src={row.cover_url} displayUses={row.cover_display_uses} className={styles.relatedCover}/><span><strong>{row.title}</strong>{row.authors?<small>{row.authors}</small>:null}<small>{row.source_status==="available"?"馆藏原文":"公开书目"}</small></span><ArrowRight size={13}/>
-      </Link></li>)}</ol>:<p className={styles.directoryRelatedEmpty}>当前文章暂无可公开的关联材料。</p>}
+      </Link></li>)}</ol>:<p className={styles.directoryRelatedEmpty}>暂无公开材料。</p>}
       {related.paths.length?<nav className={styles.directoryPaths} aria-label="相关阅读路线">{related.paths.map(row=><Link key={row.id} href={row.href}><span>{row.title}</span><ArrowRight size={13}/></Link>)}</nav>:null}
     </section>
     {related.notice?<p className={styles.directoryRelatedNotice}>{related.notice}</p>:null}
@@ -78,7 +78,7 @@ export function EditorialDirectoryView({ data, params, error }: { data: Editoria
   const submit = (event: ChangeEvent<HTMLSelectElement>) => event.currentTarget.form?.requestSubmit();
   return <main className={styles.directory}>
     <header className={styles.hero}><nav className={styles.breadcrumbs} aria-label="面包屑"><Link href="/home">首页</Link><span>›</span><span>特别策划</span><span>›</span><span>专题文章索引</span></nav>
-      <div className={styles.heroCopy}><h1>专题文章索引</h1><p className={styles.subtitle}>发现策划文章、阅读专题和原文展览。</p></div>
+      <div className={styles.heroCopy}><h1>专题文章索引</h1></div>
       <img className={styles.heroImage} src="/editorial/generated-20261030/editorial.webp" alt="" />
       <form id="editorial-filter" action="/recommendations" className={styles.search}><Search size={19} /><input name="q" aria-label="搜索专题文章" placeholder="搜索文章、作者、概念、主题…" defaultValue={q} /><button type="submit">搜索</button>{list ? <input type="hidden" name="layout" value="list" /> : null}</form>
     </header>

@@ -83,7 +83,7 @@ export default async function RootLayout({
             跳到主要内容
           </a>
           <SiteHeader config={config} />
-          {unavailable ? <p className="site-config-unavailable" role="status">网站设置暂时无法加载，当前使用默认导航。</p> : null}
+          {unavailable ? <p className="site-config-unavailable" role="status">网站设置未加载，暂用默认导航。</p> : null}
           <main id="main-content"><RouteTransition>{children}</RouteTransition></main>
           <AuthSessionDialog />
           <AppDialogHost />

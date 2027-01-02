@@ -45,7 +45,7 @@
 .v307-topic-card>div { position:relative; padding:10px 12px; }
 .v307-topic-card h3 { margin:0 0 4px; font-size:17px; }
 .v307-topic-card p { margin:0; color:var(--muted); font-size:max(11px, var(--stl-readable-body)); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-right:14px; }
-.v307-topic-card svg { position:absolute; right:10px; top:14px; }
+.v307-topic-card > div:last-child > svg { position:absolute; right:10px; top:14px; }
 .v307-recent-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
 [data-ui-scope] .v307-recent-grid .book-card { border:1px solid var(--line); padding:10px; background:var(--surface); min-width:0; }
 [data-ui-scope] .v307-recent-grid .book-card-main { grid-template-columns:48px minmax(0,1fr); gap:14px; }

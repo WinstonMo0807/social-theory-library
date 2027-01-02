@@ -92,7 +92,7 @@ export function AdminSystemHealth() {
       {pending && !payload ? <LoadingState>正在读取检查记录…</LoadingState> : null}
       <section className="system-health-v2-layout">
         <div className="system-health-v2-results">
-          <section className="admin-panel system-health-v2-scope"><header><h2>检查结果</h2><span>{payload ? `读取于 ${new Date(payload.checked_at).toLocaleString("zh-CN")}` : "尚未检查"}</span></header><p>点击“运行检查”后开始检查。刷新只读取已有结果。</p></section>
+          <section className="admin-panel system-health-v2-scope"><header><h2>检查结果</h2><span>{payload ? `读取于 ${new Date(payload.checked_at).toLocaleString("zh-CN")}` : "尚未检查"}</span></header><p>“运行检查”会发起新检查，刷新只读取已有结果。</p></section>
           <section className="health-component-grid">
             {Object.entries(payload?.components ?? {}).map(([key, component]) => (
               <article className={`admin-panel health-component ${component.available === true ? "available" : component.available === false ? "failed" : "unknown"}`} key={key}>

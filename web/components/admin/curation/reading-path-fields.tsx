@@ -39,7 +39,7 @@ export function PathLearningEditor({ value, onChange, label }: { value: PathLear
       render={(question, index, update) => <label><span>问题 {index + 1}</span><input value={question} maxLength={1000} onChange={event => update(event.target.value)} /></label>} />
     <EntityPicker label={`${label}相关争论`} endpoint="/catalog/admin/theory-system/nodes/?type=debate" queryParam="q" nameField="canonical_name_zh"
       values={value.related_debate_ids.map(id => ({ id, name: "已选择的争论" }))} onChange={rows => onChange({ related_debate_ids: rows.flatMap(row => row.id ? [row.id] : []) })} />
-    <small>只会公开当前已发布的争论。学习问题为策划者填写，未填写时保持空态。</small>
+    <small>只展示已发布的争论。学习问题可留空。</small>
   </section>;
 }
 

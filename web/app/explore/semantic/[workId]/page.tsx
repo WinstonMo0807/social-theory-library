@@ -80,7 +80,7 @@ export default async function SemanticWorkResultsPage({
           {query && !payload.results.length ? (
             <div className="empty-state">
               <h2>这部馆藏暂时没有更多可用结果</h2>
-              <p>可返回全部结果，或减少筛选条件后重新检索。</p>
+              <p>试试减少筛选条件，或查看全部结果。</p>
             </div>
           ) : null}
           {!query ? (

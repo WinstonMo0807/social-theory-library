@@ -259,7 +259,7 @@ export function PromptRegistryAdmin() {
   return (
     <section className="admin-panel prompt-registry-settings">
       <header>
-        <div><h2>Prompt Registry</h2><p>仅 Superadmin 可管理。每次修改都会建立新版本，只有明确启用后才会被任务消费。</p></div>
+        <div><h2>Prompt Registry</h2><p>仅超级管理员可修改。每次修改另存新版，启用后任务才会使用。</p></div>
         <ActionButton className="button secondary" state={loading ? "pending" : "idle"} pendingLabel="读取中" disabled={Boolean(pending)} onClick={() => void loadRegistry()}><RefreshCw size={14} />刷新</ActionButton>
       </header>
       <AsyncStatus state={messageState} message={message} />

@@ -47,6 +47,6 @@ function ImageControls({ objectType, objectId, refreshKey = "", onChanged }: Pro
     </> : null}
     <ActionButton className="button secondary" disabled={busy} onClick={resource.retry}>重新读取页面图片</ActionButton>
     {message ? <p role="status">{message}</p> : null}
-    <ConfirmDialog open={Boolean(resource.data) && confirmation === resource.data?.fingerprint && canEdit} title="清除页面图片" description="仅保存清除图片的草稿，不删除原图，确认发布后才生效。" confirmLabel="保存清除图片草稿" pending={busy} onCancel={() => setConfirmation("")} onConfirm={clear} />
+    <ConfirmDialog open={Boolean(resource.data) && confirmation === resource.data?.fingerprint && canEdit} title="清除页面图片" description="发布后才移除页面图片，原图保留。" confirmLabel="保存清除图片草稿" pending={busy} onCancel={() => setConfirmation("")} onConfirm={clear} />
   </section>;
 }

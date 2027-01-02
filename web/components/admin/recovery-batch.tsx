@@ -111,7 +111,7 @@ export function RecoveryBatch({owner,targets,initial,onPersist,onClose,onChanged
   function close(){if(working||remaining)return;try{onClose();}catch{setMessage("本地批次记录暂不能清除，请保留本页并恢复浏览器存储。");}}
   return <Dialog open className={styles.compareDialog} aria-labelledby="recovery-batch-title" onRequestClose={close}>
     <header className={styles.relatedTools}><h2 id="recovery-batch-title">批量恢复影响</h2><button disabled={working||remaining>0} onClick={close}>关闭</button></header>
-    <p className={styles.hint}>仅处理明确选择的本页对象，最多20项。按顺序逐项提交，每项独立记录；停止或中断不会撤销已完成的恢复。本页关闭后不会继续发起下一项。</p>
+    <p className={styles.hint}>仅恢复本页勾选的项目，最多 20 项。逐项提交并记录，中断不撤销已完成项。关闭页面后不再提交下一项。</p>
     {message?<p className={styles.message} role="status">{message}</p>:null}
     {!batch?<><div className={styles.relatedTools}><span>已选 {targets.length} 项 · 已预览 {previews.length} 项</span><button disabled={working} onClick={()=>void readPreviews()}>读取恢复影响</button>{working?<button onClick={()=>{stop.current=true;setMessage("将在当前预览返回后停止。");}}>停止后续预览</button>:null}</div>
     <div className={styles.batchItems}>{previews.map(row=><article key={`${row.target.kind}:${row.target.object_id}`}><h3>{row.data?.title||`${row.target.kind} · ${row.target.object_id.slice(0,8)}`}</h3>{row.error?<p className={styles.error}>{row.error}</p>:<><p>{row.data?.notice}</p><p>关联摘要 {row.data?.dependency_count} 项{row.data?.dependencies_limited?"（还有其他关联，请在单项详情分页核对）":""}</p>{row.data?.storage.state==="checked"?<p>已核对 {row.data.storage.total} 份文件的存在与大小，不含内容完整性校验。</p>:null}</>}</article>)}</div>

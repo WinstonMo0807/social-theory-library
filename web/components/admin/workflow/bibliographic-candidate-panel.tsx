@@ -65,7 +65,7 @@ export function BibliographicCandidatePanel({editionId,token,formContext,disable
   const comparedFields=Array.from(new Set(compared.flatMap(candidate=>Object.keys(candidate.fields)))).filter(field=>!differencesOnly||new Set([display(formContext[field]),...compared.map(candidate=>display(candidate.fields[field]))]).size>1);
   return <section className="bibliographic-candidates admin-panel" aria-label="整条书目候选">
     <header><div><h2>候选书目与版本</h2><p>先核对整条来源，再选择需要填入的字段。</p></div><div><button className="button secondary" type="button" disabled={disabled||busy} onClick={()=>void lookup(false)}><RefreshCw size={14}/>馆内候选</button><button className="button secondary" type="button" disabled={disabled||busy||!canLookupExternal} onClick={()=>void lookup(true)}><Search size={14}/>联网查找版本</button></div></header>
-    <p className="admin-help">点击查询后，书库才会向已启用的免费来源查书目。作者同名时，请到作者栏核对身份。</p>
+    <p className="admin-help">查询时只使用已启用的免费来源。同名作者请到作者栏核对。</p>
     {busy?<LoadingState role="status">正在读取候选…</LoadingState>:null}
     {message?<p role="status">{message}</p>:null}
     {stale?<p role="status">用于查找的书目信息已经改变，旧候选已停用。请按当前填写重新查找。</p>:null}

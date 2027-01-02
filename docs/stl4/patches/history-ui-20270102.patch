@@ -1,0 +1,1266 @@
+diff --git a/cloud/member/center.css b/cloud/member/center.css
+index c2313b56173c10ccef0b9653c7cc5f6f089980a8..e06814f012d46a9e5595ae03c4b5578ed0db114c 100644
+--- a/cloud/member/center.css
++++ b/cloud/member/center.css
+@@ -1 +1,6 @@
+-.stlh-desk{font:inherit;color:inherit;border-block:1px solid color-mix(in srgb,currentColor 19%,transparent);margin:22px 0 28px;padding:18px 0;min-width:0}.stlh-desk:empty{display:none}.stlh-top,.stlh-choices,.stlh-ref{display:flex;align-items:center;gap:12px;justify-content:space-between}.stlh-desk a{color:inherit;text-decoration:none}.stlh-desk .stlh-word{font:600 1.38rem/1.45 "Songti SC","STSong",serif;letter-spacing:.09em}.stlh-visit,.stlh-all,.stlh-more,.stlh-zero{font-size:.88rem}.stlh-desk .stlh-choices{flex-wrap:wrap;justify-content:flex-start;gap:6px 18px;margin:12px 0}.stlh-desk button{font:inherit;font-size:.88rem;background:none;padding:7px 1px;cursor:pointer;border:0;border-bottom:2px solid transparent;color:inherit}.stlh-desk button[aria-pressed=true]{font-weight:600;border-color:currentColor}.stlh-line{display:block;padding:11px 2px;border-block-start:1px solid color-mix(in srgb,currentColor 11%,transparent);font-size:.95rem}.stlh-ref small{opacity:.8;flex-shrink:0}.stlh-snippet{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;white-space:pre-line;line-height:1.8;margin-bottom:7px}.stlh-snippet+.stlh-ref{opacity:.8;font-size:.82rem}.stlh-visit{float:right}.stlh-all,.stlh-zero a{display:inline-block;margin:9px 0 0 1em}.stlh-zero{margin:6px 0}.stlh-desk a:hover,.stlh-desk button:hover{text-decoration:underline;text-underline-offset:4px}.stlh-lines .stlh-all:first-of-type{margin-left:0}@media(max-width:560px){.stlh-desk{margin:16px 0;padding:14px 0}.stlh-ref{align-items:flex-start;flex-direction:column;gap:2px}.stlh-desk .stlh-choices{gap:4px 14px}.stlh-desk button{min-height:40px}}
+\ No newline at end of file
++.stlh-desk{font:inherit;color:inherit;border-block:1px solid color-mix(in srgb,currentColor 19%,transparent);margin:22px 0 28px;padding:18px 0;min-width:0}.stlh-desk:empty{display:none}.stlh-top,.stlh-choices,.stlh-ref{display:flex;align-items:center;gap:12px;justify-content:space-between}.stlh-desk a{color:inherit;text-decoration:none}.stlh-desk .stlh-word{font:600 1.38rem/1.45 "Songti SC","STSong",serif;letter-spacing:.09em}.stlh-visit,.stlh-all,.stlh-more,.stlh-zero{font-size:.88rem}.stlh-desk .stlh-choices{flex-wrap:wrap;justify-content:flex-start;gap:6px 18px;margin:12px 0}.stlh-desk button{font:inherit;font-size:.88rem;background:none;padding:7px 1px;cursor:pointer;border:0;border-bottom:2px solid transparent;color:inherit}.stlh-desk button[aria-pressed=true]{font-weight:600;border-color:currentColor}.stlh-line{display:block;padding:11px 2px;border-block-start:1px solid color-mix(in srgb,currentColor 11%,transparent);font-size:.95rem}.stlh-ref small{font-size:max(12px,.9em);flex-shrink:0}.stlh-snippet{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;white-space:pre-line;line-height:1.8;margin-bottom:7px}.stlh-snippet+.stlh-ref{opacity:.8;font-size:.82rem}.stlh-visit{float:right}.stlh-all,.stlh-zero a{display:inline-block;margin:9px 0 0 1em}.stlh-zero{margin:6px 0}.stlh-desk a:hover,.stlh-desk button:hover{text-decoration:underline;text-underline-offset:4px}.stlh-lines .stlh-all:first-of-type{margin-left:0}@media(max-width:560px){.stlh-desk{margin:16px 0;padding:14px 0}.stlh-ref{align-items:flex-start;flex-direction:column;gap:2px}.stlh-desk .stlh-choices{gap:4px 14px}.stlh-desk button{min-height:40px}}
++.stlh-desk .stlh-choices { overflow-x:auto; overscroll-behavior-x:contain; scroll-padding-inline:8px; }
++.stlh-desk .stlh-choices button, .stlh-desk .stlh-more { min-height:40px; font-variant-numeric:tabular-nums; }
++.stlh-desk :is(button,a):focus-visible { outline:2px solid currentColor; outline-offset:-2px; }
++.stlh-desk .stlh-line > * { min-width:0; overflow-wrap:anywhere; }
++.stlh-desk .stlh-snippet { line-height:1.75; }
+diff --git a/cloud/member/center.js b/cloud/member/center.js
+index 061ab8f88de2f21ad661fb1d0f6fcc02743e46a8..ceb1835c49cfdb9835937a777c04f46bfdba0da2 100644
+--- a/cloud/member/center.js
++++ b/cloud/member/center.js
+@@ -30,7 +30,7 @@ function build(box,index,records,selected){
+    Array.from(nav.children).forEach((a,n)=>a.setAttribute("aria-pressed",String(n===i)));
+    const [label,arr,tab]=tabs[i];list.replaceChildren();
+    if(!arr.length){
+-     const zero=el("p","stlh-zero",i===0?"在《二十五史》中读过的篇章，会在这里留下进度。":"你还没有保存"+label+"。");
++     const zero=el("p","stlh-zero",i===0?"暂无阅读记录。":"尚未保存"+label+"。");
+      zero.append(link("去选书"));list.append(zero);return;
+    }
+    let start=0;
+diff --git a/cloud/member/library29.css b/cloud/member/library29.css
+index f0545a7c3bacfa8c58af9648ed3ad59ee9b86134..7ba1a3df7fcaf79f62129d622a8b07be77f1d61f 100644
+--- a/cloud/member/library29.css
++++ b/cloud/member/library29.css
+@@ -1,15 +1,22 @@
+ /* The same ink and paper are used for the two libraries. Leave reader tools and dialogs native. */
+ html[data-ed29]{
+- --leaf29:#f4f2ed;--ed29-case:#edebe6;--ed29-ink:#192e40;--ed29-edge:#182e4133;--ed29-brass:#885b24;
++ --leaf29:var(--night-paper,#fdfcf9);--ed29-case:var(--leaf29);--ed29-ink:#192e40;--ed29-edge:#182e4133;--ed29-brass:#885b24;
+  --ed29-serif:"STL Display Serif","Source Han Serif SC","Songti SC","STSong","Noto Serif CJK SC",SimSun,serif;
+  --ed29-ease:cubic-bezier(.2,.8,.2,1);
+ }
+ html[data-ed29]:is([data-theme="dark"],[data-color-scheme="dark"],.theme-dark){
+  --leaf29:#201f1d;--ed29-case:#242523;--ed29-ink:#ede9df;--ed29-edge:#ede9df42;--ed29-brass:#dfba7d
+ }
++/* One light canvas, with the original page-specific shades at night. */
++html:root[data-ed29=home]{--leaf29:var(--night-white,#fdfcf9);--ed29-case:var(--leaf29)}
++html:root[data-ed29=library]{--leaf29:var(--night-paper,#fdfcf9);--ed29-case:var(--leaf29)}
++html[data-ed29] .ed29-shelf:not(.ed29-related) [data-stl29]::after{content:none}
++/* Apply perspective directly to the books' parent. This keeps a partly scrolled cover painted. */
++html[data-ed29] .ed29-shelf:not(.ed29-related) .stl29-row{perspective:none}
++html[data-ed29] .ed29-shelf:not(.ed29-related) .stl29-stage{perspective:2200px;transform-style:flat}
+ html[data-ed29] :is(body,.route-content-transition,.page-shell.work-detail,.library-longread,.stl4-home){background:var(--leaf29)}
+ html[data-ed29] .site-masthead{background:var(--leaf29);border-color:transparent;box-shadow:none}
+-html[data-ed29]:is([data-ed29=home],[data-ed29=library]) .site-masthead{background:var(--ed29-case)}
++html:is([data-ed29=home],[data-ed29=library]) .site-header.site-masthead{background:var(--leaf29)}
+ html[data-ed29] .brand-identity{color:var(--ed29-ink)}
+ html[data-ed29] .ed29-shelf{
+  position:relative;isolation:isolate;color:var(--ed29-ink);background:var(--ed29-case);
+@@ -21,9 +28,7 @@ html[data-ed29] :is(.stl4-home,.library-longread).ed29-mounted{
+ }
+ html[data-ed29] .library-longread.ed29-mounted .library-intro{display:none}
+ html[data-ed29] .library-longread.ed29-mounted .library-browser{margin:0 auto;max-width:1536px;padding:clamp(32px,5vw,84px) clamp(18px,5vw,80px);box-sizing:border-box;scroll-margin-top:72px}
+-html[data-ed29] .stl4-home-hero{scroll-margin-top:72px}
+ .ed29-bar,.ed29-return{display:flex;justify-content:space-between;align-items:center;color:var(--ed29-ink);font-size:13px;line-height:1.45;letter-spacing:.065em}
+-.ed29-bar{padding:0 clamp(20px,3.2vw,56px);height:68px}
+ .ed29-bar strong{font:500 17px/1.4 var(--ed29-serif)}
+ html[data-ed29] .ed29-link{background:none;appearance:none;box-shadow:none;border:0;color:inherit;cursor:pointer;text-decoration:none;font:inherit;letter-spacing:inherit;min-height:40px;display:inline-flex;align-items:center;padding:0;border-radius:0}
+ html[data-ed29] .ed29-link:hover{color:var(--ed29-brass);text-decoration:underline;text-underline-offset:.4em}
+@@ -80,9 +85,9 @@ html[data-ed29] .work-body{scroll-margin-top:92px}
+ html[data-ed29] .work-body [class*="_tabs_"]{border-color:var(--ed29-edge);background:var(--leaf29)}
+ html[data-ed29] .work-body [class*="_tabs_"] button{font:500 17px/1.55 var(--ed29-serif);border-radius:0}
+ @media(max-width:760px){
+- html[data-ed29] .ed29-shelf:not(.ed29-related){--stl29-height:max(458px,calc(100svh - 128px))}
+- .ed29-bar,.ed29-return{font-size:12px;letter-spacing:.01em;height:60px}
+- .ed29-bar>span{display:none}
++ html[data-ed29] .ed29-shelf:not(.ed29-related){--stl29-height:max(450px,min(calc(100svh - 172px),calc(65vw + 256px)))}
++ .ed29-return{font-size:13px;letter-spacing:.01em;height:60px}
++ .ed29-related .ed29-bar{letter-spacing:.01em;gap:8px}
+  html[data-ed29=works] .work-detail .work-hero{grid-template-columns:minmax(0,1fr);grid-template-areas:"cover" "identity" "sidebar" "tags" "summary";padding:32px 0;gap:23px}
+  html[data-ed29] .work-hero .book-cover.large{width:clamp(135px,41vw,201px)}
+  html[data-ed29] .work-hero>[class*="_coverColumn_"]{gap:14px}
+@@ -108,7 +113,6 @@ html[data-ed29] .work-hero [class*="_coverPreview_"]{justify-self:center;grid-ar
+ html[data-ed29] .work-hero>[class*="_identity_"] h1[data-ed-length=long]{font-size:clamp(29px,3.54vw,56px);text-wrap:pretty;word-break:auto-phrase}
+ html[data-ed29] .work-hero [class*="_metadataColumns_"]{display:grid;grid-template-columns:1fr 1fr;column-gap:20px}
+ @media(max-width:850px){
+- html[data-ed29] header.site-masthead .desktop-nav{display:none!important}
+  html[data-ed29] .site-masthead{min-height:60px}
+  html[data-ed29] .work-hero [class*="_metadataColumns_"]{grid-template-columns:1fr}
+  html[data-ed29] .work-hero>[class*="_identity_"] h1[data-ed-length=long]{font-size:clamp(22px,6.45vw,39px)}
+@@ -131,4 +135,4 @@ html[data-ed29] :is(.reader-center-heading,.stl4-explore-section-heading,.reader
+ @media(prefers-reduced-motion:no-preference){
+  html[data-ed29] :is(.result-books,.reader-center) .book-cover{transition:transform .46s var(--ed29-ease)}
+  html[data-ed29] :is(.result-books,.reader-center) :is(button,a):hover .book-cover{transform:translateY(-4px) rotate(-3deg)}
+-}
+\ No newline at end of file
++}
+diff --git a/cloud/member/library29.js b/cloud/member/library29.js
+index d1a24cf5f2ed4560268a47a81f85d6d80226eb75..593a7daf690b791c0bbd68c596cd1d5101d071e1 100644
+--- a/cloud/member/library29.js
++++ b/cloud/member/library29.js
+@@ -20,7 +20,7 @@
+   const cover=value=>local(value,/^\/api\/catalog\/.+\/cover\/?$/);
+   function fromRow(row){
+     const v=row.edition||{},id=v.public_slug;
+-    if(!/^work-[\w-]+$/.test(id)||!row.title)return null;
++    if(typeof id!=="string"||!/^[-\w]+$/.test(id)||!row.title)return null;
+     const names=(v.contributors||[]).filter(c=>c.role==="author").map(c=>c.person?.preferred_name).filter(Boolean);
+     const tags=(row.disciplines||[]).map(s=>s.name).filter(Boolean);
+     return {id,href:"/works/"+id,title:row.title,author:names.slice(0,2).join("、")+(names.length>2?" 等":""),
+@@ -73,32 +73,18 @@
+   function link(parent,text,href){
+     const a=node("a","ed29-link",text);a.href=href;parent.append(a);return a
+   }
+-  function gotoCatalogue(frame,target,txt){
+-    const button=node("button","ed29-link",txt);
+-    button.type="button";button.addEventListener("click",()=>{
+-      const el=$(target);if(!el)return;
+-      el.scrollIntoView({behavior:smooth(),block:"start"});
+-      const control=$("input:not([type=hidden]),button,a",el);control?.focus({preventScroll:true})
+-    });frame.append(button)
+-  }
+   function display(s,books,anchor,compact){
+     if(!books.length||state!==s||!anchor.isConnected||s.frame)return;
+     const frame=node("section",compact?"ed29-shelf ed29-related":"ed29-shelf");
+     frame.setAttribute("aria-label",compact?"关联书架":"馆藏书架");
+     const host=node("div","ed29-stage");
+-    const bar=node("div","ed29-bar");
+     if(compact){
+-      bar.append(node("strong","","相关著作　/　"+books.length+" 种"));
++      const bar=node("div","ed29-bar");
++      bar.append(node("strong","","相关著作 · "+books.length+" 种"));
+       link(bar,"全部馆藏 ↗","/library");
+-      frame.append(bar,host)
+-    }else{
+-      const home=s.kind==="home";
+-      gotoCatalogue(bar,home?".stl4-home-hero":".library-browser",home?"检索书库 ↓":"筛选馆藏 ↓");
+-      if(home)link(bar,"全部馆藏 ↗","/library");
+-      else bar.append(node("span","","社会理论书库　/　展书 "+books.length+" 种"));
+-      link(bar,"二十五史 ↗","https://history.winstonmo.com/");
+-      frame.append(host,bar)
++      frame.append(bar)
+     }
++    frame.append(host);
+     const last=compact?{}:read(),choice={id:last.id||books.find(b=>b.cover&&b.title.length<=6)?.id,group:last.group};
+     anchor.before(frame);
+     try{
+@@ -136,12 +122,12 @@
+     if(s.kind==="account"||s.kind==="explore")return;
+     if(s.frame||s.loading||s.rail?.isConnected)return;
+     if(s.kind==="home"||s.kind==="library"){
+-      const anchor=$(".library-intro,.stl4-home-hero",s.root);if(!anchor)return;
+-      
++      const anchor=$(".library-intro,[data-home-shelf-anchor],.stl4-home-hero",s.root);if(!anchor)return;
++
+       if(s.kind==="library"&&(location.search||location.hash))return;
+       s.loading=true;
+       const paint=list=>{
+-        const current=$(".library-intro,.stl4-home-hero",s.root);
++        const current=$(".library-intro,[data-home-shelf-anchor],.stl4-home-hero",s.root);
+         const cards=[...s.root.querySelectorAll(".library-book,article.book-card")];
+         const b=list.length?list:unique(cards.map(fromCard));
+         if(b.length&&current)display(s,b,current,false);
+@@ -197,12 +183,13 @@
+     scheduled=null;
+     const path=location.pathname,kind=path.split("/")[1],selector=Object.hasOwn(routes,kind)&&routes[kind];
+     const root=selector&&($(".route-content-transition "+selector)||$(selector));
+-    const address=path;
++    const address=kind==="library"?path+location.search+location.hash:path;
+     if(state&&(state.root!==root||state.address!==address||state.frame&&!state.frame.isConnected)){
+       state.shelf?.destroy();state.frame?.remove();state.back?.remove();state.rail?.remove();
+       state.root.classList.remove("ed29-mounted");delete html.dataset.ed29;state=null
+     }
+     if(!root)return;
++    if((kind==="home"||kind==="library")&&$("[data-shelf-marker]:not([data-shelf-ready])",root))return;
+     if(state?.frame&&!state.frame.querySelector("[data-stl29]")){
+       state.shelf?.destroy();state.frame.remove();state.frame=null
+     }
+@@ -212,8 +199,8 @@
+   function enqueue(){if(!scheduled)scheduled=requestAnimationFrame(update)}
+   new MutationObserver(changes=>{
+     for(const c of changes)if(c.target.nodeType===1&&!c.target.closest(".ed29-shelf,[data-stl29],.stlh-desk,svg")){enqueue();break}
+-  }).observe(doc.body,{subtree:true,childList:true});
++  }).observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:["data-shelf-ready"]});
+   function measure(){html.style.setProperty("--ed29-vw",html.clientWidth+"px")}
+   new ResizeObserver(measure).observe(html);measure();
+-  addEventListener("pageshow",enqueue);addEventListener("popstate",enqueue);enqueue()
++  addEventListener("pageshow",enqueue);addEventListener("popstate",enqueue);addEventListener("hashchange",enqueue);enqueue()
+ })();
+diff --git a/cloud/member/shelf29.css b/cloud/member/shelf29.css
+index 7fc5c1239965a73ab58dd17ddeb1e41be2e28e9c..c5f43161f1eba9b5414c72e26b3caafc99642b7c 100644
+--- a/cloud/member/shelf29.css
++++ b/cloud/member/shelf29.css
+@@ -6,7 +6,7 @@
+   --s29-ease:cubic-bezier(.2,.8,.2,1);
+ }
+ [data-stl29] {
+-  --s29-paper:var(--stl29-paper,#edebe6);
++  --s29-paper:var(--stl29-paper,#fdfcf9);
+   --s29-ink:var(--stl29-ink,#1c1c1a);
+   --s29-blue:var(--stl29-accent,#173651);
+   /* Focus and browser scrollIntoView must never pan the entire shelf. */
+@@ -26,7 +26,7 @@
+   background-image:var(--grain29);mix-blend-mode:multiply;opacity:.085;
+ }
+ [data-stl29] *,[data-stl29-jacket],[data-stl29-jacket] * {box-sizing:border-box}
+-[data-stl29] [hidden]{display:none!important}
++[data-stl29] [hidden],[data-stl29-jacket] img[hidden]{display:none!important}
+ [data-stl29] button[class^=stl29-] {
+   margin:0;padding:0;min-width:0;min-height:0;border:0;border-radius:0;background:transparent;
+   color:inherit;box-shadow:none;font:inherit;letter-spacing:normal;line-height:inherit;
+@@ -86,13 +86,13 @@
+ }
+ [data-stl29] .stl29-spine{
+   container-type:inline-size;width:var(--s29-w);left:calc(var(--s29-w)*-.5);
+-  transform:translateZ(calc(var(--s29-d)*.5));
++  transform:var(--s29-turn,rotateY(0deg)) translateZ(calc(var(--s29-d)*.5));
+   background:var(--jacket);color:var(--print);
+   border-radius:calc(var(--s29-w)*.095);overflow:hidden;
+   box-shadow:0 11px 12px -10px #2416098a,0 29px 32px -21px #30231370,0 0 0 .6px #281e193c;
+ }
+ [data-stl29] .stl29-edge,[data-stl29] .stl29-shell>.stl29-jacket{
+-  left:calc(var(--s29-d)*-.5);width:var(--s29-d);transform:rotateY(90deg) translateZ(calc(var(--s29-w)*.5));
++  left:calc(var(--s29-d)*-.5);width:var(--s29-d);transform:var(--s29-turn,rotateY(0deg)) rotateY(90deg) translateZ(calc(var(--s29-w)*.5));
+   border-radius:calc(var(--s29-w)*.065);
+ }
+ [data-stl29] .stl29-edge{
+@@ -115,6 +115,12 @@
+ [data-stl29] .stl29-art,[data-stl29-jacket] .stl29-art{
+   position:absolute;inset:1% 1% auto;display:block;overflow:hidden;height:31.5%;pointer-events:none;
+ }
++/* The simple two-ink design also works without canvas or an image response. */
++:is([data-stl29],[data-stl29-jacket]) .stl29-art:not([data-print]){
++  background:linear-gradient(154deg,transparent 46%,var(--print) 46.3% 71%,transparent 71.3%),
++    radial-gradient(circle at 39% 35%,var(--spot) 0 19%,transparent 19.3%),
++    linear-gradient(32deg,var(--print) 36%,transparent 36.3%);
++}
+ [data-stl29] .stl29-cut,[data-stl29-jacket] .stl29-cut,
+ [data-stl29] img.stl29-crop,[data-stl29-jacket] img.stl29-front{
+   position:absolute;display:block;inset:0;width:100%;height:100%;
+@@ -240,7 +246,7 @@
+ [data-stl29] .stl29-empty{font:500 16px/1.65 var(--s29-sans);padding:36px 0}
+ [data-stl29][data-size=small] .stl29-rail{top:-79px}
+ [data-stl29][data-size=small] .stl29-tabs{min-width:0}
+-[data-stl29][data-size=small] .stl29-tabs button.stl29-tab{font-size:11px;letter-spacing:.02em;min-height:32px;padding:0 8px}
++[data-stl29][data-size=small] .stl29-tabs button.stl29-tab{font-size:12px;letter-spacing:.02em;min-height:32px;padding:0 8px}
+ [data-stl29][data-size=small] .stl29-caption{width:calc(100% - 104px);top:calc(100% + 29px);gap:6px}
+ [data-stl29][data-size=small] .stl29-caption .stl29-title{font-size:24px}
+ [data-stl29][data-size=small] .stl29-caption .stl29-long{font-size:17px;height:2.56em}
+@@ -257,3 +263,10 @@
+   [data-stl29] *,[data-stl29] *::before,[data-stl29] *::after{transition:none!important;animation:none!important}
+   [data-stl29] .stl29-pointer{display:none!important}
+ }
++
++[data-stl29] .stl29-tabs { scroll-padding-inline:8px; overscroll-behavior-inline:contain; }
++[data-stl29] .stl29-tabs button.stl29-tab:focus-visible { outline-offset:2px; }
++[data-stl29] button.stl29-tab { font-variant-numeric:tabular-nums; }
++@media(pointer:coarse) {
++  [data-stl29] .stl29-tabs button.stl29-tab { min-height:36px; }
++}
+diff --git a/cloud/member/shelf29.js b/cloud/member/shelf29.js
+index 3e7e27e6a872e7c1b3dcd4f0d4c26da653805e72..b066850bcc1970f854bbb93330f577f4bc7241f9 100644
+--- a/cloud/member/shelf29.js
++++ b/cloud/member/shelf29.js
+@@ -39,7 +39,15 @@
+   function photo(url,cls){
+     const e=el('img',cls);
+     e.alt='';e.decoding='async';e.draggable=false;e.referrerPolicy='no-referrer';
+-    e.addEventListener('error',()=>e.remove(),{once:true});e.src=url;
++    // Keep the printed jacket visible until the image can actually be painted.
++    e.hidden=true;
++    e.addEventListener('load',async()=>{
++      if(e.naturalWidth<2||e.naturalHeight<2){e.remove();return}
++      try{await e.decode?.()}catch{e.remove();return}
++      e.hidden=false;
++    },{once:true});
++    e.addEventListener('error',()=>e.remove(),{once:true});
++    e.src=url;
+     return e;
+   }
+   function serial(book){
+@@ -61,7 +69,13 @@
+   // A single reusable paper texture. The stipple is independent of the image layer.
+   let grain;
+   function texture(){
+-    if(grain)return grain;
++    if(!grain){
++      // Canvas export can be denied independently of drawing.
++      try{grain=makeTexture()}catch{grain='none'}
++    }
++    return grain;
++  }
++  function makeTexture(){
+     const c=document.createElement('canvas');c.width=c.height=192;
+     const g=c.getContext('2d');
+     if(!g)return 'none';
+@@ -77,7 +91,7 @@
+       g.fillStyle=r()>.5?'#ffeed148':'#150c0a2e';
+       g.fillRect(192*r(),192*r(),r()*4+.7,r()*2+.7);
+     }
+-    grain='url("'+c.toDataURL()+'")';return grain;
++    return 'url("'+c.toDataURL()+'")';
+   }
+   // Original two-ink landscape and architectural cuts. Draw only visible books,
+   // with a small shared atlas so the size is independent of catalogue length.
+@@ -281,12 +295,18 @@
+     images.set(key,c);return c;
+   }
+   function copyArt(parent,book,kind,spine){
+-    const c=print(book,kind);if(!c)return;
+-    const printFace=el('canvas','cut');
+-    printFace.width=spine?172:420;printFace.height=spine?294:540;
+-    const g=printFace.getContext('2d');if(!g)return;
+-    if(spine)g.drawImage(c,48,0,324,540,0,0,172,294);else g.drawImage(c,0,0);
+-    parent.append(printFace);
++    // The title and imprint are HTML. If canvas is unavailable, CSS supplies the illustration.
++    try{
++      const c=print(book,kind);if(!c)return;
++      const printFace=el('canvas','cut');
++      printFace.width=spine?172:420;printFace.height=spine?294:540;
++      const g=printFace.getContext('2d');if(!g)return;
++      if(spine)g.drawImage(c,48,0,324,540,0,0,172,294);else g.drawImage(c,0,0);
++      parent.append(printFace);
++      parent.dataset.print='';
++    }catch(error){
++      if(!(error instanceof DOMException))throw error;
++    }
+   }
+   function coat(face,book){
+     const [bg,ink,rust]=colors(book);
+@@ -527,7 +547,9 @@
+           // Keep a flat button under every turning book for touch and keyboard use.
+           const where=transform.indexOf(' rotateZ');
+           control.style.transform=transform.slice(0,where);
+-          shell.style.transform=transform.slice(where+1);
++          // Rotate each face in one transform. WebKit can flatten the two
++          // nested quarter turns and paint an edge-on cover as an empty space.
++          shell.style.setProperty('--s29-turn',transform.slice(where+1));
+           box.transform=transform;
+         }
+         if(o!==box.o){
+diff --git a/cloud/src/catalogue.tsx b/cloud/src/catalogue.tsx
+index 9bc880303df722fdfac3f9957a29d931d85be6a7..2e08b22cb72cbd068c42e6e865c55251fc988ba2 100644
+--- a/cloud/src/catalogue.tsx
++++ b/cloud/src/catalogue.tsx
+@@ -90,7 +90,7 @@ export function BookIndex({lib,bookId,layout,change,home,read,busy,ask,login}:Me
+    window.addEventListener("keydown",leave);return ()=>window.removeEventListener("keydown",leave);
+  },[home]);
+  return <main className="bookIndex" data-style={layout} aria-label={book.name+"目录"}>
+-  <div className="catalogueHead"><button onClick={home}><ArrowLeft size={16}/>二十五史</button><Switcher value={layout} change={change}/></div>
++  <div className="catalogueHead"><button onClick={home} aria-label="返回二十五史书架"><ArrowLeft size={16}/>二十五史</button><Switcher value={layout} change={change}/></div>
+   <div className="catalogueBody">
+    <aside className="bookFront">
+     <div className="frontTitle">
+diff --git a/cloud/src/collection29.css b/cloud/src/collection29.css
+index 2945567f1f4915e8114548b2b679e5a0ff9baabf..953004838b76239c0b835666f36d9aee5c66453e 100644
+--- a/cloud/src/collection29.css
++++ b/cloud/src/collection29.css
+@@ -1,5 +1,5 @@
+ /* Same paper, cuts and type proportions on the shelf and the title leaf. */
+-:root{--leaf29:#f4f2ed;--case29:#edebe6;--ink29:#173651;--edge29:#29282036}
++:root{--leaf29:var(--night-white,#fdfcf9);--case29:var(--leaf29);--ink29:#173651;--edge29:#29282036}
+ html[data-theme=dark]{--leaf29:#201f1d;--case29:#242523;--ink29:#e6cb91;--edge29:#ddd6c739}
+ body:has(.h29Gallery){background:var(--case29)}
+ body:has(.bookIndex,.desk){background:var(--leaf29)}
+@@ -7,7 +7,7 @@ body .mast29{background:transparent;border:0}
+ .mast.mast29>div{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);width:calc(100% - clamp(40px,6.4vw,104px));min-height:82px;align-items:center}
+ .mast29 .mainNav{justify-self:end;gap:clamp(18px,2.55vw,44px)}
+ .mast29 .mainNav button{font-size:14px;letter-spacing:.045em}
+-.mast29 .brand{gap:10px;color:var(--ink29)}
++.mast29 .brand{gap:10px;color:var(--ink29);min-height:40px}
+ .mast29 .brand img{width:42px}
+ .mast29 .brand span{padding-inline-start:10px}
+ .mast29 .brand small{font:600 13px Georgia,serif;letter-spacing:.005em}
+@@ -16,7 +16,8 @@ body .mast29{background:transparent;border:0}
+ .h29Archive{color:inherit;text-decoration:none;justify-self:start;font-size:12px;letter-spacing:.04em;line-height:1;border:1px solid currentColor;padding:7px 10px}
+ .h29Archive:hover{color:var(--ink29)}
+ .h29Gallery{background:var(--case29);position:relative;isolation:isolate}
+-.h29Cases{width:100%;min-width:0;--stl29-height:max(460px,calc(100svh - 154px))}
++.h29Cases [data-stl29]::after{content:none}
++.h29Cases{--stl29-paper:var(--case29);width:100%;min-width:0;--stl29-height:max(460px,calc(100svh - 154px))}
+ .h29Gallery footer{justify-content:space-between;color:var(--ink29);font:500 13px/1.45 var(--sans);height:72px;letter-spacing:.065em;padding:0 clamp(20px,3.2vw,52px)}
+ .h29Gallery footer button{min-height:42px;letter-spacing:.055em}
+ .h29Gallery footer button:hover svg{transform:translateY(2px)}
+@@ -27,7 +28,8 @@ body :is(.bookIndex,.shelf){--pine:var(--ink29);--rule:var(--edge29)}
+ body :is(.shelfViews,.genreRail,.ways,.lastPlace) button,body .bookIndex .ways,body .bookIndex .lastPlace{border-radius:1px!important}
+ body .bookIndex{width:min(90vw,1350px);padding-bottom:42px}
+ body .bookIndex .catalogueHead{padding:clamp(12px,1.8vw,28px) 0;border-top:1px solid var(--rule);margin-bottom:6px}
+-body .bookIndex .catalogueHead>button{font:500 14px var(--sans)}
++body .bookIndex .catalogueHead>button{font:500 14px var(--sans);min-height:36px}
++body .bookIndex .genreRail button{min-height:36px;min-width:32px}
+ body .bookIndex .bookFront .frontTitle{position:relative;gap:clamp(20px,3.3vw,60px);padding:0;min-width:0}
+ body .bookIndex[data-style] .frontTitle>div{display:block;min-width:0}
+ .h29Poster{position:relative;display:block;flex:none;width:clamp(114px,12.4vw,184px);aspect-ratio:474/900;box-shadow:0 17px 24px -12px #20160560,-3px 2px 1px #523c2055;transform:rotate(-3deg);isolation:isolate}
+@@ -89,6 +91,33 @@ body div[data-script][data-mode] article sup button{font-variant-numeric:tabular
+  body .bookIndex .frontTitle p{margin:8px 0;font-size:15px}
+  body .bookIndex .lastPlace strong{font-size:17px;line-height:1.45}
+  body .bookIndex .modeChoice{margin-top:18px}
+- .h29Imprint{margin:0 0 10px;font-size:11px}
++ .h29Imprint{margin:0 0 10px;font-size:12px}
+ }
+ @media(max-width:385px){.mast29 .brand img{width:28px}.mast29 .brand span{padding-left:6px}.mast29 .brand{gap:6px}.mast29 .brand strong{font-size:14px}.mast29 .mainNav{gap:12px}.mast29 .mainNav button{font-size:13px}}
++
++/* Use the reader's existing inks for commands, leave the edition typography alone. */
++:is(.mast29,.desk,.bookIndex,.researchRoom,.historyLogin) :is(button,a,summary,select,input):focus-visible {
++  outline:2px solid var(--jade-text,var(--theory-ink));
++  outline-offset:2px;
++}
++.mast29 .mainNav button, .deskTabs button, .researchTabs button { min-height:40px; }
++.deskTabs, .researchTabs > div { scroll-padding-inline:10px; overscroll-behavior-x:contain; }
++.deskList strong, .deskOptions p, .bookIndex .frontTitle h1 { overflow-wrap:anywhere; text-wrap:pretty; }
++.deskList small, .bookIndex .lastPlace, .researchRoom .outcome, .co-actions { font-variant-numeric:tabular-nums; }
++.researchRoom .examples { padding-block:clamp(14px,2.6vh,28px); }
++.researchRoom .examples p, .researchRoom .outcome p, .co-method p { margin-block:6px 12px; line-height:1.75; max-width:46em; }
++.researchRoom .examples button { min-height:52px; gap:12px; padding-block:13px; }
++.researchRoom .examples button > small { flex:none; min-width:3.5em; }
++.researchRoom .examples button > span { min-width:0; overflow-wrap:anywhere; }
++.researchRoom .examples button:focus-visible { outline-offset:-2px; }
++.researchRoom :is(.methodDetails,.co-method) summary, .deskOptions .folioTransfer summary {
++  cursor:pointer; line-height:1.6; padding-block:8px; color:var(--jade-text,var(--theory-ink));
++}
++.researchRoom :is(.methodDetails,.co-method)[open] { border-bottom:1px solid var(--theory-line); }
++.researchRoom .resultsBody { overscroll-behavior:contain; scroll-padding-block:12px; }
++@media (pointer:coarse) {
++  .mast29 .mainNav button, .deskTabs button, .researchTabs button, .researchRoom .conditions :is(button,select), .bookIndex .ways button { min-height:44px; }
++  .researchTabs > button, .pageTurn button, .historyLogin header button { min-width:38px; min-height:38px; }
++  .researchRoom .outcome, .researchRoom .outcome small { font-size:13px; }
++  .deskOptions select, .researchRoom .inquiry input, .bookIndex input[type=search] { font-size:16px; }
++}
+diff --git a/cloud/src/compare.css b/cloud/src/compare.css
+index 27baf8cbb5ba0be4948b1b29e0a7a98d01c5672b..91f99f718a4de6ac390cba144604149a4f291636 100644
+--- a/cloud/src/compare.css
++++ b/cloud/src/compare.css
+@@ -91,7 +91,7 @@ html[data-theme=dark] .collation { --co-jade:#acd7c9; --co-tint:#273e38; --co-ma
+ .co-chunk .co-note { font-size:.87em; color:var(--theory-muted); }
+ .co-note sup { line-height:0; }
+ .co-note sup button {
+-  padding:2px 4px; margin-inline:3px; min-height:19px; color:var(--co-jade); background:var(--co-tint);
++  padding:2px 4px; margin-inline:3px; min-width:24px; min-height:24px; color:var(--co-jade); background:var(--co-tint);
+   line-height:1.15; font-family:var(--sans); font-weight:600; border-radius:2px;
+ }
+ .co-chunk .co-image { display:block; margin:6px auto 14px; }
+diff --git a/cloud/src/compare.tsx b/cloud/src/compare.tsx
+index 3faef1eb8e15f63509270ddd5fe8c7c893804ad5..d599de37e2c97e879442e8b7c226c870fd349ed4 100644
+--- a/cloud/src/compare.tsx
++++ b/cloud/src/compare.tsx
+@@ -88,7 +88,7 @@ export function Compare({library,initialId,go,onNote}:Props) {
+   useEffect(()=>{setId(initialId);setBook(0);setKind("");setTerm("");},[initialId,library]);
+   if(error) return <div className="collation" role="alert">{error} <button onClick={()=>setRetry(i=>i+1)}>重新读取</button></div>;
+   if(!entries) return <p role="status">正在读取参校书目…</p>;
+-  if(!entries.length) return <p>这份书库暂无附出处和影像页码的参校本。</p>;
++  if(!entries.length) return <p>暂无附出处和书影页码的参校本。</p>;
+   const active=entries.find(e=>e.page.id===id);
+   if(active)return <Collate key={active.page.id} library={library} entry={active} map={map} go={go} onNote={onNote} back={()=>setId(undefined)}/>;
+   const choices=new Set(entries.map(e=>e.page.book));
+@@ -140,7 +140,7 @@ async function fetchDoc(library:Library,entry:Entry,key:number,signal:AbortSigna
+     const {items,book}=await readChapter(library,page);
+     return {
+       id:page.id, title:entry.title, edition:"原电子本",source:[book.edition,book.author].filter(Boolean).join(" · "),
+-      kind:"底本",locator:page.id+".htm",note:"按原段落排列，小字随文标出。点击注号可回到阅读页。",
++      kind:"底本",locator:page.id+".htm",note:"小字随文。点注号回到原段。",
+       url:"",passages:items,scans:[],blocks:items.map(p=>pieces(p).map(part=>part.text).join(""))
+     };
+   }
+@@ -430,9 +430,12 @@ function Collate({entry,library,map,go,onNote,back}:Props&{entry:Entry;map:MapCh
+           {onNote&&pair.includes(BASE)&&<button onClick={()=>onNote(page.id,at[BASE]??0,"待核校记\n\n"+quotation()+"\n\n校记　")}>另存待核校记</button>}
+         </div>
+         {status&&<p role="status" className="co-help">{status}</p>}
+-        {!canCompare?<p className="co-help">当前选段含缺文、空白或表列，请翻检书影。此处不作逐字比较。</p>:
++        {!canCompare?<p className="co-help">选段有缺文、空白或表列，无法逐字比对。请查书影。</p>:
+         output&&<div className="co-result" ref={result}>
+-          <p className="co-help">金色标出未对齐的文字，分段或注文差异亦会着色。每侧取前 650 字，有参校依据的疑字节录前后文，以码位显示。复制时保留整段原字。</p>
++          <details className="co-help co-method">
++            <summary>金色标出差异 · 每侧节取前 650 字</summary>
++            <p>分段和注文也可能造成差异。有参校依据的疑字附上下文和码位。复制时保留整段原字。</p>
++          </details>
+           <div>{output}</div>
+         </div>}
+       </>}
+diff --git a/cloud/src/edition-view.tsx b/cloud/src/edition-view.tsx
+index 80db47e31e9c4c0e8a61cba0a298ab23a94e0ec5..7f0ae6027d702e98af8aea10e1f191fdb3c96666 100644
+--- a/cloud/src/edition-view.tsx
++++ b/cloud/src/edition-view.tsx
+@@ -253,7 +253,7 @@ export function EditionView({library,chapter,initial,at,firstScan,close}:Props){
+   {error&&<p role="alert">{error}</p>}
+   {mode==="参读"&&doc?<Transcript doc={doc}/>:!count?<div className="plateEmpty">
+    <BookOpen size={34}/><strong>{!ready||selected&&!doc&&!error?"读取本卷书影…":"本卷暂无可定位的书影"}</strong>
+-   <p>可选取本机 PNG、JPEG 或 WebP 书影，按文件名依次翻页，与原电子本并读。图片仅在当前窗口使用。</p>
++   <p>书影按文件名排序，仅在本窗口使用。支持 PNG、JPEG 和 WebP。</p>
+    <button onClick={()=>local.current?.click()}>选择书影</button>
+   </div>:<>
+   <div className="plateSpread" data-pairing={mode==="对照"}>
+@@ -276,23 +276,23 @@ export function EditionView({library,chapter,initial,at,firstScan,close}:Props){
+      {sample&&!isLocal&&<button aria-pressed={pane==="据图校录"} onClick={()=>read("据图校录")}>据图校录</button>}
+      {ocrKey&&<button aria-pressed={pane==="OCR 校读"} onClick={()=>read("OCR 校读")}>OCR 校读</button>}
+     </div>
+-    {pane==="别本表文"&&sourceTable?<><small className="independent">同卷参读 · 与书影独立翻阅，未经逐格对齐</small><Transcript doc={sourceTable}/></>:<div className="plateWords" key={selected+pane+(pane==="底本原文"?"":idx)} tabIndex={0}>
++    {pane==="别本表文"&&sourceTable?<><small className="independent">同卷参读 · 与书影分别翻页</small><Transcript doc={sourceTable}/></>:<div className="plateWords" key={selected+pane+(pane==="底本原文"?"":idx)} tabIndex={0}>
+      {pane==="底本原文"?<>
+-       <small>原电子本 · 独立滚动，未按此影像对齐</small>
++       <small>电子本 · 未与书影逐行对应</small>
+        {chapter.items.length?chapter.items.map(t=><section key={t.p} ref={e=>{if(e&&t.p===at&&!e.dataset.started){e.dataset.started="1";e.parentElement!.scrollTop=e.offsetTop-e.parentElement!.offsetTop-48}}}>
+         <small>第 {t.p+1} 段</small><p>{t.rows?t.rows.map(row=>row.map(c=>c.text).join(" ｜ ")).join("\n"):plainText(t.text)}</p>
+         {t.notes.map(n=><small key={n.n}>〔{n.n}〕{n.text}</small>)}
+        </section>):<p>原电子本仅收录题名。</p>}
+      </>:pane==="据图校录"&&sample?<ReadingTable data={sample}/>:pane==="OCR 校读"?<>
+        <small>{ocr?.notes||"正在读取校读数据"}</small>
+-       <small>点一行查看图上位置。着色字为疑点，行末另列不同识读。</small>
++       <small>点行定位。疑字着色，异读见行末。</small>
+        {ocr?.lines.map((line,i)=><button className="ocrLine" key={i} aria-pressed={i===mark} onClick={()=>{focus(i);requestAnimationFrame(()=>stage.current?.querySelector("i")?.scrollIntoView({block:"nearest",inline:"nearest"}))}}>
+          {line.checked&&<strong className="gujiRead">据图试读　{line.checked} <small>待复核</small></strong>}
+          <span>{line.checked?"原识别　":""}{Array.from(line.text).map((c,k)=>line.uncertain.includes(k)?<mark key={k}>{c}</mark>:c)}</span>{line.alternate&&<small>另读　{line.alternate}</small>}
+          {i===mark&&line.guji&&<small>古籍逐字候选　{line.guji}（机器试读）</small>}
+        </button>)}
+      </>:doc&&curr&&<>
+-       <small>本影像所收录文 · 同图可能有他卷内容，未逐字核定。</small>
++       <small>本页录文 · 可能跨卷，未逐字核定</small>
+        {curr.scans.map(s=><section key={s.block}><small>{s.label}</small><p>{doc.blocks[s.block]||"本叶暂无录文"}</p></section>)}
+      </>}
+      {doc&&<Credit doc={doc}/>}
+diff --git a/cloud/src/folio-transfer.tsx b/cloud/src/folio-transfer.tsx
+index 0ae5b4363d32280b6891baa0af502aefdf51e749..3583e71ddfe1971f74630c80d44a88d9cf8f8b38 100644
+--- a/cloud/src/folio-transfer.tsx
++++ b/cloud/src/folio-transfer.tsx
+@@ -41,7 +41,7 @@ export function FolioTransfer({lib}:{lib:Library}){
+   finally{lock(false);if(picker.current)picker.current.value=""}
+  }
+  return <details className="folioTransfer"><summary>我的核页 · {rows.length} 条</summary>
+-  <p>备份包含你标出的本地引句、注号、版次和印页。导入时核对原文，遇到冲突整批保留原样。</p>
++  <p>备份含引句、注号、版次和印页。导入时逐条核对原文，遇到冲突则整批不改。</p>
+   <button disabled={!rows.length||busy} onClick={download}>导出核页记录</button>
+   <button disabled={busy} onClick={()=>picker.current?.click()}>导入核页记录</button>
+   <input hidden ref={picker} type="file" accept=".json" aria-label="核页记录文件" onChange={e=>void load(e.target.files?.[0])}/>
+diff --git a/cloud/src/local-reader.tsx b/cloud/src/local-reader.tsx
+index e4ead65ef431e1166ccc8d8662c9a96ce8552c6f..a6605ff6f565aa897b95e75963732041740a2134 100644
+--- a/cloud/src/local-reader.tsx
++++ b/cloud/src/local-reader.tsx
+@@ -127,7 +127,7 @@ function Contents({ library, marks, current, onPick, onClose }: {
+         </button>)}
+       {!scanning && results.length > limit && <button onClick={() => setLimit(limit + 60)}>再看 60 卷</button>}
+       {nextSearch && <button onClick={() => setSearchLimit(n=>n+20)}>继续查找后续卷次</button>}
+-      {!nextSearch && !scanning && !results.length && (tab !== "书签" || marks.length > 0) && <p>没有符合条件的内容。可换个词或改选其他史书。</p>}
++      {!nextSearch && !scanning && !results.length && (tab !== "书签" || marks.length > 0) && <p>未找到。请换个词或另选史书。</p>}
+     </div>
+   </dialog>;
+ }
+@@ -292,7 +292,7 @@ const NotesRail=memo(function NotesRail({chapter,query,cite,open,write}:{
+     <header><h2>笺注</h2><small>{count} 条原注</small><button onClick={open} aria-label="引用当前段"><Quote size={16}/>引用</button></header>
+     {count?<ol data-rail="true" className={s.notes}>{chapter.items.map(item=>item.notes.map(note=>
+       <NoteEntry chapter={chapter} note={note} p={item.p} key={note.n} query={query} cite={cite}/>))}</ol>:
+-      <div className={s.noNotes}><p>本卷没有随文原注。</p><p>选中正文可引用，或为本段作札记。</p><button onClick={write}><NotebookPen size={16}/>作札记</button></div>}
++      <div className={s.noNotes}><p>本卷没有随文原注。</p><p>选中文字可引用或作札记。</p><button onClick={write}><NotebookPen size={16}/>作札记</button></div>}
+   </div>;
+ });
+ 
+@@ -410,7 +410,10 @@ export function ReadingRoom({ initialView="笺注", bookMenu,session, onEdition,
+     const away=(e:Event)=>{if(!popup.current?.contains(e.target as Node))setPanel("")};
+     const keys=(e:KeyboardEvent)=>{
+       if(e.key==="Escape"){
+-        if(panel)setPanel("");
++        if(panel){
++          popup.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.focus({preventScroll:true});
++          setPanel("");
++        }
+         else if(finding&&!document.querySelector("dialog[open]")){setFinding(false);setFind("");setQuery("")}
+       }
+       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k")setPanel("");
+@@ -712,9 +715,9 @@ export function ReadingRoom({ initialView="笺注", bookMenu,session, onEdition,
+         <div ref={popup} className={s.extras}>
+           <button className={s.scanEntry} onClick={()=>view("影印")} aria-label="影印与对照" title="影印与对照">影印</button>
+           <button className={s.aiToggle} aria-label="AI 逐句对照" aria-pressed={desk.ai} onClick={desk.parallel} title="AI 逐句对照">句译</button>
+-          <button aria-expanded={panel==="study"} onClick={()=>setPanel(panel==="study"?"":"study")}><BookOpen size={17}/>研读</button>
+-          <button aria-expanded={panel==="format"} onClick={()=>setPanel(panel==="format"?"":"format")}><Type size={17}/>排印</button>
+-          {panel==="study"&&<div className={s.menu} aria-label="研读">
++          <button aria-expanded={panel==="study"} aria-controls={panel==="study"?"reader-study":undefined} onClick={()=>setPanel(panel==="study"?"":"study")}><BookOpen size={17}/>研读</button>
++          <button aria-expanded={panel==="format"} aria-controls={panel==="format"?"reader-format":undefined} onClick={()=>setPanel(panel==="format"?"":"format")}><Type size={17}/>排印</button>
++          {panel==="study"&&<div className={s.menu} id="reader-study" role="group" aria-label="研读">
+             {bookMenu&&<button onClick={()=>bookMenu(page.book)}><List size={16}/>本书目录</button>}
+             <button onClick={()=>{setPanel("");view("对照")}}><Columns2 size={16}/>图文对照</button>
+             <button onClick={()=>{setPanel("");setCiting(undefined);setFinding(true)}}><Search size={16}/>本卷查找</button>
+@@ -725,7 +728,7 @@ export function ReadingRoom({ initialView="笺注", bookMenu,session, onEdition,
+             <small>{book.edition} · 电子页 {page.id}<br/>
+               {items.length} 段 · {items.reduce((n,item)=>n+item.notes.length,0)} 条注文 · {chapter.translated?chapter.translated+" 段今译":"暂无段译"}{pairsHere?" · "+pairsHere+" 句对照":""}{sync.enabled&&sync.notice&&<span role="status"><br/>{sync.notice}</span>}</small>
+           </div>}
+-          {panel==="format"&&<div className={s.menu} aria-label="排印">
++          {panel==="format"&&<div className={s.menu} id="reader-format" role="group" aria-label="排印">
+             <div className={s.scriptChoice} aria-label="字形">{(["原字","简体","繁體"] as const).map(v=><button key={v} aria-pressed={desk.script===v} onClick={()=>desk.change(v)}>{v}</button>)}</div>
+             {typography}
+           </div>}
+diff --git a/cloud/src/local-translation.tsx b/cloud/src/local-translation.tsx
+index c91ef2fb11929a981021e11953660023f1ac047f..7cfa9e67e882a160c36fc3d71ca45c97c9c21aac 100644
+--- a/cloud/src/local-translation.tsx
++++ b/cloud/src/local-translation.tsx
+@@ -33,7 +33,7 @@ export function Trial({id,p,text,apply}:{id:string;p:number;text:string;apply:(r
+   finally{clearTimeout(timer);wait(false)}
+  }
+  return <details className={s.trial}><summary>本机试译这一段</summary>
+-  <p>仅调用本机已关闭云功能的 Ollama。译文参照吕思勉史著笔法，供核读。切换卷篇或刷新后清除。</p>
++  <p>本机 Ollama 机译，云功能已关闭。译文仿吕思勉史著笔法，仅供核读。换卷或刷新后清除。</p>
+   {models.length?<div><select disabled={busy} value={model} onChange={e=>pick(e.target.value)} aria-label="本机试译模型">{models.map(m=><option key={m}>{m}</option>)}</select>
+    <button disabled={busy} onClick={()=>void request(true)}>开始试译</button></div>:<button disabled={busy} onClick={()=>void request(false)}>检查本机模型</button>}
+   {status&&<p role="status">{status}</p>}
+diff --git a/cloud/src/main.tsx b/cloud/src/main.tsx
+index 353aa0320b744f2cea517d1bef3135ce7c5bd3cc..559425f6abb4521ef369751480916a67ec9f8a89 100644
+--- a/cloud/src/main.tsx
++++ b/cloud/src/main.tsx
+@@ -314,7 +314,7 @@ function App({start,login}:MemberProps) {
+       </button>
+       <nav className="mainNav" aria-label="主导航">
+         <button aria-current={!mine&&!visible?"page":undefined} onClick={home}>书库</button>
+-        <button aria-current={visible?"page":undefined} title="检索  Ctrl / ⌘ K" onClick={()=>show("all")}><Search size={16}/>检索</button>
++        <button aria-current={visible?"page":undefined} aria-keyshortcuts="Control+k Meta+k" title="检索  Ctrl / ⌘ K" onClick={()=>show("all")}><Search size={16}/>检索</button>
+         <button aria-current={mine&&!visible?"page":undefined} onClick={()=>openDesk(desk)}>我的</button>
+       </nav>
+     </div></header>}
+@@ -369,7 +369,7 @@ function App({start,login}:MemberProps) {
+           {book.id===progress?.book&&<Bookmark className="readingNow" aria-label="上次读到" size={16} strokeWidth={1.4}/>}
+         </button>)}
+       </div>
+-      {!books.length&&<p className="missing">本书库暂无这一时期的史书。<button onClick={()=>setEra(0)}>显示全部</button></p>}
++      {!books.length&&<p className="missing">尚未收录这一时期的史书。<button onClick={()=>setEra(0)}>显示全部</button></p>}
+     </main></>}
+   </>;
+ }
+diff --git a/cloud/src/member-ui.tsx b/cloud/src/member-ui.tsx
+index 7e05217bb4f9b8f347a643fdebac92b81d8dfeec..5ff0a83ba6e148717a62f583ee821a846bdbb85c 100644
+--- a/cloud/src/member-ui.tsx
++++ b/cloud/src/member-ui.tsx
+@@ -99,7 +99,7 @@ function Login({intent,ready,close}:{intent:Intent;ready:()=>void;close:()=>void
+       <button disabled={busy} aria-label="关闭登录" onClick={close}><X size={19}/></button></header>
+     <section>
+       <h2 id="history-title">登录后{label(intent.to)}</h2>
+-      <p>使用社会理论书库账号，阅读二十五史，在不同设备间同步进度、书签和札记。</p>
++      <p>用书库账号登录，进度、书签和札记可跨设备同步。</p>
+       <div className="historyActions">
+         <button disabled={busy} onClick={()=>open("login")}>登录书库 <ArrowUpRight size={16}/></button>
+         <button disabled={busy} onClick={()=>open("register")}>注册账号 <ArrowUpRight size={16}/></button>
+@@ -175,7 +175,7 @@ export function SyncNotice({blocked,refresh}:{blocked:string;refresh:()=>void}){
+     {conflict?<><p>另一台设备也修改了{describe(conflict.key)}。
+       <button onClick={()=>show(!open)}>{open?"收起":"核对版本"}</button></p>
+       {open&&<><p>本机　{preview(conflict.key,local)}</p><p>书库　{preview(conflict.key,conflict.value)}</p>
+-        <p>所选版本将替换另一版。采用书库记录会刷新页面，请先保存编辑中的札记。</p>
++        <p>所选记录会覆盖另一版。采用书库记录将刷新页面，请先保存札记。</p>
+         <button onClick={()=>exportConflict(conflict.key,local,conflict.value)}>备份两版</button>
+         <button onClick={()=>resolveConflict(conflict.key,"device")}>保留本机版本</button>
+         <button disabled={!!blocked} title={blocked||undefined} onClick={()=>resolveConflict(conflict.key,"server")}>采用书库版本</button>
+diff --git a/cloud/src/my-desk.tsx b/cloud/src/my-desk.tsx
+index 52cf2e88512a3f4bd869f8f5791c50d1e1cc65e2..3fc2858e033edcda5e14ff4f2849bb01bf17a1fc 100644
+--- a/cloud/src/my-desk.tsx
++++ b/cloud/src/my-desk.tsx
+@@ -24,7 +24,7 @@ export function MyDesk({library,load,format,draft,write,go,tab,setTab,visible,on
+   return <main className="desk">
+     <h1>我的</h1>
+     {memberSite&&<Account/>}
+-    <div className="deskTabs">{tabs.filter(t=>memberSite||t!=="收藏").map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);change("")}}>{t}{t==="札记"&&draft?" ·":""}</button>)}</div>
++    <div className="deskTabs" role="group" aria-label="个人书桌">{tabs.filter(t=>memberSite||t!=="收藏").map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);change("")}}>{t}{t==="札记"&&draft?" ·":""}</button>)}</div>
+     {tab==="设置"?<section className="deskOptions">
+       <div><h2>阅读偏好</h2>{format}</div>
+       <div><h2>书库</h2>{(window as any).DESKTOP_APP&&<a href="/classic">经典版 · 影印校读与旧札记 ↗</a>}<p>{library?.file?library.file.name:library?(window.LOCAL_EDITOR?"本机分卷书库":"在线书库"):"尚未打开读本"}</p>
+@@ -37,14 +37,14 @@ export function MyDesk({library,load,format,draft,write,go,tab,setTab,visible,on
+       </div>
+     </section>:!library?<div className="deskBlank"><p>打开这台设备上的 .stlbook 读本，查看对应的{tab}。</p>{load}</div>:
+     tab==="收藏"?<div className="deskList">
+-      {!favorites(library.key).length&&<div className="deskBlank"><p>在每部史书的目录页点「收藏此书」，就能在这里找到它。</p><button onClick={onHome}>去书库 <ChevronRight size={15}/></button></div>}
++      {!favorites(library.key).length&&<div className="deskBlank"><p>可在史书目录页收藏此书。</p><button onClick={onHome}>去书库 <ChevronRight size={15}/></button></div>}
+       {favorites(library.key).map(id=>{
+         const book=library.authors.get(id);
+         return book&&<button key={id} onClick={()=>directory(id)}><span>{book.dynasty}</span><strong>{book.name}</strong><small>{book.author}</small><ChevronRight size={16}/></button>
+       })}
+     </div>:tab==="札记"?visible&&<Notes library={library} draft={draft} write={write} go={go}/>:<>
+       {(tab==="书签"?marks:history).length>3&&<input className="deskFilter" value={filter} onChange={e=>change(e.target.value)} aria-label="筛选我的记录" placeholder="筛选书名或篇名"/>}
+-      {!contents.length?<div className="deskBlank"><p>{filter?"没有符合条件的记录。":tab==="书签"?"在原文段号旁点书签，即可在这里重访。":"读过的卷篇会保存在这里。"}</p>
++      {!contents.length?<div className="deskBlank"><p>{filter?"没有符合条件的记录。":tab==="书签"?"点原文段号旁的书签即可收藏这一段。":"暂无阅读记录。"}</p>
+         {filter?<button onClick={()=>change("")}>清除筛选</button>:<button onClick={onHome}>去书库 <ChevronRight size={15}/></button>}</div>:
+         <div className="deskList">{contents.map(r=>r&&<button key={r.place.id+"-"+r.place.p} onClick={()=>go(r.place)}>
+         <span>{tab==="书签"&&<Bookmark size={15}/>}{r.book}</span><strong>{r.title}</strong><small>第 {r.place.p+1} 段</small><ChevronRight size={16}/>
+diff --git a/cloud/src/reader-source.tsx b/cloud/src/reader-source.tsx
+index 08c0646b62a1e8e3e1ab036cb0f4fa1193fad900..e26d930bac3132ab40d048f8ba543035a754c27b 100644
+--- a/cloud/src/reader-source.tsx
++++ b/cloud/src/reader-source.tsx
+@@ -129,7 +129,7 @@ export function CitationPanel({chapter,x,close,save,mobile}:Props){
+       {stored?.source==="书影"&&<a href={firstChapter} rel="noreferrer" target="_blank">核对卷一书影 <ArrowUpRight size={13}/></a>}
+       {(x.kind==="原注"||x.kind==="正文")&&<details className={s.dbLink}>
+         <summary>去中华经典古籍库核页</summary>
+-        <p>点击下方链接会向古籍库提交书名和引文开头，最多 24 字。请核对书目、版年及图文对照中的 P 标记。</p>
++        <p>打开链接会将书名和引文开头（最多 24 字）发给古籍库。请核对书目、版年和图文对照的 P 标记。</p>
+         <a href={online()} target="_blank" rel="noreferrer">检索这句原文 <ArrowUpRight size={13}/></a>
+         <a href={guji} target="_blank" rel="noreferrer">只打开古籍库首页 ↗</a>
+       </details>}
+diff --git a/cloud/src/reader.module.css b/cloud/src/reader.module.css
+index b575cd841775de04abf398c501e8898039760438..b6974cf71c497ace47a975188e1c1a1da87e79e4 100644
+--- a/cloud/src/reader.module.css
++++ b/cloud/src/reader.module.css
+@@ -254,7 +254,7 @@ html[data-type="黑体"] .texts {--song:var(--sans)}
+ .readMeter:has(button) {min-height:32px}
+ @media(max-width:430px){
+   .readMeter:has(button) {gap:7px}
+-  .readMeter:has(button) output{font-size:11px;min-width:auto}
++  .readMeter:has(button) output{font-size:12px;min-width:auto}
+   .readMeter:has(button) input[type=range]{min-width:26px}
+ }
+ 
+@@ -343,7 +343,7 @@ html[data-type="黑体"] .texts {--song:var(--sans)}
+  .reader .original sup button{font-size:14px}
+  .pickEdition{justify-content:space-between}
+  .pickEdition button{gap:4px;font-size:14px}
+- .pickEdition small{font-size:11px}
++ .pickEdition small{font-size:12px}
+ }
+ @media(max-width:410px){
+  .running>button:first-child svg,.extras>button svg{display:none}
+@@ -377,7 +377,7 @@ html[data-theme=dark] .running img{filter:brightness(1.9) saturate(.75)}
+ 
+ /* STL reading workspace. Margins follow the window, the text follows the document. */
+ .reader{
+- --leaf:#fffefa;--ground:#f7f4ee;--soft:#f6efdf;--trim:#e8e6e2;--brass:#b58c46;
++ --leaf:var(--night-white);--ground:var(--leaf);--soft:#f6efdf;--trim:#e8e6e2;--brass:#b58c46;
+  --rail:72px;--foot:62px;--offset:var(--rail);--left:0px;--right:0px;
+  background:var(--ground);min-height:100dvh;padding:0 var(--right) calc(var(--foot) + env(safe-area-inset-bottom)) var(--left)
+ }
+@@ -404,7 +404,7 @@ html[data-theme=dark] .reader{--leaf:#22221f;--ground:#191918;--soft:#443829;--t
+ .reader .passage,.reader .foot{border-color:var(--trim)}
+ .reader .passage{padding:22px 0}
+ .reader .chapter [id^=stl-p-][data-located=true]{box-shadow:-2px 0 var(--jade)}
+-.reader .chapter .original sup button{font:600 .69em/1.42 Georgia,serif;border-radius:4px;min-width:1.32em;min-height:1.4em;margin-inline:.12em;padding:0 .23em;vertical-align:.08em}
++.reader .chapter .original sup button{font:600 max(12px,.69em)/1.42 Georgia,serif;border-radius:4px;min-width:max(24px,1.32em);min-height:max(24px,1.4em);margin-inline:.12em;padding:0 .23em;vertical-align:.08em}
+ .reader .rolls,.reader .margin{position:fixed;top:calc(var(--offset) + 10px);bottom:calc(var(--foot) + 10px + env(safe-area-inset-bottom));border:1px solid var(--trim);border-radius:12px;background:var(--leaf);overflow:hidden;z-index:3}
+ .rolls{left:9px;width:calc(var(--left) - 20px);display:flex;flex-direction:column}
+ .margin{right:9px;width:calc(var(--right) - 20px)}
+@@ -531,7 +531,7 @@ html[data-theme=dark] .reader{--leaf:#22221f;--ground:#191918;--soft:#443829;--t
+ .reader .context>button{display:flex;align-items:center;gap:11px;width:100%;padding:9px 12px;min-height:40px;border:0;background:transparent;color:inherit;text-align:left;font:inherit;border-radius:6px}
+ .reader .context>button:hover,.reader .context>button:focus-visible{background:#b08b4919;outline:0}
+ .reader .context>button[data-group=true]{border-top:1px solid var(--trim);border-top-left-radius:0;border-top-right-radius:0;margin-top:5px;padding-top:13px}
+-.reader .context>small{padding:10px;font-size:11px}
++.reader .context>small{padding:10px;font-size:12px}
+ .reader .selection{border:1px solid var(--trim);background:var(--leaf);color:var(--theory-ink);border-radius:4px;box-shadow:0 3px 12px #24221f20}
+ .reader .selection button:hover{color:var(--jade);background:var(--night-wash)}
+ .reader:has(.context) .selection{display:none}
+@@ -628,15 +628,20 @@ html[data-theme=dark] .figure img{filter:invert(1);mix-blend-mode:screen}
+  .reader .quickJump input{width:48px;font-size:16px;height:20px}
+  .reader .quickJump input::placeholder{font-size:12px}
+  .reader .quickJump select{padding-left:5px}
+- .reader .quickJump button{width:23px}
++ .reader .quickJump button{width:clamp(26px,8vw,34px);min-width:26px}
++ .reader .readMeter > button:not(.goPage){min-width:clamp(26px,8.5vw,36px);min-height:34px;justify-content:center}
+  .reader .readMeter .goPage{padding:0}
+ }
+ @media(max-width:480px){
+  .reader .readMeter:has(>div){gap:0 4px;padding-inline:2.5%}
+- .reader .readMeter .goPage{font-size:11px}
++ .reader .readMeter .goPage{font-size:12px}
+  .reader .readMeter input[type=range]{width:28px;min-width:16px}
+ }
+-@media(max-width:370px){.reader .goPage:after{display:none}}
++@media(max-width:370px){
++ .reader .goPage:after{display:none}
++ .reader .quickJump input{width:36px}
++ .reader .readMeter:has(>div){gap:0 2px;padding-inline:1%}
++}
+ 
+ .reader .witness .gap{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 14px}
+ .witness [aria-expanded=true] svg{transform:rotate(180deg)}
+@@ -664,6 +669,7 @@ html[data-theme=dark] .figure img{filter:invert(1);mix-blend-mode:screen}
+  .reader .running button:not(.menu button){padding-inline:3px;font-size:13px}
+  .reader .running>button:not(:first-child) span{display:none}
+  .reader .running>button:first-child img{width:26px}
++ .reader .running>button:not(:first-child){min-width:32px;justify-content:center}
+ }
+ 
+ .reader .glyph[data-reading]{font-size:inherit;line-height:1.2;color:transparent;position:relative;vertical-align:baseline;width:1em}
+@@ -685,3 +691,15 @@ html[data-theme=dark] .figure img{filter:invert(1);mix-blend-mode:screen}
+ .reader .scanGlyph{display:inline-block;vertical-align:-.15em;inline-size:1em;block-size:1.06em;line-height:1;overflow:clip;white-space:nowrap;letter-spacing:0;color:transparent;text-indent:0;background-size:contain;background-repeat:no-repeat;background-position:center;mix-blend-mode:multiply;border-bottom:1px dotted var(--jade);cursor:help}
+ .reader .omitCode{font-size:0;line-height:0;letter-spacing:0}
+ html[data-theme="dark"] .reader .scanGlyph{filter:invert(1);mix-blend-mode:screen}
++
++.reader .menu { max-height:calc(100dvh - var(--rail,76px) - 24px); overscroll-behavior:contain; overflow-y:auto; scroll-padding:6px; }
++.reader .menu > button { min-height:40px; text-align:start; }
++.reader .menu > button:focus-visible { outline-offset:-2px; background:var(--celadon); }
++.reader .extras > button[aria-expanded=true] { background:var(--celadon); color:var(--jade); }
++.reader .meta, .reader .foot, .reader .menu > small { font-variant-numeric:tabular-nums; }
++.reader .menu > small { display:block; line-height:1.7; overflow-wrap:anywhere; }
++.reader .meta { flex-wrap:wrap; row-gap:3px; }
++@media (pointer:coarse) {
++  .reader .menu > button, .drawerHead > button { min-width:40px; min-height:44px; }
++  .reader .meta > button { min-height:34px; min-width:32px; }
++}
+diff --git a/cloud/src/research.tsx b/cloud/src/research.tsx
+index 3793ba2136111393e69f731254abb28e79a03c17..1ebcbfab4ed56fa004a4906fdbf8df955b73c74a 100644
+--- a/cloud/src/research.tsx
++++ b/cloud/src/research.tsx
+@@ -35,8 +35,8 @@ function EvidenceUnit({u,n}:{u:Unit30;n?:number}){
+     {u.quote&&<blockquote>{u.quote}</blockquote>}
+     <small>{n?"注 "+n:"本段正文"}第 {u.start+1}–{u.end} 字（含标点）{Array.from(u.quote||"").length<u.end-u.start?" · 节选":""}</small>
+     {u.cue&&<small>识别线索　{u.cue}</small>}
+-    {u.chain&&<small>由外至内列出引述关系，内层话语要与引述者的意见分开读。</small>}
+-    {!!(u.flags&1)&&<small>据句式和上下文推定，须结合全篇核读。</small>}
++    {u.chain&&<small>由外向内列出引语。请区分说话人和转述人。</small>}
++    {!!(u.flags&1)&&<small>据上下文推定，须核读全篇。</small>}
+   </div>;
+ }
+ type Hit={id:string;p:number;book?:number;kind:string;n?:number;part?:number;group?:string;basis?:string;text?:string;context?:string;
+@@ -60,10 +60,10 @@ const placeholders={
+ };
+ const inputNames={all:"书名、编者、卷篇、原词或问题",idea:"输入观点问题",word:"原词",annotations:"注文关键词",translation:"今译关键词"};
+ const help={
+-  all:"输入书名、编者、篇名或「史记 2995 页」可直达原卷。输入词句查原文，提出问题找相关段落。",
+-  word:"按卷次逐字查找，简繁字请依原书。",idea:"按关联程度排列。史家、注家和人物可能持不同立场，请打开原卷核对。",
+-  annotations:"以原书小字为界。注家依明示标记，引书仅供循线核查。裴注中也有他人引语。",
+-  translation:"只查已有译稿，每段只列一次。打开命中段可对读原文。"
++  all:"按印页查找，可输入「史记 2995 页」。",
++  word:"按原书字形逐字查找，结果依卷次排列。",idea:"结果按相关程度排列。请回原卷分辨史家、注家和人物的立场。",
++  annotations:"只查原书小字。注家据原标记，引书待核。裴注也含他人引语。",
++  translation:"只查已有译稿。点开段落可对读原文。"
+ };
+ function method(mode:Mode,params:Params){
+   if(mode!=="all")return mode;
+@@ -254,7 +254,7 @@ function RecordList({library,mode,go,note,visible,opened,near,choose,seed,scopeB
+     </form>
+     <div ref={list} className="resultsBody" tabIndex={0} aria-label="检索结果">
+       {mode==="all"&&!emptyQuery&&<Shortcuts key={p.book+"-"+p.q} query={p.q} book={p.book} library={library} go={go} near={near} token={generation.current}/>}
+-      {mode==="all"&&printQuery(p.q)?<p className="paperHint">页码只对应已收录的引句或卷首，点开可核对出处。</p>:loading?<div role="status" className="waiting">正在{labels[used]}{percent>=0?"　"+percent+"%":"…"} <button onClick={stop}>取消</button></div>:
++      {mode==="all"&&printQuery(p.q)?<p className="paperHint">仅能按印页查已收录的引句或卷首。</p>:loading?<div role="status" className="waiting">正在{labels[used]}{percent>=0?"　"+percent+"%":"…"} <button onClick={stop}>取消</button></div>:
+       error?<div className="waiting" role="alert">{error}　{!emptyQuery||isNote?<button onClick={()=>void run(submitted,skip)}>重试</button>:null}</div>:
+       !results?<div className="examples">
+         {emptyQuery?<><p>{help[mode]}</p>
+@@ -265,7 +265,7 @@ function RecordList({library,mode,go,note,visible,opened,near,choose,seed,scopeB
+             {mode==="all"&&<small>{["找编者","找卷篇","查原词","问观点"][i]}</small>}<span>{w}</span><ArrowUpRight size={17}/>
+           </button>)}
+           {isNote&&<button onClick={()=>void run(p)}>按所选范围浏览注文<ArrowUpRight size={17}/></button>}
+-        </>:<p>按回车或点检索，使用{labels[used]}。{mode==="all"?"也可在上方切换检索方式。":help[used]}</p>}
++        </>:<p>{mode==="all"?`将用${labels[used]}`:help[used]}</p>}
+       </div>:
+       <>
+         <div className="outcome">
+@@ -274,14 +274,14 @@ function RecordList({library,mode,go,note,visible,opened,near,choose,seed,scopeB
+             {total>40&&<span className="pageTurn"><button aria-label="上一组" disabled={!skip} onClick={()=>void run(submitted,skip-40)}><ChevronLeft size={18}/></button><button aria-label="下一组" disabled={skip+40>=total} onClick={()=>void run(submitted,skip+40)}><ChevronRight size={18}/></button></span>}
+           </div>
+           {results.limited&&<p>旧读本缺少引书索引，请打开随包附带的读本。</p>}
+-          {idea&&<p>{help.idea}</p>}
++          {idea&&<p>引语未必是作者的意见，请核对原卷。</p>}
+           {translation&&<p>检索范围内有 {results.records?.toLocaleString()} 段译稿。每段只列一次。</p>}
+-          <details className="methodDetails"><summary>检索说明</summary>
+-            {idea&&<p>{results.askedRole?"优先查找"+results.askedRole+"意见。":""}依据原文的论赞、按语和发言标志区分说话者。引文与转述须回原卷核对。</p>}
++          <details className="methodDetails"><summary>检索范围与排序</summary>
++            {idea&&<p>{results.askedRole?"优先查找"+results.askedRole+"意见。":""}据论赞、按语和发言标志区分说话者。</p>}
+             {!idea&&!translation&&<p>{help[used]}</p>}
+-            {translation&&p.translation==="all"&&<p>按今译、注释译意、语境、解读、言者、校记的顺序查找，显示每段最先匹配的内容。</p>}
++            {translation&&p.translation==="all"&&<p>依次查今译、注释译意、语境、解读、言者、校记。每段只列首处。</p>}
+             <p>{isNote?results.limited?"旧读本 · 原标记":"独立注文索引":idea?(results.semantic?"语义、用词与原文共现":results.portable?"用词、今译与原文共现":"用词关联"):translation?"在已译卷篇中逐字匹配":"逐字匹配"}　{results.ms} ms</p>
+-            {idea&&<p>展开各条的检索依据可查看命中线索与各路排名。数字越小，排位越靠前。排序只反映相关性。</p>}
++            {idea&&<p>“检索依据”列出匹配词与各路排名。名次只代表相关程度。</p>}
+             {!!results.expanded?.length&&<p>关联用语　{results.expanded.join("　")}</p>}
+           </details>
+           {isNote&&sources.length>0&&<div className="sources"><small>循引书或人名查</small>{sources.slice(0,6).map(x=><button key={x.name} onClick={()=>void run({...p,source:x.name})}>{x.name} <small>{x.count}</small></button>)}</div>}
+@@ -367,7 +367,7 @@ export function Notes({library,draft,write,go}:{library:Library;draft?:Entry;wri
+       <div className="conditions"><input type="search" value={filter} placeholder="在札记中查找" aria-label="搜索札记" onChange={e=>{setFilter(e.target.value);setStatus("")}}/>
+         <button onClick={exportAll} disabled={!all.length}><Download size={16}/>导出全部</button></div>
+       <p role="status">{status}</p>
+-      {!all.length&&<p className="waiting">在正文段号旁点笔形图标，或从检索和对校页摘录。</p>}
++      {!all.length&&<p className="waiting">点段号旁的笔，或从检索和对校页摘录。</p>}
+       {!!filter&&!all.some(r=>(name(library,r.id)+r.body).includes(filter))&&<p className="waiting">没有匹配的札记。<button onClick={()=>setFilter("")}>清除筛选</button></p>}
+       {all.filter(r=>(name(library,r.id)+r.body).includes(filter)).map(r=><article key={r.key}>
+         <button className="locationBtn" onClick={()=>go(r)}><b>{name(library,r.id)}</b>　第 {r.p+1} 段<ArrowUpRight size={16}/></button>
+diff --git a/cloud/src/shelf.css b/cloud/src/shelf.css
+index 40c123159a65c6d74e8ab119b82f7719b3708f0c..632a8854e551a674c2fd21a4c6779f27365e19e8 100644
+--- a/cloud/src/shelf.css
++++ b/cloud/src/shelf.css
+@@ -1,7 +1,7 @@
+ @import "./scroll.css";
+ :root {
+- --theory-ink:#231f1b;--theory-line:#dedbd3;--theory-paper:#f6f3ed;--theory-muted:#645f56;
+- --stl-accent-warning:#805a21;--stl-accent-danger:#963829;--night-gold:#ac8649;--night-white:#fcfbf8;
++ --theory-ink:#231f1b;--theory-line:#dedbd3;--theory-paper:var(--night-white);--theory-muted:#645f56;
++ --stl-accent-warning:#805a21;--stl-accent-danger:#963829;--night-gold:#805b25;--night-white:#fdfcf9;
+  --night-wash:#f3efe6;--night-line:var(--theory-line);--stl-accent-focus:#705120;--stl-readable-ui:15px;--header-height:70px;
+  --serif:"STL Display Serif","STL Rare","Songti SC","Noto Serif SC",SimSun,serif;
+  --sans:"STL Text Sans","STL Rare","PingFang SC","Microsoft YaHei UI",sans-serif;
+diff --git a/tests/shelf29.mjs b/tests/shelf29.mjs
+index 346ad08e342f8dd0fcaa77dc03771a0b9f0042fc..94ace367624b627d075443b7495e8a4d990475c2 100644
+--- a/tests/shelf29.mjs
++++ b/tests/shelf29.mjs
+@@ -7,19 +7,41 @@ import {mkdirSync,existsSync,readFileSync,writeFileSync} from 'node:fs';
+ import assert from 'node:assert/strict';
+ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+ const modules=process.env.STL_NODE_MODULES||(existsSync(join(root,'cloud/node_modules/playwright'))?join(root,'cloud/node_modules'):resolve(root,'../STL-史镜/web/node_modules'));
+-const {chromium}=createRequire(import.meta.url)(join(modules,'playwright'));
++const useWebKit=process.argv.includes('--webkit');
++const {chromium,webkit}=createRequire(import.meta.url)(join(modules,'playwright'));
+ const out=join(root,'.build/shelf29');
+ mkdirSync(out,{recursive:true});
+-const browser=await chromium.launch({headless:true,executablePath:process.env.EDGE_PATH||(process.platform==='win32'?'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe':undefined)});
++const browser=useWebKit?await webkit.launch({headless:true}):await chromium.launch({headless:true,executablePath:process.env.EDGE_PATH||(process.platform==='win32'?'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe':undefined)});
+ const catalog=JSON.parse(readFileSync(join(root,'data/books.json'),'utf8'));
+ const era=n=>n<=3?1:n<=12||n===14||n===15?2:n<=19?3:n<=23?4:5;
+ const books=catalog.map(b=>({...b,id:String(b.id),title:b.name,tag:b.dynasty,meta:b.count+' 卷',art:'/eras/'+era(b.id)+'.svg'}));
+ const groups=['全部史书','上古至两汉','魏晋南北朝','隋唐五代','宋辽金元','明清'].map((label,i)=>({id:String(i),label,ids:books.filter(x=>!i||era(+x.id)===i).map(x=>x.id)}));
+ const html='<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>二十五史</title><link rel="stylesheet" href="/fonts/index.css"><link rel="stylesheet" href="/shelf29.css"><style>body{margin:0;background:#edebe6;color:#173651;font:14px "STL Text Sans",sans-serif} header{display:grid;align-items:center;justify-items:center;height:84px} header img{height:34px} header strong{font:600 19px "STL Display Serif",serif} header a{display:flex;align-items:center;gap:9px}</style><header><a><img src="/stl.svg" alt=""><strong>社会理论书库</strong></a></header><main id="shelf"></main><script src="/shelf29.js"></script><script src="/boot.js"></script></html>';
+ const boot='window.config='+JSON.stringify({books,groups,logo:'/stl.svg',kind:'history'})+';window.opened=[];config.onOpen=(book,rect)=>opened.push([book.id,rect.width,rect.height]);window.view=STLShelf29.mount(document.getElementById("shelf"),config)';
++// A drawn canvas and valid bounds can still produce an empty WebKit screenshot.
++async function paintedJacket(page){
++ const face=page.locator('.stl29-box[aria-pressed=true] .stl29-jacket');
++ const r=await face.boundingBox();
++ assert.ok(r && r.width>80 && r.height>120,'missing central jacket');
++ const side=Math.floor(r.width*.4);
++ const clip={x:Math.floor(r.x+(r.width-side)/2),y:Math.floor(r.y+(r.height-side)/2),width:side,height:side};
++ const snapshot=await page.screenshot({clip,scale:'css'});
++ const ink=await page.evaluate(async data=>{
++   const image=new Image();image.src='data:image/png;base64,'+data;await image.decode();
++   const canvas=document.createElement('canvas');canvas.width=canvas.height=32;
++   const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,32,32);
++   const pixels=ctx.getImageData(0,0,32,32).data;
++   let count=0;
++   for(let i=0;i<pixels.length;i+=4)if(pixels[i]+pixels[i+1]+pixels[i+2]<660)count++;
++   return count;
++ },snapshot.toString('base64'));
++ assert.ok(ink>20,'central jacket rendered as empty paper');
++}
+ const errors=[];
+ const run=async(width,height,mobile=false)=>{
+  const c=await browser.newContext({viewport:{width,height},locale:'zh-CN',serviceWorkers:'block',hasTouch:mobile,isMobile:mobile});
++ let sendCover;
++ const delayed=new Promise(resolve=>{sendCover=resolve});
+  const p=await c.newPage();
+  p.setDefaultTimeout(15000);
+  p.on('pageerror',e=>errors.push(e.message));
+@@ -30,9 +52,16 @@ const run=async(width,height,mobile=false)=>{
+    if(u.pathname==='/boot.js')return r.fulfill({contentType:'text/javascript',body:boot});
+    if(/^\/shelf29\.(css|js)$/.test(u.pathname))return r.fulfill({path:join(root,'cloud/member',u.pathname)});
+    if(/^\/(fonts\/[\w.-]+|eras\/\d\.svg|stl\.svg)$/.test(u.pathname))return r.fulfill({path:join(root,'cloud/site',u.pathname)});
++   if(u.pathname==='/delayed.svg'){
++     await delayed;
++     return r.fulfill({path:join(root,'cloud/site/stl.svg'),contentType:'image/svg+xml'});
++   }
+    if(u.pathname==='/missing.jpg')return r.fulfill({status:404});
+    return r.abort();
+  });
++ if(mobile)await p.addInitScript(()=>{
++   HTMLCanvasElement.prototype.toDataURL=()=>{throw new DOMException('No export','SecurityError')};
++ });
+  await p.goto('https://stl.test/');
+  await p.evaluate(()=>document.fonts.ready);
+  await p.waitForTimeout(700);
+@@ -42,6 +71,8 @@ const run=async(width,height,mobile=false)=>{
+  const current=id=>p.locator('[data-stl29][data-selected="'+id+'"]').waitFor();
+  const play=button('打开本书目录');
+  await current(1);
++ await paintedJacket(p);
++ if(mobile)assert.equal(await p.locator('[data-stl29]').evaluate(e=>e.style.getPropertyValue('--grain29')),'none');
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+  assert.equal(await p.locator('.stl29-jacket img.stl29-land').first().evaluate(e=>e.complete&&e.naturalWidth>0),true);
+  await button('阅读《史记》').click();
+@@ -79,6 +110,11 @@ const run=async(width,height,mobile=false)=>{
+    await current(5);
+    await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(()=>opened.length),before);
++ }else if(useWebKit){
++   // WebKit has no CDP touch session. Exercise the same pointer handler with a drag.
++   await p.mouse.move(205,Math.round(height*.5));await p.mouse.down();
++   await p.mouse.move(147,Math.round(height*.5),{steps:6});await p.mouse.up();
++   await current(3);
+  }else{
+    const session=await c.newCDPSession(p);
+    const touch=(type,x)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:Math.round(height*.5)}]:[]});
+@@ -114,6 +150,7 @@ const run=async(width,height,mobile=false)=>{
+  await p.setViewportSize({width,height});await p.waitForTimeout(110);
+  await p.screenshot({path:join(out,'library-'+width+'.png')});
+  await p.evaluate(()=>view.select('record-4309'));await current('record-4309');
++ await paintedJacket(p);
+  await p.screenshot({path:join(out,'long-'+width+'.png')});
+  await p.evaluate(()=>view.select('record-12'));await current('record-12');
+  await p.locator('[aria-pressed="true"] .stl29-front').waitFor();
+@@ -124,13 +161,35 @@ const run=async(width,height,mobile=false)=>{
+  });
+  assert.equal(await p.locator('[data-stl29]').count(),0);
+  assert.equal(await p.locator('[data-stl29-jacket]').evaluate(e=>e.getBoundingClientRect().width),210);
++ // The printed fallback must work before the server replies and without canvas privileges.
++ const fallback=p.locator('#shelf .stl29-bookTitle');
++ await p.evaluate(()=>STLShelf29.cover(document.querySelector('#shelf'),{id:3,title:'社会分工论',cover:'/delayed.svg'}));
++ const photo=p.locator('#shelf .stl29-front');
++ await photo.waitFor({state:'attached'});
++ assert.equal(await photo.isVisible(),false);
++ assert.equal(await fallback.innerText(),'社会分工论');
++ assert.ok(await fallback.isVisible());
++ sendCover();
++ await photo.waitFor({state:'visible'});
++ assert.ok(await photo.evaluate(e=>e.complete&&e.naturalWidth>0));
++ await p.evaluate(()=>{
++   const canvas=HTMLCanvasElement.prototype;
++   const get=canvas.getContext;
++   try{
++     canvas.getContext=()=>null;
++     STLShelf29.cover(document.querySelector('#shelf'),{id:'no-art',title:'乡土中国'});
++   }finally{canvas.getContext=get}
++ });
++ assert.equal(await fallback.innerText(),'乡土中国');
++ assert.equal(await photo.count(),0);
++ assert.notEqual(await p.locator('#shelf .stl29-art').evaluate(el=>getComputedStyle(el).backgroundImage),'none');
+  await c.close();
+ };
+ try{
+- if(!process.argv.includes('--mobile'))await run(1600,1074);
++ if(!useWebKit&&!process.argv.includes('--mobile'))await run(1600,1074);
+  await run(390,844,true);
+  assert.deepEqual(errors,[]);
+- console.log('PASS shelf29',process.argv.includes('--mobile')?'mobile only':'PC and mobile',process.argv.includes('--photos')?'screenshots':'drag, active cover, catalogue and rotation, keys, missing covers, 5k records, reduced motion, public CSP');
++ console.log('PASS shelf29',useWebKit?'WebKit mobile':process.argv.includes('--mobile')?'mobile only':'PC and mobile',process.argv.includes('--photos')?'screenshots':'drag, active cover, catalogue and rotation, keys, missing covers, 5k records, reduced motion, public CSP');
+ }finally{
+  if(errors.length)console.error(errors);
+  await browser.close();
+diff --git a/tests/showcase29.mjs b/tests/showcase29.mjs
+index 49d77bf3ac4311f81af477562318b39255005901..f4e8baa29e5352a12faec58cf98a7537488125e4 100644
+--- a/tests/showcase29.mjs
++++ b/tests/showcase29.mjs
+@@ -34,8 +34,17 @@ async function check([key,path,width=1440]){
+  if(["library","history","home"].includes(key)){
+   assert.equal(z.count,1);
+   const cover=p.locator("[data-stl29] .stl29-box[aria-pressed=true]").first();
++  if(key==="home"||key==="library"){
++   assert.equal(await p.locator(".ed29-shelf:not(.ed29-related) .ed29-bar").count(),0);
++   const colors=await p.evaluate(()=>[".site-masthead","[data-stl29]",".stl4-home,.library-longread"]
++     .map(selector=>getComputedStyle(document.querySelector(selector)).backgroundColor));
++   assert.equal(new Set(colors).size,1);
++  }
+   if(key==="library"&&width===1440){
+-   await p.locator(".ed29-bar button").click();await p.waitForTimeout(950);await save("filters");
++   const filters=p.locator(".library-browser");
++   await filters.evaluate(el=>el.scrollIntoView({block:"start",behavior:"instant"}));
++   await filters.locator("input:not([type=hidden]),button,select").first().waitFor();
++   await save("filters");
+    await p.evaluate(()=>scrollTo({top:0,behavior:"instant"}));await p.waitForTimeout(600)
+   }
+   if(key!=="home"){
+diff --git a/tools/desk27/app.js b/tools/desk27/app.js
+index 97484d94c6a05825dc3ee05dc4a41561e92abe17..d7d9e121c2b11665a3ce753c516cb486830c8afb 100644
+--- a/tools/desk27/app.js
++++ b/tools/desk27/app.js
+@@ -258,13 +258,34 @@ function guide(){
+  modal("运行说明","guide");
+  for(const [q,a] of [
+  ["开始之前","启动本机模型服务，在模型设置中读取并核对名称。默认从《史记》开始，按目录顺序处理全部史书。"],
+- ["让它自己跑","完成翻译、核注和复核后自动入库。存疑处尝试修订一次，仍未通过就保留原稿，继续下一批。机器译校未经人工审定，研究引用请核对原文。"],
++ ["自动译校","完成翻译、核注和复核后自动入库。存疑处尝试修订一次，仍未通过就保留原稿，继续下一批。机器译校未经人工审定，研究引用请核对原文。"],
+  ["暂停与继续","关闭本页不影响运行。需要关机时先暂停，等状态变为已暂停再关闭终端。继续时只重做尚未保存的请求。"],
+- ["速度与时间","模型吞吐按最近一次有用量记录的完整请求计算。处理速度和剩余时间参考所选范围近期批次，长注、重试和温度变化都会影响估计。"],
++ ["速度与时间","模型速度取最近一次有记录的完整请求。剩余时间按所选范围近期批次估算，长注和重试会影响估时。"],
+  ["阅读器同步","仅更新本机共享书库。使用同一份书库的本机网页与桌面版会在阅读空闲时检查新译。便携文件需重新导出。"]
+  ])box.append(el("h3","",q),el("p","",a))
+ }
+-$("#quick").onclick=()=>shortcuts.showModal();$("#settings").onclick=config;$("#scope").onclick=pick;
++const quick=$("#quick");
++quick.onclick=()=>{
++  shortcuts.showModal();
++  quick.setAttribute("aria-expanded","true");
++  shortcuts.querySelector(".choices button").focus();
++};
++shortcuts.addEventListener("close",()=>{
++  quick.setAttribute("aria-expanded","false");
++  if(!panel.open && !shortcuts.open) quick.focus({preventScroll:true});
++});
++shortcuts.addEventListener("keydown",event=>{
++  if(!["ArrowRight","ArrowDown","ArrowLeft","ArrowUp","Home","End"].includes(event.key))return;
++  const items=[...shortcuts.querySelectorAll(".choices button:enabled")];
++  const i=items.indexOf(document.activeElement);
++  if(i<0)return;
++  event.preventDefault();
++  const dir=["ArrowRight","ArrowDown"].includes(event.key)?1:-1;
++  const cols=items.filter(el=>el.offsetTop===items[0].offsetTop).length;
++  const step=cols<items.length && ["ArrowDown","ArrowUp"].includes(event.key)?cols:1;
++  items[event.key==="Home"?0:event.key==="End"?items.length-1:(i+dir*step+items.length)%items.length].focus();
++});
++$("#settings").onclick=config;$("#scope").onclick=pick;
+ document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b||b.disabled)return;
+  if(b.hasAttribute("data-close"))b.closest("dialog").close();
+diff --git a/tools/desk27/index.html b/tools/desk27/index.html
+index 9c16d1dc2b785c0c47a166f49205e16633aa7bb0..03489ba75a4b79886ce2d9f5446654461b444fef 100644
+--- a/tools/desk27/index.html
++++ b/tools/desk27/index.html
+@@ -10,7 +10,7 @@
+ <header><div class="wrap mast">
+ <div class="logo"><img src="/stl.svg" alt="STL"><b>二十五史</b></div>
+ <nav aria-label="译校工作台"><button data-view="overview" aria-current="page">译校总览</button><button data-view="books">分书进度</button><button data-view="except">暂存与缺文</button></nav>
+-<div class="tools"><button id="settings"><i data-icon="sliders"></i>模型设置</button><button class="round" id="theme" aria-label="切换明暗模式"></button><button class="round" id="quick" aria-label="快捷操作"><i data-icon="plus"></i></button></div>
++<div class="tools"><button id="settings"><i data-icon="sliders"></i>模型设置</button><button class="round" id="theme" aria-label="切换明暗模式"></button><button class="round" id="quick" aria-label="快捷操作" aria-haspopup="dialog" aria-controls="shortcuts" aria-expanded="false"><i data-icon="plus"></i></button></div>
+ </div></header>
+ <main class="wrap">
+ <div role="alert" id="notice" hidden></div>
+@@ -33,7 +33,7 @@
+ </section>
+ <dl class="metrics">
+ <div><dt>处理速度</dt><dd id="speed">—</dd><small>原始字符 / 小时</small></div>
+-<div><dt>模型吞吐</dt><dd id="tps">—</dd><small>最近一次请求 · token / 秒</small></div>
++<div><dt>模型吞吐</dt><dd id="tps">—</dd><small>上次请求 · token/秒</small></div>
+ <div><dt>预计剩余时间</dt><dd id="eta">—</dd><small id="etaNote">按实际用时估算</small></div>
+ <div><dt>累计运行</dt><dd id="elapsed">—</dd><small>所有书目 · 不含暂停</small></div>
+ </dl>
+@@ -44,14 +44,14 @@
+ </section>
+ <section class="record"><div class="subhead"><h3>最近记录</h3><small id="updateTime"></small></div><div id="events"></div></section></div>
+ </div>
+-<section id="books" hidden><div class="bookTop"><p>选择一部史书可单独运行。切换范围前请暂停。</p><button data-id="0" class="scope">全部史书</button></div><div id="shelves"></div></section>
+-<section id="except" hidden><p>存疑批次保留原稿，不影响后面的译校。底本缺文保留原样，等待有据补校。</p><div id="holding"></div><div class="paging"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div></section>
++<section id="books" hidden><div class="bookTop"><p>可单独译校一部史书。切换前请先暂停。</p><button data-id="0" class="scope">全部史书</button></div><div id="shelves"></div></section>
++<section id="except" hidden><p>存疑处保留原稿，后续译校照常进行。底本缺文待据本补校。</p><div id="holding"></div><div class="paging"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div></section>
+ <footer><span id="model"></span><span id="revision"></span></footer>
+ </main>
+ <dialog id="panel" aria-labelledby="panelTitle"><div class="dlgHead"><h2 id="panelTitle"></h2><button data-close class="round" aria-label="关闭"><i data-icon="close"></i></button></div><div id="inside"></div></dialog>
+ <dialog id="shortcuts" aria-label="快捷操作"><div class="choices"><button data-short="scope"><i data-icon="book"></i>选择史书</button><button data-short="settings"><i data-icon="sliders"></i>模型设置</button><button data-view="except"><i data-icon="flag"></i>查看暂存</button><button data-short="guide"><i data-icon="guide"></i>运行说明</button></div><button class="round" data-close aria-label="关闭"><i data-icon="close"></i></button></dialog>
+ <template id="config">
+-<form id="save"><p>只连接本机 127.0.0.1。先打开已有模型服务，再读取模型列表。</p>
++<form id="save"><p>仅连接本机 127.0.0.1。请先启动模型服务，再读取列表。</p>
+ <label>服务端口<div class="inline"><input type="number" min="1024" max="65535" name="port" required><button type="button" id="probe">读取模型</button></div></label>
+ <div id="probeStatus" aria-live="polite"></div>
+ <datalist id="models"></datalist>
+diff --git a/tools/desk27/style.css b/tools/desk27/style.css
+index 2b0cdf839cd4e26bd52fded732acc238b48ee5aa..7ba38f3a5dac6769457f4253455053c6fefc5f56 100644
+--- a/tools/desk27/style.css
++++ b/tools/desk27/style.css
+@@ -1,8 +1,9 @@
+ *{box-sizing:border-box}
+-:root{--paper:#fcfbf8;--panel:#fffefa;--ink:#172d38;--quiet:#606f70;--jade:#105c54;--button:#11584f;--wash:#edf2ed;--line:#deded5;--gold:#946726;--serif:"STL Display Serif","Songti SC","STSong","SimSun",serif;color-scheme:light}
++:root{--paper:#fdfcf9;--panel:var(--paper);--ink:#172d38;--quiet:#606f70;--jade:#105c54;--button:#11584f;--wash:#edf2ed;--line:#deded5;--gold:#805b25;--serif:"STL Display Serif","Songti SC","STSong","SimSun",serif;color-scheme:light}
+ :root.dark{--paper:#111f25;--panel:#182930;--ink:#efeee5;--quiet:#a9bbbb;--jade:#8dd0b9;--button:#196f62;--line:#344750;--wash:#203640;--gold:#e8c883;color-scheme:dark}
+ body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 "STL Text Sans","PingFang SC",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+ [hidden]{display:none!important}h1,h2,h3,b,dd,dl,p{margin:0}h1,h2,h3,.logo b{font-family:var(--serif);font-weight:600;line-height:1.35;letter-spacing:.035em;text-wrap:balance}h1{font-size:clamp(25px,2.6vw,35px)}h3{font-size:22px}
++input::placeholder{color:var(--quiet);opacity:1}
+ button,input,select{font:inherit;color:inherit}button{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:none;border:0;padding:0;cursor:pointer;transition:background-color .2s,color .2s,transform .2s}button:disabled{cursor:default;opacity:.56}
+ button:enabled:hover{color:var(--jade)}button:enabled:active{transform:scale(.975)}button:focus-visible,input:focus,select:focus,summary:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+ i{display:inline-flex}i svg,.round svg{width:19px;height:19px}small,dt,p,footer{color:var(--quiet)}small,footer{font-size:13px}
+@@ -87,10 +88,28 @@ dialog#shortcuts{background:none;border:0;width:max-content;box-shadow:none;text
+ @media(max-width:580px){
+ .heading{gap:9px;flex-wrap:wrap}.actions{gap:6px}.actions button{font-size:13px;padding:0 12px;gap:5px;height:38px}.actions svg{width:16px}
+ h1{font-size:22px}h3{font-size:19px}.logo{gap:6px}.line,.foot,.foot button{font-size:12px}.panorama{border-radius:14px;padding:0 16px;grid-template-columns:minmax(0,1fr) 33%;grid-template-rows:minmax(168px,auto) auto}
+-.line{gap:7px}#title{font-size:24px;margin:12px 0}.focus{margin-top:0;padding-right:4px}.gauge{margin:0}#percent{font-size:clamp(21px,5.5vw,28px)}.gauge small{font-size:10px;margin-top:4px}.foot{flex-wrap:wrap;gap:6px 12px;justify-content:space-between;padding:12px 0}.foot button{margin-left:0}
++.line{gap:7px}#title{font-size:24px;margin:12px 0}.focus{margin-top:0;padding-right:4px}.gauge{margin:0}#percent{font-size:clamp(21px,5.5vw,28px)}.gauge small{font-size:12px;margin-top:4px}.foot{flex-wrap:wrap;gap:6px 12px;justify-content:space-between;padding:12px 0}.foot button{margin-left:0}
+ #land img{opacity:.67;left:-12%}.panorama:after,.panorama:has(.long):after{background:linear-gradient(90deg,var(--deep),transparent 64%,var(--deep)),linear-gradient(0deg,var(--deep),#09233455)}
+ small,footer{font-size:12px}.metrics small{font-size:11.5px}.metrics>div{padding-left:9%}.choices{display:grid;grid-template-columns:repeat(2,1fr)}
+-footer{flex-direction:column;align-items:flex-start}#inside,.dlgHead{padding:15px 16px}.volume b{font-size:16px}.volume small{font-size:11px}.scopeGrid button{font-size:14px}.volume span small{display:none}.problem{gap:6px}.problem .row{flex-direction:column;align-items:flex-start;min-width:0;gap:3px}.problem .row span{max-width:100%}.row small{overflow-wrap:anywhere}.row{gap:7px}.bookTop p,#except p{font-size:14px}.retry{padding-inline:10px}
++footer{flex-direction:column;align-items:flex-start}#inside,.dlgHead{padding:15px 16px}.volume b{font-size:16px}.volume small{font-size:12px}.scopeGrid button{font-size:14px}.volume span small{display:none}.problem{gap:6px}.problem .row{flex-direction:column;align-items:flex-start;min-width:0;gap:3px}.problem .row span{max-width:100%}.row small{overflow-wrap:anywhere}.row{gap:7px}.bookTop p,#except p{font-size:14px}.retry{padding-inline:10px}
+ }
+-@media(max-width:390px){.foot button{width:100%;justify-content:start}.actions button{padding-inline:9px}.metrics small{font-size:11px}.actions{margin-left:auto}.logo b{letter-spacing:0}}
++@media(max-width:390px){.foot button{width:100%;justify-content:start}.actions button{padding-inline:9px}.metrics small{font-size:12px}.actions{margin-left:auto}.logo b{letter-spacing:0}}
+ @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
++
++#shortcuts .choices button { min-height:44px; }
++#shortcuts .choices button:focus-visible { outline:2px solid var(--jade); outline-offset:3px; color:var(--jade); }
++#shortcuts::backdrop { background:rgb(13 30 34 / 38%); backdrop-filter:blur(3px); }
++#quick[aria-expanded=true] { color:var(--jade); background:var(--wash); }
++:is(#eta,#elapsed,#page,.stats,.row time) { font-variant-numeric:tabular-nums; }
++#panel { overscroll-behavior:contain; }
++#panel details summary { cursor:pointer; padding-block:9px; }
++#panel p, .bookTop p, #except > p { line-height:1.75; max-width:48em; }
++@media(prefers-reduced-motion:no-preference) {
++  #shortcuts[open] i { animation-duration:180ms; animation-delay:0ms; }
++  #quick i { transition:transform 150ms ease-out; }
++  #quick[aria-expanded=true] i { transform:rotate(45deg); }
++}
++@media(prefers-reduced-motion:reduce) {
++  #shortcuts[open] i { animation:none; }
++  #shortcuts .choices button { transition:none; }
++}
+diff --git a/ui/app.js b/ui/app.js
+index 0ae03713e4f5f92bded8f801e4a364e18bb2e06f..8eb5d823b00c72d323e696c29c83440efa2af69d 100644
+--- a/ui/app.js
++++ b/ui/app.js
+@@ -397,12 +397,12 @@ function renderRail(){
+  }else if(tab==='memo'){
+   const arr=state.notes.filter(x=>x.id===cur.id)
+   html='<div class="rail-top"><b>本篇札记 · '+arr.length+'</b>'+btn('note',icon('pen')+' 记一笔','text-btn')+'</div>'
+-  html+=arr.map(item=>studyCard(item,'notes')).join('')||( '<p class="hint">选取一段文字，或点击左侧段号，记录你对史料的理解和疑问。</p>')
++  html+=arr.map(item=>studyCard(item,'notes')).join('')||( '<p class="hint">选中文字或点段号作札记。</p>')
+   html+=btn('collection','全部札记与书签','btn block')
+  }else{
+   html='<div class="rail-top"><b>原书题名</b>'+btn('allAudit','全书待校清单','text-btn')+'</div>'
+   html+='<div class="subtle">分目录</div><p>'+esc(cur.toc||'原分目录未列')+'</p><div class="subtle group">页首<br><b>'+esc(cur.title)+'</b></div><div class="tag">'+cur.id+'.htm</div>'
+-  html+=cur.flags.length?'<div class="callout">'+cur.flags.map(esc).join(' · ')+'</div>':'<p class="hint">未命中当前检查规则，尚未与外部底本比勘。</p>'
++  html+=cur.flags.length?'<div class="callout">'+cur.flags.map(esc).join(' · ')+'</div>':'<p class="hint">初查未见疑点，尚未比勘其他底本。</p>'
+   const issues=[]
+   for(const [i,t]of pg.paras.entries()){
+    const marks=[...new Set(t.match(/[\ue000-\uf8ff\ufffd]|\[[A-Z][A-Z\d]{2,5}\]|【字图 .{4}】|&lt;[^&]{1,8}&gt;/g)||[])]
+@@ -468,7 +468,7 @@ function openLibrary(){
+   const link=state.history.find(x=>byId.get(x.id)?.book===b.id)
+   const id=link?.id||String(b.id).padStart(2,'0')+'/001'
+   return '<button '+go(id,link?.p||0,'data-ratio="'+(link?.ratio??0)+'"')+' class="'+(cur.book===b.id?'active':'')+'"><span>'+esc(b.dynasty)+'　'+b.count+' 篇</span><strong>'+esc(b.name)+'</strong><span>'+esc(b.author.split('、')[0])+(b.author.includes('、')?'等':'')+'</span></button>'
+- }).join('')+'</div><div class="hint">打开史书将回到上次阅读处。收录范围依据钱建文制作的电子本，篇数含序、跋及附录。</div>')
++ }).join('')+'</div><div class="hint">再读时回到上次位置。篇数据钱建文电子本，含序、跋及附录。</div>')
+ }
+ function showSources(bookId=cur.book,words=[]){
+  let s=sources.find(k=>k.id===bookId)
+@@ -534,7 +534,7 @@ function displayFind(r){
+   const row=byId.get(hit.id)
+   const label=hit.kind==='分目附注'?'《'+books[row.book-1].edition+'》分目录':full(row)
+   return '<section class="citation"><button class="hit" data-act="result" data-hit="'+i+'"><b>'+esc(label)+'</b>　<span class="tag">'+esc(hit.kind)+(['篇名','题名小字','分目附注'].includes(hit.kind)?'':' · 第 '+(hit.p+1)+' 段')+'</span><p>'+markEvidence(hit)+'</p><small>'+esc(hit.why)+(row.flags.some(x=>x.includes('异'))?'　·　卷题待核':'')+'</small>'+evidenceLabel(hit)+'</button>'+contextLink(hit,'result',i)+'</section>'
+- }).join('')||'<div class="empty-research"><b>没有找到匹配的段落</b><p>可缩短检索词，或核对原书的简繁、异体字和标点。</p>'+(f.book||f.scope!=='all'?btn('relaxFind','在全部史书的正文与注文中查找'):btn('switchFind',idea?'改用原词检索':'改用观点检索'))+'</div>')+'</div>'+
++ }).join('')||'<div class="empty-research"><b>没有找到匹配的段落</b><p>请缩短检索词，或核对简繁、异体字和标点。</p>'+(f.book||f.scope!=='all'?btn('relaxFind','在全部史书的正文与注文中查找'):btn('switchFind',idea?'改用原词检索':'改用观点检索'))+'</div>')+'</div>'+
+  '<div class="actions">'+(f.skip?btn('earlier','上一组'):'')+(f.skip+40<r.total?btn('later','下一组'):'')+'</div>'
+  $$('#results .hit p').forEach(p=>highlight(p,r.terms))
+ }
+diff --git a/ui/research.css b/ui/research.css
+index 112fa86b503772b242226a58556b2483a5f13b86..511b3f6895235ea066c435d0ef8ebb970bf81106 100644
+--- a/ui/research.css
++++ b/ui/research.css
+@@ -1,5 +1,5 @@
+ 
+-:root:not([data-theme=night]):not([data-theme=rice]){--paper:#fcfbf8;--ground:#f6f4ef;--ink:#1d1c19;--line:#dbd6ca;--quiet:#5b5853;--teal:#845919;--tint:#f3ebdc;--hit:#f9dda7;--faint:#696660}
++:root:not([data-theme=night]):not([data-theme=rice]){--paper:#fdfcf9;--ground:var(--paper);--ink:#1d1c19;--line:#dbd6ca;--quiet:#5b5853;--teal:#845919;--tint:#f3ebdc;--hit:#f9dda7;--faint:#696660}
+ :root{--serif:"Source Han Serif SC","Noto Serif SC","STSong","SimSun",serif;--mast:76px}
+ .identity{gap:12px}.identity span{font-size:14px;white-space:nowrap;letter-spacing:.02em}.identity img{object-fit:contain}
+ :root[data-theme=night] .identity img{background:#fcfbf8;padding:3px}
+@@ -63,7 +63,7 @@ dialog.collate{width:min(1400px,96vw);max-height:94dvh}.collate-nav{margin:0 0 1
+ @media(max-width:1120px){nav button svg{display:block!important}.volumeLink{height:95px}.volumeLink strong{font-size:19px}.book-filter input{width:120px}}
+ @media(max-width:980px){#shelfBooks{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row;grid-template-rows:auto}.volumeLink{border-right:0}.volumeLink::after{display:none}.shelf-nav{flex-wrap:wrap}#notesSearch{grid-template-columns:1fr 1fr}#noteQ{grid-column:1/-1}}
+ @media(max-width:790px){:root{--mast:61px}.mast{gap:6px;padding:0 10px}.identity img{width:32px}.identity b{font-size:20px}.identity{gap:6px}nav button{padding:7px 5px}.mast .open-search{justify-content:center;width:auto;padding:8px 4px;border:0;justify-self:end}.open-search span{display:none}.shelf-wrap{width:91%}.panorama{align-items:start;flex-direction:column}.panorama h2{font-size:32px}#resume{max-width:100%}#resume button{gap:6px}#resume b{font-size:15px}.shelf-nav{margin:16px 0 6px;gap:10px}#eras{gap:19px}#eras button{font-size:14px}.book-filter{width:100%}.book-filter input{flex:1}.panes{grid-template-columns:1fr;gap:10px}.blocklist{height:24vh}.transcript>div{display:block}.variations{gap:6px}.variations button{padding:6px}.transcript p,.chunk p{font-size:16px}.credits{padding:5px 0}}
+-@media(max-width:650px){#shelfBooks{grid-template-columns:repeat(2,minmax(0,1fr))}.volumeLink{padding:8px 5px;gap:10px;height:85px}.codex{height:53px}.volumeLink strong{font-size:18px}.volumeLink small{font-size:11px}.jumpTypes{gap:12px}.chunk{padding:8px}}
++@media(max-width:650px){#shelfBooks{grid-template-columns:repeat(2,minmax(0,1fr))}.volumeLink{padding:8px 5px;gap:10px;height:85px}.codex{height:53px}.volumeLink strong{font-size:18px}.volumeLink small{font-size:12px}.jumpTypes{gap:12px}.chunk{padding:8px}}
+ @media(max-width:392px){nav button{padding:6px 4px}.volumeLink{gap:7px}.volumeLink strong{font-size:16px}.volumeLink small{max-width:89px}.codex{height:48px}.codex i{font-size:8px}}
+ @media(prefers-reduced-motion:reduce){.codex{transition:none}}
+ 
+@@ -266,7 +266,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid
+ .note-item.active .note-row button.tag{color:var(--teal)}
+ .note-row .icon{height:30px;width:30px}
+ .unit .num{color:var(--quiet);font-family:var(--sans)}
+-.unit .ref{font-size:max(11px,.56em);font-weight:600}
++.unit .ref{font-size:max(12px,.56em);font-weight:600}
+ :root[data-theme=night] :is(.unit .ref,.numbered .mini-ref):not(.active,:hover,:focus-visible){color:#a8ded0;background:#253f3c}
+ #paper .annotation-translation,.modern details[open]{padding-inline-start:.85em;border-left-width:1px}
+ #paper .modern summary{padding-block:5px;font-family:var(--sans)}
+@@ -289,7 +289,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid
+  .bar .icon{width:36px;height:40px}
+  #layoutChoice{height:34px;max-width:8.6em}
+  #viewport{padding-inline:38px 23px}
+- .unit .num{font-size:11px;left:-35px}
++ .unit .num{font-size:12px;left:-35px}
+  #railTabs{gap:12px;justify-content:space-between}
+  #rail .icon{min-width:34px;min-height:36px}
+  footer{padding-block:4px}
+@@ -331,7 +331,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid
+ }
+ @media(max-width:790px){
+  .at-home .identity span{font-size:14px}
+- .at-home .identity small{font-size:10px}
++ .at-home .identity small{font-size:12px}
+  #periodPrint{display:block;width:clamp(102px,33vw,150px);margin-left:10px}
+  #eras{gap:13px;flex-wrap:wrap;overflow:visible;row-gap:2px}
+  #eras button{font-size:13px;min-height:36px}
+diff --git a/ui/style.css b/ui/style.css
+index dfadda71a22ff76325faf5d807ac087c9b2f443f..27f9f89bfa4e6ded4dc859bcfc895ba3c5b196c3 100644
+--- a/ui/style.css
++++ b/ui/style.css
+@@ -1,5 +1,5 @@
+ :root{
+- --paper:#fffefa;--ground:#f4f6f3;--ink:#202f30;--quiet:#596765;--faint:#626962;--line:#dfe5e0;--teal:#17665f;--tint:#e0ede8;--seal:#a5422d;--warm:#f8ede1;--hit:#ffe2a5;
++ --paper:#fdfcf9;--ground:var(--paper);--ink:#202f30;--quiet:#596765;--faint:#626962;--line:#dfe5e0;--teal:#17665f;--tint:#e0ede8;--seal:#a5422d;--warm:#f8ede1;--hit:#ffe2a5;
+  --serif:"Noto Serif SC","STSong","SimSun",serif;--reading:var(--serif);--size:21px;--leading:2.13;--measure:750px;
+  --left:clamp(240px,20vw,305px);--right:clamp(295px,23.2vw,370px);--mast:68px;
+  font:14px/1.55 "Microsoft YaHei UI","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--paper);font-synthesis:none;
+@@ -163,3 +163,13 @@ h2{font:650 22px/1.5 var(--serif);letter-spacing:.04em}h3{font-size:16px;margin:
+ @media(max-width:720px){.book-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+ @media(max-width:535px){.book-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ 
++
++/* The classic edition also serves readers using a keyboard and enlarged text. */
++:is(.tabs,#eras,#searchTrail) { scroll-padding-inline:8px; overscroll-behavior-x:contain; }
++:is(.tabs,#eras,#searchTrail,dialog,#toc) :is(button,summary,a,input):focus-visible { outline:2px solid var(--teal); outline-offset:-2px; }
++#tocCount,#progress,dialog .hit { font-variant-numeric:tabular-nums; }
++dialog .hint { line-height:1.75; text-wrap:pretty; }
++@media(pointer:coarse) {
++  .tabs button,#eras button,dialog .text-btn,#searchTrail button { min-height:38px; }
++  #tocInput,#bookQuery,dialog input[type=search] { font-size:16px; }
++}

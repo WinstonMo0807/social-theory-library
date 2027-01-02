@@ -88,3 +88,8 @@
 
 /* Layout-only public candidate; existing typography and interactions remain. */
 :global(.admin-content) .panel:not(:global(dialog *), :global([role="dialog"] *)) { padding:24px; border-radius:3px; }
+
+.nodeHero > div, .scholarIdentity > article { min-width:0; overflow-wrap:anywhere; }
+.nodeHero h2, .nodeHero p, .scholarIdentity h3 { overflow-wrap:anywhere; text-wrap:pretty; }
+.heroFacts { font-variant-numeric:tabular-nums; }
+.nodeTabs > button { min-height:40px; }

@@ -23,10 +23,10 @@ export function S4Search({ mode, initialQuery = "", onSearch, children }: {
   function submit(event: FormEvent) { event.preventDefault(); if (value.trim().length >= 2) onSearch(value.trim()); }
   return <section className={styles.hero} data-mode={mode} aria-label="书库检索">
     <img className={styles.mark} src="/brand/stl-symbol-20261027.svg" alt=""/>
-    <header><h1>{viewpoint ? "把问题写下来，从原文开始。" : "把那句话，放回它的语境。"}</h1><p>{viewpoint ? "带着你的问题，查找文献中的论述与解释。" : "输入题名、关键词或记得的句子，查找文献与原文。"}</p></header>
+    <header><h1>{viewpoint ? "按问题找原文" : "查书名、词句或引文"}</h1></header>
     <div className={styles.stack}><form onSubmit={submit} className={styles.form}>
       <nav className={styles.modes} aria-label="检索方式">{([['original','原文检索'],['viewpoint','观点检索']] as const).map(([key,label])=><button type="button" key={key} aria-pressed={mode===key} onClick={()=>{if(mode!==key)router.push(`/explore/${key==='original'?'original':'opinions'}?q=${encodeURIComponent(value)}`);}}>{key==='original'?<BookOpen size={19}/>:<Search size={19}/>}<span>{label}</span></button>)}</nav>
-      <label htmlFor={id}>{viewpoint ? "你想理解什么？" : "你想寻找什么？"}</label>
+      <label className="sr-only" htmlFor={id}>{viewpoint ? "研究问题" : "书名、词句或引文"}</label>
       <div className={styles.input}><textarea id={id} ref={field} value={value} onChange={event=>setValue(event.target.value)} maxLength={500} minLength={2} required rows={2} placeholder={viewpoint?"例如：民族认同如何形成？":"输入关键词，或粘贴一段原文…"} onKeyDown={submitSearchOnEnter} enterKeyHint="search"/>{value&&<button type="button" aria-label="清空检索内容" onClick={()=>{setValue('');field.current?.focus();}}><X size={19}/></button>}</div>
       {children}<footer><small>回车检索 · Shift + 回车换行</small><span>{value.length}/500</span><button type="submit" className={styles.submit} disabled={value.trim().length<2}>{viewpoint?"查找相关原文":"检索原文"}<ArrowRight size={19}/></button></footer>
     </form></div>

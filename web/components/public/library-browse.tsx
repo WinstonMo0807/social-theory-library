@@ -1,4 +1,5 @@
 "use client";
+import { ShelfReady } from "./shelf-ready";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTransition, type FormEvent } from "react";
@@ -17,7 +18,8 @@ export function LibraryBrowse({ queryString, works, count, hasNext, error }: { q
   function change(values: Record<string, string | null>) { startTransition(() => router.push(libraryHref(params, values), { scroll: false })); }
   function search(event: FormEvent<HTMLFormElement>) { event.preventDefault(); change({ q: String(new FormData(event.currentTarget).get("q") || ""), page: null }); }
   return <div className="library-longread">
-    <header className="library-intro"><div><h1>书库</h1><p>从经典与当代文献中，找到下一本书。</p></div><div className="library-scene"><img src="/editorial/generated-20261030/home.webp" {...editorialImageSources("/editorial/generated-20261030/home.webp", "240px")} alt="" width={240} height={100}/><span>社会学 · 人类学 · 民族学</span></div></header>
+    <ShelfReady />
+    <header className="library-intro"><div><h1>书库</h1></div><div className="library-scene"><img src="/editorial/generated-20261030/home.webp" {...editorialImageSources("/editorial/generated-20261030/home.webp", "240px")} alt="" width={240} height={100}/><span>社会学 · 人类学 · 民族学</span></div></header>
     <section className="library-browser" aria-label="全部馆藏" aria-busy={pending}>
       <div className="library-controls"><form action="/library" onSubmit={search} role="search" aria-label="查找馆藏"><Search size={20} aria-hidden="true"/><input key={params.get("q") || ""} name="q" defaultValue={params.get("q") || ""} maxLength={180} aria-label="书名或作者" placeholder="书名或作者"/>{params.get("q") ? <button type="button" aria-label="清除关键词" onClick={() => change({ q: null, page: null })}><X size={17}/></button> : null}<button type="submit" disabled={pending}>{pending ? <LoaderCircle className="spin" size={17} aria-label="正在查找"/> : "查找"}</button></form><label><span className="sr-only">书目排序</span><select data-stl-select value={params.get("sort") || "newest"} onChange={e => change({ sort: e.target.value, page: null })}><option value="newest">最近入库</option><option value="title">书名顺序</option></select></label><div className="library-view" aria-label="呈现方式"><button type="button" aria-label="书架视图" aria-pressed={view === "shelves"} onClick={() => change({ view: null })}><Grid2X2 size={18}/></button><button type="button" aria-label="列表视图" aria-pressed={view === "list"} onClick={() => change({ view: "list" })}><List size={19}/></button></div></div>
       <div className="library-filter-row"><nav aria-label="文献类型">{libraryKinds.map(([value, label]) => <button type="button" key={value} aria-pressed={(params.get("kind") || "") === value} onClick={() => change({ kind: value, page: null })}>{label}</button>)}</nav><Link href="/explore/original" prefetch={false}>原文与高级检索 <ArrowRight size={15}/></Link></div>

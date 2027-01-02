@@ -3,9 +3,10 @@ import { works as demoWorks } from "../data";
 import { selectedManifest } from "./reader-manifest";
 import type { ReaderManifest, ReaderManifestPayload } from "./public-catalog";
 import { serverRequest, allowDemoFallback, ServerApiError } from "./server-request";
-import { readerFailure, type ReaderFailure } from "./reader-failure";
+import { readerFailure } from "./reader-failure";
+import type { ReaderManifestResult } from "./reader-manifest";
 
-export type ReaderManifestResult = { ok: true; manifest: ReaderManifest } | { ok: false; failure: ReaderFailure };
+export type { ReaderManifestResult } from "./reader-manifest";
 
 export async function loadReaderManifestResult(assetId: string): Promise<ReaderManifestResult> {
   try {

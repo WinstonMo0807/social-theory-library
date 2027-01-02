@@ -54,6 +54,8 @@ export function adaptApiWork(value: ApiWork, index = 0): Work {
       name: row.person.preferred_name,
       slug: row.person.scholar_slug,
     })),
+    disciplines: value.disciplines,
+    subdisciplines: value.subdisciplines,
     theories: value.theories,
     topics: value.topics,
     theoryAssociations: value.theory_associations ?? [],

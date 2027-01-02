@@ -23,7 +23,7 @@ export function TimelineEvidenceImage({ owner, value, primary = false, onChange 
     <p>{primary ? "此图随事件发布展示；未选图时沿用原展示图片。" : "此图只用于编辑核对，不随事件公开。"}更换图片不改变出处文件。</p>
     {open ? createPortal(<Dialog open onRequestClose={close} aria-labelledby={titleId} className={styles.imageDialog} onSubmit={event => event.stopPropagation()} onChange={event => event.stopPropagation()} onKeyDown={event => { if (event.key === "Escape" && event.nativeEvent.isComposing) event.preventDefault(); }}>
       <header><h2 id={titleId}>选择出处图片</h2><button type="button" onClick={close}>关闭</button></header>
-      <p>请选择与此处材料一致的图片，并核对出处、署名与使用许可。</p>
+      <p>请核对图片内容、出处、署名和使用许可。</p>
       <InlineMediaPicker key={owner} selectedRenditionId={value} onDirtyChange={setDirty} selectionMessage={primary ? "已填入事件草稿，确认发布后展示。" : "已填入编辑核对资料，不随事件公开。"} onSelect={id => {
         if (trigger.current?.closest("fieldset[disabled]")) return;
         onChange(id); setDirty(false); setOpen(false);

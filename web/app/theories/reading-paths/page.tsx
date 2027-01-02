@@ -4,7 +4,7 @@ import { ReadingPathList } from "@/components/public/reading-path-list";
 import { loadPublicReadingPaths } from "@/lib/api/reading-paths.server";
 import { readingPathFilters, type ReadingPathPage, type ReadingPathSearchParams } from "@/lib/api/reading-paths.types";
 
-export const metadata: Metadata = { title: "阅读路径", description: "从问题和基础出发，按阶段阅读原典。" };
+export const metadata: Metadata = { title: "阅读路径", description: "按研究问题选书，分阶段阅读。" };
 export default async function ReadingPathsPage({ searchParams }: { searchParams: Promise<ReadingPathSearchParams> }) {
   const filters = readingPathFilters(await searchParams); let result: ReadingPathPage | null = null, error = "";
   try { result = await loadPublicReadingPaths(filters); } catch { error = "当前无法读取公开路径。筛选条件已保留，可以重试。"; }

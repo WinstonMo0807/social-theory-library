@@ -68,7 +68,7 @@ export function CurationWebSearch({owner,editionId,token,title,abstract,context,
       <option value="douban">豆瓣读书 · 指定版本</option><option value="baidu">百度百科 · 指定词条</option><option value="wikidata">Wikidata · 人名与概念</option><option value="stanford">斯坦福哲学百科 · 英文词条</option><option value="pku_sociology">北京大学社会学系</option><option value="web">其他公开网页</option>
     </select></label>
     {source === "douban" && <p>输入 ISBN 或粘贴豆瓣读书条目链接。{douban&&<a href={douban.url} target="_blank" rel="noreferrer">{douban.label} <ExternalLink size={12}/></a>}</p>}
-    {source === "baidu" && <p>输入一个人名、流派名或概念，也可以粘贴具体词条链接。</p>}
+    {source === "baidu" && <p>输入人名、流派、概念或词条链接。</p>}
     {source === "wikidata" && <p>可核对姓名、别名与同名条目。判断流派归属时，请回到原文。</p>}
     {theoryStep && terms.length>0 && <div className={styles.fields}>{terms.map(term=><button type="button" key={term} onClick={()=>{setQuery(term);setEdited(true);}}>{term}</button>)}</div>}
     <label>用什么词查？<input type="search" value={effective} maxLength={300} onChange={event=>{setEdited(true);setQuery(event.target.value);}}/></label>

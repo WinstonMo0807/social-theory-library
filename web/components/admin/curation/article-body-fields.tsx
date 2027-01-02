@@ -195,7 +195,7 @@ export function ArticleBodyFields({issueId,blocks,onChange,selected,onSelect,pro
               {block.source_status==="unavailable"?<p className={styles.warning} role="status">当前材料不可读。发布前请核对来源或更换材料。</p>:null}
               {block.source_status!=="unavailable" && block.resolved_sources?.length?
                 block.type==="analysis"||block.type==="comparison"?
-                  <details><summary>核对引用材料（{block.resolved_sources.length}）</summary>
+                  <details data-disclosure="reference"><summary>核对引用材料（{block.resolved_sources.length}）</summary>
                     {block.resolved_sources.map(source=><IssueSourceSummary key={source.type+":"+source.id} source={source}/>)}
                   </details>:
                   <IssueSourceSummary source={block.resolved_sources[0]}/>:null}

@@ -319,7 +319,7 @@ export function CurationFieldAssistant({
         {message ? <p role="alert">{message}</p> : null}
       </section> : <>
       <p>选中一条建议，可以先看出处，再决定是否采用。</p>
-      {externalAllowed === false ? <p>当前账户没有外部查找权限，仍可核对已有建议或手工填写。</p> : null}
+      {externalAllowed === false ? <p>你可以核对已有建议或手工填写。外部查找需要额外权限。</p> : null}
       {loading ? <LoadingState variant="compact">正在查馆内资料…</LoadingState> : null}
       {!loading && visible.map((candidate) => <MaterialCandidate key={candidate.key} id={candidate.key} label={candidate.label}>
         <div><strong>{candidate.label}</strong><span>{candidate.statusLabel}</span></div>

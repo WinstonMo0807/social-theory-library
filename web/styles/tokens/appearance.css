@@ -1,4 +1,4 @@
-/* Night appearance extends the final atlas; light declarations keep their exact defaults. */
+/* Reading surfaces share one warm white in daylight. Night mode retains its two levels. */
 :root {
   color-scheme: light;
   /* Shared aliases keep older secondary pages on the current brand palette. */
@@ -8,7 +8,7 @@
   --night-paper: var(--stl-surface-paper);
   --night-white: var(--stl-surface-default);
   --night-wash: var(--stl-surface-wash);
-  --night-gold: #aa854d;
+  --night-gold: #805b25;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -41,6 +41,10 @@
   --night-line: #49443c;
   --night-gold: #d3ae6b;
   --night-tint: #40382a;
+  --night-panel: #302e2b;
+  --night-surface: #35312b;
+  --night-warning: var(--stl-accent-warning);
+  --night-warning-bg: var(--night-tint);
   --night-overlay: rgb(41 39 36 / 96%);
   --night-danger: #f0a296;
   --night-success: #add2b2;

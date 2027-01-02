@@ -59,7 +59,7 @@ export function PathRouteCandidates({ owner, pathId, version, blocked, onPending
     finally{acting.current=false;if(!life.current?.signal.aborted)setBusy(false);}
   }
   if(!pathId)return <p>先保存路线与所选材料，再生成整条候选编排。</p>;
-  return <section className={styles.routes} aria-label="候选路线与质量检查"><header><div><h2>候选路线</h2><p>依据已选材料、明确先修关系和正式公开的主题馆藏，生成可比较的阶段安排。未推断难度、阅读量或额外学术关系。</p></div><button type="button" disabled={blocked||busy||Boolean(command.recovery)||!command.ready} onClick={()=>void perform("generate")}>{busy?"正在处理…":"重新生成候选"}</button></header>
+  return <section className={styles.routes} aria-label="候选路线与质量检查"><header><div><h2>候选路线</h2><p>各方案依据已选材料、先修关系和公开主题馆藏编排。未估算难度和阅读量，也未推断其他关系。</p></div><button type="button" disabled={blocked||busy||Boolean(command.recovery)||!command.ready} onClick={()=>void perform("generate")}>{busy?"正在处理…":"重新生成候选"}</button></header>
     <p>每次最多编排40项材料，主题拓展最多补充12项选读。原阶段说明、问题和用时全部保留；缺少来源会说明原因，不推断书目或阅读难度。较长路线可继续手动编排。</p>
     {blocked?<p role="status">请先保存当前路线输入并核对未完成的操作。候选仍可查看。</p>:null}
     {error?<p role="alert">{error}<button type="button" onClick={()=>{setError("");setRetry(value=>value+1);}}>重新读取</button></p>:null}{message?<p role="status">{message}</p>:null}

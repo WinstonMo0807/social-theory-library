@@ -15,8 +15,8 @@ type PaginationProps = {
 export function Pagination({ page, totalPages, previousHref, nextHref, label = "分页", className, children }: PaginationProps) {
   if (totalPages <= 1) return null;
   return <nav className={className} aria-label={label}>
-    <Link aria-disabled={page <= 1} tabIndex={page <= 1 ? -1 : undefined} href={previousHref}>上一页</Link>
+    {page <= 1 ? <span className="page-boundary" aria-disabled="true">上一页</span> : <Link href={previousHref}>上一页</Link>}
     <span aria-live="polite">{children ?? <>第 {page} / {totalPages} 页</>}</span>
-    <Link aria-disabled={page >= totalPages} tabIndex={page >= totalPages ? -1 : undefined} href={nextHref}>下一页</Link>
+    {page >= totalPages ? <span className="page-boundary" aria-disabled="true">下一页</span> : <Link href={nextHref}>下一页</Link>}
   </nav>;
 }

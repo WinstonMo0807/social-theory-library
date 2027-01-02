@@ -45,6 +45,7 @@ html[data-font-family="serif"] {
 }
 
 html {
+  background: var(--stl-surface-paper);
   color-scheme: light;
   scroll-behavior: smooth;
 }

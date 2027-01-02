@@ -193,7 +193,7 @@
 .stl4-audit-parse-steps li:last-child::after { display: none; }
 .stl4-audit-parse-steps span { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; background: #eae6de; }
 .stl4-audit-parse-steps li[aria-current] span { background: #292723; color: var(--night-white, white); }
-.stl4-audit-parse-steps li[data-passed] span { background: #ad8449; color: var(--night-white, white); }
+.stl4-audit-parse-steps li[data-passed] span { background: var(--night-gold); color: var(--night-white, white); }
 .stl4-audit-parse-steps strong { font-weight: 500; }
 .stl4-audit-parse-grid { display: grid; grid-template-columns: minmax(190px,.83fr) minmax(300px,1.55fr) minmax(240px,1fr); align-items: start; background: var(--night-white, #fff); border: 1px solid var(--audit-line); }
 .stl4-audit-parse-grid > section { min-width: 0; padding: 16px 14px; font: max(12px, var(--stl-readable-meta))/1.75 var(--serif); overflow-wrap: anywhere; }

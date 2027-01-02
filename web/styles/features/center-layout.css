@@ -93,6 +93,8 @@
   }
 
   @media (max-width: 1200px) {
+    :scope.admin-content .work-library-table-heading { display: none; }
+    :scope.admin-content .work-library-row > div > small:first-child { display: block; }
     :scope:is(.admin-content, [data-stl-page-layout="account"]) .work-library-row {
       grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
       gap: 16px 24px;

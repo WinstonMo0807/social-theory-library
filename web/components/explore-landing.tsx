@@ -5,19 +5,19 @@ const entries = [
   {
     href: "/explore/original",
     title: "原文检索",
-    description: "按书名、作者、材料类型或年份查找具体文献，进入思想发生的现场。",
+    description: "查书名、作者，或在原文里找一句话。",
     imageClass: "book",
   },
   {
     href: "/explore/opinions",
     title: "观点检索",
-    description: "围绕核心概念、理论观点或学术论争，了解不同立场的论证与回应。",
+    description: "输入问题，比较不同著作中的论述。",
     imageClass: "shelves",
   },
   {
     href: "/explore/ask",
     title: "向书库提问",
-    description: "以现实问题或研究兴趣为起点，获得与社会理论相关的文献、概念与讨论路径。",
+    description: "围绕馆藏提问，逐条核对回答的出处。",
     imageClass: "desk",
   },
 ] as const;
@@ -29,12 +29,12 @@ export function ExploreLanding() {
         <section className="stl4-explore-hero" aria-labelledby="explore-title">
           <div className="stl4-explore-hero-media" aria-hidden="true" />
           <div className="stl4-explore-hero-copy">
-            <h1 id="explore-title">在原典与论争之间</h1>
-            <p>从经典文献到当代争论，在文本、观点与问题之间自由穿行，发现社会理论的思想脉络与现实回响。</p>
+            <h1 id="explore-title">书库检索</h1>
+
             <form className="stl4-explore-search" action="/explore/original" method="get">
               <Search size={23} strokeWidth={1.7} aria-hidden="true" />
               <label className="sr-only" htmlFor="explore-query">搜索书名、作者、概念或主题</label>
-              <input id="explore-query" name="q" type="search" placeholder="搜索书名、作者、概念、主题..." />
+              <input id="explore-query" name="q" type="search" placeholder="书名、作者、概念或原文" />
               <button type="submit">搜索</button>
             </form>
           </div>

@@ -193,3 +193,8 @@
 @media (min-width: 1201px) {
   :global(.admin-content) .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: 20px; }
 }
+
+.editor .nodeOrder button { min-height:30px; min-width:30px; }
+@media(pointer:coarse) { .editor .nodeOrder button { min-height:36px; min-width:34px; } }
+
+.preview .pdfToolbar > button { min-height:30px; min-width:30px; }

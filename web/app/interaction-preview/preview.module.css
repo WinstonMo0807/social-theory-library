@@ -1,4 +1,4 @@
-.page { --preview-line:var(--line,#ddd6cb); --preview-gold:#a77931; --preview-tint:color-mix(in srgb,var(--preview-gold) 9%,var(--surface,#fff)); max-width:1184px; margin:auto; padding:52px 32px 64px; color:var(--ink); font:15px/1.65 var(--font-sans,var(--sans)); }
+.page { --preview-line:var(--line,#ddd6cb); --preview-gold:var(--night-gold); --preview-tint:color-mix(in srgb,var(--preview-gold) 9%,var(--surface,#fff)); max-width:1184px; margin:auto; padding:52px 32px 64px; color:var(--ink); font:15px/1.65 var(--font-sans,var(--sans)); }
 .intro { max-width:780px; margin-bottom:30px; }
 .page .kicker { color:var(--muted); font:12px/1.5 var(--font-sans,var(--sans)); letter-spacing:.07em; }
 .page h1 { font:600 clamp(28px,3.3vw,44px)/1.3 var(--font-serif,var(--serif)); margin:10px 0 16px; }

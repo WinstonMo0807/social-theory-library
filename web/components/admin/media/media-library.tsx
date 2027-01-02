@@ -15,5 +15,5 @@ export function MediaLibrary() {
     if (edition && !objectType && (slot === "cover" || slot === "recommendation")) return <MediaWorkspace editionId={edition} slot={slot} />;
     if (!edition && !scholar && !objectId && !objectType && slot === "cover") return <MediaLibraryCatalog initialMediaId={media || ""} />;
   }
-  return <p role="alert">媒体入口的对象或用途不明确，请返回原编辑页面重新进入。</p>;
+  return <p role="alert">请从原编辑页重新选择素材用途。</p>;
 }

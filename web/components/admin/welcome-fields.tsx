@@ -39,7 +39,7 @@ export function WelcomeFields({ owner, draft, setDraft, active, busy }: {
         {([["question", "演示提问", 60], ["results", "检索结果标题", 24], ["reader", "原文阅读标题", 24], ["saved", "保存材料提示", 40]] as const).map(([key, label, max]) => <label key={key}>{label}<input maxLength={max} value={content.copies[variant][key]} onChange={event => updateCopy({ [key]: event.target.value })} /></label>)}
       </> : active === "welcome-books" ? <>
         <div className={styles.variants}><button type="button" aria-pressed={ids == null} onClick={() => update({ edition_ids: null })}>跟随馆藏推荐</button><button type="button" aria-pressed={ids != null} onClick={() => { if (ids == null) update({ edition_ids: [] }); }}>自选书籍</button></div>
-        {ids == null ? <p className={styles.note}>使用公开馆藏推荐的前三本。切换到自选后，可固定书籍与顺序。</p> : <>
+        {ids == null ? <p className={styles.note}>默认取公共推荐的前三本。自选可固定书目和顺序。</p> : <>
           <ol className={styles.books}>{ids.map((id, index) => { const book = books.find(row => row.id === id); return <li key={id}>
             {book?.coverImage ? <img src={normalizePublicResourceUrl(book.coverImage)} alt="" width={46} height={66} /> : <BookOpen size={30} />}
             <div><strong>{book?.title || "来源不可用"}</strong>{book?.available === false ? <span role="alert">请更换或移除</span> : null}</div>

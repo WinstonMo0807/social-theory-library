@@ -526,7 +526,7 @@ function ReadingPathEditor({owner}:{owner:string}) {
           <header><h2>路径</h2><ActionButton type="button" state={pendingAction === "refresh-reading-paths" ? "pending" : "idle"} pendingLabel="刷新中" disabled={Boolean(pendingAction) && pendingAction !== "refresh-reading-paths"} onClick={() => void refreshPaths()}><RefreshCw size={13} />刷新</ActionButton></header>
           <label><span className="sr-only">搜索阅读路径</span><input type="search" value={query} onChange={(event) => { setQuery(event.target.value); paging.reset({ q: event.target.value }); }} placeholder="搜索路径" /></label>
           {paths.map((path) => <button className={editing?.id === path.id ? "selected" : ""} type="button" key={path.id} onClick={() => start(path)}><span><strong>{path.title}</strong><small>{path.stages.length} 阶段 · {path.items.length} 项阅读内容</small></span><StatusBadge label={path.status} /><ArrowRight size={13} /></button>)}
-          {!loading && !paths.length ? <EmptyState compact title="尚无阅读路径" description="建立路径后，也可以从文献的编辑页面加入阅读内容。" /> : null}
+          {!loading && !paths.length ? <EmptyState compact title="尚无阅读路径" description="也可在文献编辑页把材料加入已有路径。" /> : null}
           <AdminListPages data={collection} paging={paging} loading={loading} filters={{ q: query }} />
         </aside></details>
         {command.recovery?<div role="status"><p>原保存结果尚未确认，请先查询。</p><button type="button" onClick={()=>void recoverSave()}>查询原请求</button>{command.canRetry?<button type="submit" form="reading-path-editor-form">重试原保存</button>:null}<button type="button" onClick={()=>void recoverSave(true)}>停止未完成请求</button></div>:null}{command.error?<p role="alert">{command.error}</p>:null}<KnowledgeVisualEditor pathSelection={pathDraft(stages,activeStage)}

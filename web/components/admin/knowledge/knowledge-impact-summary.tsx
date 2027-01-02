@@ -22,7 +22,7 @@ export function KnowledgeImpactSummary({objectType,objectId,owner}:{objectType:s
     {data.error?<p role="alert">{data.error}</p>:!data.data?<LoadingState role="status">正在读取当前对象的馆藏关联…</LoadingState>:<>
       <p>{data.data.scope}</p>
       <dl className={styles.impactCounts}>{data.data.dependencies.map((row,index)=><div key={`${row.key}:${row.accessor||index}`}><dt>{row.label}</dt><dd>{row.count} 条关联</dd></div>)}</dl>
-      {!data.data.dependencies.length?<p>当前结构记录中未发现馆藏关联。其他页面的编排引用仍须分别核对。</p>:null}
+      {!data.data.dependencies.length?<p>未发现直接关联的馆藏。请另查各页编排中的引用。</p>:null}
       {data.data.has_draft?<p>有未发布的修改。发布后，读者才能看到。</p>:null}
       <Link href={`/admin/publication/knowledge/${objectType}/${objectId}?tab=dependencies`}>查看发布记录 →</Link>
       <p>不含读者私人资料。</p>

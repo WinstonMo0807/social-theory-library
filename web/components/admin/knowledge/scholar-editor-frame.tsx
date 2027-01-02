@@ -38,7 +38,7 @@ export function ScholarEditorFrame({ composing=false, form, groups, active, chan
   }, <fieldset disabled={disabled || locked} style={{ display: "contents" }}>
     <div hidden={active !== "identity"}><h2>一、基本信息</h2><div className={styles.identity}><div className={styles.portrait}>{portrait || <p>保存草稿后可选择肖像。</p>}</div><div className={styles.identityFields}>{identity.map(field)}</div></div></div>
     {mainFields.filter(group => group.section === "biography").map(field)}{mainFields.filter(group => group.section !== "biography" && !["theory", "timeline"].includes(scholarEditorSection(group.section))).map(field)}
-    <details data-disclosure="collection" className={styles.support} hidden={!["theory", "timeline"].includes(active)}><summary>历史编排记录与原编辑入口</summary><p>保留已有记录供核对；自由文字不会自动成为正式关系或事件。</p>{mainFields.filter(group => ["theory", "timeline"].includes(scholarEditorSection(group.section))).map(field)}</details>
+    <details data-disclosure="collection" className={styles.support} hidden={!["theory", "timeline"].includes(active)}><summary>历史编排记录与原编辑入口</summary><p>旧记录供查阅。文字说明不会自动转为关系或事件。</p>{mainFields.filter(group => ["theory", "timeline"].includes(scholarEditorSection(group.section))).map(field)}</details>
     <section data-content-section className={styles.support} hidden={active !== "identity"}><header data-section-heading>候选资料与编辑辅助</header><MaterialAssistantEntry/>{groups.filter(group => group.section === "assistance").map((group, index) => <div key={index}>{group.node}</div>)}</section>
   </fieldset>);
   return <section className={styles.editor} data-section={active} aria-label="学者公开页编辑">

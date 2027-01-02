@@ -10,6 +10,17 @@ import { displayedHighlightBox, displayedReaderBox, type ReaderGeometryBox } fro
 
 const pdfWorkerUrl = "/pdfjs/pdf.worker.min.js";
 
+function pdfFailure(error: unknown, fallback: string) {
+  if (!(error instanceof Error)) return fallback;
+  if (/PDF file is empty/i.test(error.message)) return "这份 PDF 是空文件。请核对上传的版本。";
+  switch (error.name) {
+    case "PasswordException": return "这份 PDF 需要密码。请单独打开文件。";
+    case "InvalidPDFException": return "文件格式有误，可能已损坏。请核对原文件。";
+    case "MissingPDFException": return "未找到这份 PDF。请从书目页重新打开。";
+    default: return /[一-鿿]/u.test(error.message) ? error.message : fallback;
+  }
+}
+
 export type CanonicalBlock = ReaderGeometryBox & {
   id: string;
   order: number;
@@ -132,7 +143,7 @@ export function PdfCanvas({
     load().catch((error: unknown) => {
       if (cancelled) return;
       setDocument(null);
-      setFailure(error instanceof Error ? error.message : "PDF 加载失败");
+      setFailure(pdfFailure(error, "未能载入 PDF。请重试或单独打开文件。"));
       setStatus("");
     });
 
@@ -195,7 +206,7 @@ export function PdfCanvas({
     setFailure("");
     render().catch((error: unknown) => {
       if (cancelled || error instanceof Error && error.name === "RenderingCancelledException") return;
-      setFailure(error instanceof Error ? error.message : "PDF 页面渲染失败");
+      setFailure(pdfFailure(error, "请重新加载，或单独打开 PDF 查看这一页。"));
       setStatus("");
     });
 

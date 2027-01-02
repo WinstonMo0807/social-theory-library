@@ -99,7 +99,7 @@
   padding: 4px;
   border: 1px solid #e1dfd9;
   border-radius: 10px;
-  background: #efede9;
+  background: var(--night-panel, #efede9);
   box-shadow: 0 8px 22px rgb(32 29 24 / 5%);
 }
 
@@ -133,7 +133,7 @@
 }
 
 .search-mode-switch > a.active {
-  background: #fff;
+  background: var(--night-white);
   color: var(--ink);
   box-shadow: 0 4px 14px rgb(28 25 20 / 8%);
 }

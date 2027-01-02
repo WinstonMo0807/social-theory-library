@@ -113,18 +113,21 @@ html details[data-disclosure] > summary::marker,
 html details[data-action-menu] > summary::marker { content: ''; }
 html details[data-disclosure] > summary::before { content: none !important; }
 html details[data-disclosure] > summary::after {
-  content: '展开';
+  content: "";
   position: static;
-  margin-inline-start: auto;
-  flex: 0 0 auto;
+  margin-inline: auto 5px;
+  flex: none;
   color: var(--muted);
-  font: 400 max(13px, var(--stl-readable-meta))/1.5 var(--sans);
-  transform: none;
-  border: 0;
-  width: auto;
-  height: auto;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
 }
-html details[data-disclosure][open] > summary::after { content: '收起'; }
+html details[data-disclosure][open] > summary::after { transform: translateY(2px) rotate(225deg); }
+@media (prefers-reduced-motion:no-preference) {
+  html details[data-disclosure] > summary::after { transition: transform 150ms ease-out; }
+}
 html details[data-disclosure] > summary > :is(.lucide-chevron-down,.lucide-chevron-right) { display: none; }
 html details[data-disclosure] > summary:focus-visible { outline: 2px solid var(--stl-accent-gold, #aa854d); outline-offset: 3px; }
 html details[data-action-menu] > summary { list-style: none; }
@@ -134,3 +137,37 @@ html details[data-action-menu] > [data-menu-panel] {
   overflow-wrap: anywhere;
 }
 html details[data-action-menu] > [data-menu-panel] :is(a,button,label) { white-space: normal; height: auto; min-height: 40px; }
+
+/* Leave the trigger visible while the reader moves between actions. */
+html details[data-action-menu] > [data-menu-panel] { overscroll-behavior:contain; scroll-padding-block:5px; }
+html details[data-action-menu] > summary:focus-visible,
+html details[data-action-menu] :is(button,a):focus-visible {
+  outline: 2px solid var(--stl-accent-gold, #997140);
+  outline-offset: -2px;
+}
+html details[data-action-menu][open] > summary { color:var(--ink); background:var(--wash); }
+html details[data-action-menu] :is(button:enabled,a[href]):focus-visible { background:var(--wash); }
+html nav .page-boundary[aria-disabled] {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  padding:6px 10px;
+  color:var(--muted);
+  font-weight:400;
+  cursor:default;
+}
+html nav [aria-live], html :is(time,.page-boundary) { font-variant-numeric:tabular-nums; }
+html main :where(h1,h2,h3) { text-wrap:pretty; }
+html main :where(input,select,textarea,[contenteditable="true"]) { scroll-margin-block:90px; }
+html main :where([role="alert"]) { overflow-wrap:anywhere; line-height:1.65; }
+html .semantic-aside-explainer > summary { font-weight:600; color:var(--ink); }
+html .semantic-aside-explainer > p { margin:0 0 12px; }
+html .semantic-aside-explainer:not([open]) { padding-block:5px; }
+@media (pointer:coarse) {
+  html details[data-action-menu] :is(a[href],button), html nav .page-boundary { min-height:44px; }
+  html details[data-action-menu] > summary:has(> svg:only-child) { min-width:36px; min-height:36px; }
+}
+html .definition-row > *, html .secondary-link-list > a { min-width:0; overflow-wrap:anywhere; }
+
+.auth-form > button { min-height:38px; }
+.theory-graph-canvas button, button[aria-label="关闭图谱详情"] { min-width:32px; min-height:32px; }

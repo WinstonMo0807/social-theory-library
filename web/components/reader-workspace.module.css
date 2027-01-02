@@ -96,7 +96,7 @@
 .workspace.workspace:global(.stl4-reader) :global(.reader-toolbar) { overflow:visible; height:70px!important; min-height:70px!important; gap:8px; justify-content:center; padding:4px 8px!important; container-type:inline-size; }
 .workspace :global(.reader-page-controls), .workspace :global(.reader-zoom-controls) { position:relative; flex:none; display:flex; align-items:center; gap:4px; min-height:58px; padding:18px 8px 5px; background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:0 3px 12px #24231f08; white-space:nowrap; }
 .workspace :global(.reader-page-controls input) { width:48px; padding:6px; font:15px/1.5 var(--sans); border-radius:5px; }
-.pageCaption { font:11px/1.4 var(--sans); color:var(--muted); }
+.pageCaption { font:12px/1.4 var(--sans); color:var(--muted); }
 .printedPage { display:flex; align-items:baseline; gap:6px; text-align:center; padding:0 10px; margin-left:5px; border-left:1px solid var(--line); min-width:0; flex:none; }
 .printedPage small { font:12px/1.4 var(--sans); color:var(--muted); white-space:nowrap; }
 .printedPage strong { font:500 14px/1.4 var(--sans); white-space:nowrap; }
@@ -111,7 +111,7 @@
 .workspace :global(.reader-outline-row > button:last-child) { display:grid; grid-template-columns:minmax(0,1fr) 3ch; align-items:start; gap:14px; padding:14px 12px 14px 0; line-height:1.75; }
 .workspace :global(.reader-outline-row small) { padding-top:4px; text-align:right; font-variant-numeric:tabular-nums; }
 .workspace :global(.reader-outline-disclosure) { align-self:start; margin-top:15px; }
-.outlineOptions { display:flex; align-items:center; gap:12px; padding:0 16px 12px; font:11px/1.5 var(--sans); color:var(--muted); }
+.outlineOptions { display:flex; align-items:center; gap:12px; padding:0 16px 12px; font:12px/1.5 var(--sans); color:var(--muted); }
 .outlineOptions span { margin-right:auto; }
 .outlineOptions button { font:inherit; padding:4px 0; }
 .workspace :global([data-reader-float]) { position:relative; }
@@ -140,7 +140,7 @@
   .workspace :global(.reader-bottom-actions button) { padding:4px 8px; }
   .panelGrip { display:none; }
   .workspace :global(.reader-panel-tabs) { top:0; }
-  .workspace :global(.reader-version-label select) { font-size:11px; padding:2px; }
+  .workspace :global(.reader-version-label select) { font-size:12px; padding:2px; }
 }
 
 .workspace.workspace:global([data-reader-fullscreen="true"]) { grid-template-rows:0 70px minmax(0,1fr) 70px; }

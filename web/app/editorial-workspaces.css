@@ -90,7 +90,7 @@
   font: inherit;
   font-size: max(12px, var(--stl-readable-ui));
   resize: vertical;
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #bfb8aa;
 }
 
@@ -3178,10 +3178,10 @@ html:has(.workflow-editor) {
 }
 
 .workflow-editor {
-  --workflow-ink: #171713;
-  --workflow-muted: #6d6a61;
-  --workflow-line: #d8d3c8;
-  --workflow-paper: #fffef9;
+  --workflow-ink: var(--night-ink);
+  --workflow-muted: var(--night-muted);
+  --workflow-line: var(--night-line);
+  --workflow-paper: var(--night-white);
   display: grid;
   grid-template-columns: 252px minmax(520px, 1fr) 340px;
   min-height: 100vh;
@@ -3359,7 +3359,7 @@ html:has(.workflow-editor) {
 .workflow-editor-header span {
   display: block;
   margin-top: 8px;
-  color: #6d6a61;
+  color: var(--night-muted);
   font-size: max(12px, var(--stl-readable-meta));
 }
 
@@ -3433,7 +3433,7 @@ html:has(.workflow-editor) {
 .presentation-current .workflow-section-heading {
   padding-top: 18px;
   padding-bottom: 18px;
-  background: #f8f5ed;
+  background: var(--night-panel, #f8f5ed);
   border-bottom: 1px solid var(--workflow-line);
 }
 
@@ -3462,7 +3462,7 @@ html:has(.workflow-editor) {
 }
 
 .workflow-section-heading > b {
-  color: #8a3d2c;
+  color: var(--night-danger);
   font-size: max(10px, var(--stl-readable-meta));
 }
 
@@ -3474,7 +3474,7 @@ html:has(.workflow-editor) {
   justify-content: flex-end;
   margin: 22px -20px -20px;
   padding: 12px 20px;
-  background: #f8f5ed;
+  background: var(--night-panel, #f8f5ed);
   border-top: 1px solid var(--workflow-line);
 }
 
@@ -3510,7 +3510,7 @@ html:has(.workflow-editor) {
 .workflow-entity-picker > label,
 .workflow-repeatable-field > header strong,
 .workflow-placement-form label > span {
-  color: #35342f;
+  color: var(--night-ink);
   font-size: max(11px, var(--stl-readable-meta));
   font-weight: 700;
 }
@@ -3529,7 +3529,7 @@ html:has(.workflow-editor) {
   color: #1d1c18;
   font: inherit;
   font-size: max(13px, var(--stl-readable-ui));
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #c9c4b8;
   border-radius: 2px;
 }
@@ -3561,7 +3561,7 @@ html:has(.workflow-editor) {
 
 .workflow-field-help,
 .workflow-field-status {
-  color: #777268;
+  color: var(--night-muted);
 }
 
 .workflow-field-error {
@@ -3656,7 +3656,7 @@ html:has(.workflow-editor) {
   gap: 12px;
   margin-top: 10px;
   padding: 14px 42px 14px 14px;
-  background: #faf8f2;
+  background: var(--night-panel, #faf8f2);
   border: 1px solid #d9d4ca;
 }
 
@@ -3714,7 +3714,7 @@ html:has(.workflow-editor) {
 }
 
 .workflow-contributor-fixed-role span {
-  color: #35342f;
+  color: var(--night-ink);
   font-size: max(11px, var(--stl-readable-meta));
   font-weight: 700;
 }
@@ -3722,13 +3722,13 @@ html:has(.workflow-editor) {
 .workflow-contributor-fixed-role strong {
   min-height: 40px;
   padding: 10px 11px;
-  background: #f2eee4;
+  background: var(--night-panel, #f2eee4);
   border: 1px solid #d2cbbd;
 }
 
 .workflow-other-contributors {
   padding: 12px;
-  background: #f7f4ec;
+  background: var(--night-panel, #f7f4ec);
   border: 1px solid #d9d4ca;
 }
 
@@ -3785,7 +3785,7 @@ html:has(.workflow-editor) {
   gap: 4px 10px;
   padding: 8px;
   font-size: max(11px, var(--stl-readable-meta));
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #ddd7ca;
 }
 
@@ -3895,7 +3895,7 @@ html:has(.workflow-editor) {
 }
 
 .workflow-research-candidate {
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #d8d2c5;
 }
 
@@ -3942,7 +3942,7 @@ html:has(.workflow-editor) {
   padding: 8px 9px;
   color: #2f2b25;
   text-align: left;
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #d8d2c5;
 }
 
@@ -4021,7 +4021,7 @@ html:has(.workflow-editor) {
 .field-assistant-trigger {
   border: 1px solid var(--admin-border, #d8d2c7);
   border-radius: 999px;
-  background: #fff;
+  background: var(--night-white);
   padding: .42rem .7rem;
   white-space: nowrap;
 }
@@ -4034,7 +4034,7 @@ html:has(.workflow-editor) {
   padding: .85rem;
   border: 1px solid var(--admin-border, #d8d2c7);
   border-radius: .8rem;
-  background: #fff;
+  background: var(--night-white);
   box-shadow: 0 18px 48px rgb(40 35 29 / 14%);
 }
 
@@ -4104,7 +4104,7 @@ dialog.field-assistant-dialog article,
 .field-assistant-current { white-space: pre-wrap; padding: .7rem; background: #f4f1eb; border-radius: .4rem; }
 
 .workflow-research-entity-picker > label {
-  color: #35342f;
+  color: var(--night-ink);
   font-size: max(11px, var(--stl-readable-meta));
   font-weight: 700;
 }
@@ -4154,7 +4154,7 @@ dialog.field-assistant-dialog article,
   padding: 5px 7px;
   color: #514b41;
   font-size: max(11px, var(--stl-readable-meta));
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #ddd7ca;
 }
 
@@ -4205,7 +4205,7 @@ dialog.field-assistant-dialog article,
   left: 0;
   max-height: 240px;
   overflow: auto;
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #8e897e;
   box-shadow: 0 12px 28px rgb(30 28 23 / 14%);
 }
@@ -4216,7 +4216,7 @@ dialog.field-assistant-dialog article,
   width: 100%;
   padding: 9px 10px;
   text-align: left;
-  background: #fff;
+  background: var(--night-white);
   border: 0;
   border-bottom: 1px solid #eeeae1;
 }
@@ -4229,7 +4229,7 @@ dialog.field-assistant-dialog article,
   align-items: center;
   min-height: 40px;
   padding: 0 9px;
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #c9c4b8;
 }
 
@@ -4276,7 +4276,7 @@ dialog.field-assistant-dialog article,
   max-width: calc(100vw - 32px);
   max-height: min(540px, 70vh);
   overflow: auto;
-  background: #fffdf8;
+  background: var(--night-panel, #fffdf8);
   border: 1px solid #858076;
   box-shadow: 0 18px 42px rgb(30 28 23 / 18%);
 }
@@ -4356,7 +4356,7 @@ dialog.field-assistant-dialog article,
 
 .workflow-universal-entity-group article {
   padding: 8px;
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #d7d1c5;
 }
 
@@ -4506,7 +4506,7 @@ dialog.field-assistant-dialog article,
   align-items: flex-start;
   padding: 10px;
   font-size: max(12px, var(--stl-readable-meta));
-  background: #f5f2ea;
+  background: var(--night-panel, #f5f2ea);
   border: 1px solid #d6d0c4;
 }
 
@@ -4518,7 +4518,7 @@ dialog.field-assistant-dialog article,
   color: #453f38;
   font-size: max(11px, var(--stl-readable-meta));
   text-align: left;
-  background: #f7f4ec;
+  background: var(--night-panel, #f7f4ec);
   border: 1px solid #d6d0c4;
 }
 
@@ -4549,7 +4549,7 @@ dialog.field-assistant-dialog article,
 .workflow-publication-summary > article {
   min-width: 0;
   padding: 10px;
-  background: #faf8f2;
+  background: var(--night-panel, #faf8f2);
 }
 
 .workflow-file-summary dt,
@@ -4690,7 +4690,7 @@ dialog.field-assistant-dialog article,
 }
 
 .workflow-curation-candidate-list > article {
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #d8d3c8;
 }
 
@@ -4746,7 +4746,7 @@ dialog.field-assistant-dialog article,
   gap: 14px;
   padding: 11px;
   text-align: left;
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #d8d3c8;
 }
 
@@ -4770,7 +4770,7 @@ dialog.field-assistant-dialog article,
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 5px 12px;
   padding: 11px;
-  background: #faf8f2;
+  background: var(--night-panel, #faf8f2);
   border: 1px solid #d8d3c8;
 }
 
@@ -4795,7 +4795,7 @@ dialog.field-assistant-dialog article,
   justify-content: space-between;
   padding: 9px;
   text-align: left;
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #cbc5b8;
 }
 
@@ -4828,7 +4828,7 @@ dialog.field-assistant-dialog article,
   display: grid;
   place-content: center;
   padding: 32px;
-  color: #777268;
+  color: var(--night-muted);
   text-align: center;
 }
 
@@ -4851,7 +4851,7 @@ dialog.field-assistant-dialog article,
   width: 100%;
   padding: 9px;
   color: inherit;
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #cbc6bb;
   resize: vertical;
 }
@@ -4888,7 +4888,7 @@ dialog.field-assistant-dialog article,
 
 .workflow-inspector-items > article {
   padding: 12px;
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #d6d0c4;
 }
 
@@ -4926,7 +4926,7 @@ dialog.field-assistant-dialog article,
   padding: 7px 9px;
   color: #4f4a42;
   font-size: max(11px, var(--stl-readable-meta));
-  background: #faf8f2;
+  background: var(--night-panel, #faf8f2);
   border: 1px solid #ded9cf;
 }
 
@@ -4973,7 +4973,7 @@ dialog.field-assistant-dialog article,
 
 .workflow-inspector-page-preview iframe {
   min-height: calc(100vh - 155px);
-  background: #fff;
+  background: var(--night-white);
 }
 
 .workflow-header-preview {
@@ -5101,7 +5101,7 @@ dialog.field-assistant-dialog article,
   gap: 12px;
   width: min(520px, 100%);
   padding: 20px;
-  background: #fffef9;
+  background: var(--night-panel, #fffef9);
   border: 1px solid #5e5a51;
   box-shadow: 0 24px 70px rgb(0 0 0 / 24%);
 }
@@ -5158,7 +5158,7 @@ dialog.field-assistant-dialog article,
 
 .work-library-table > article small,
 .work-library-table time {
-  color: #777268;
+  color: var(--night-muted);
   font-size: max(10px, var(--stl-readable-meta));
 }
 
@@ -5204,7 +5204,7 @@ dialog.field-assistant-dialog article,
 }
 
 .admin-work-queue-item span small {
-  color: #777268;
+  color: var(--night-muted);
   font-size: max(10px, var(--stl-readable-meta));
 }
 
@@ -5281,7 +5281,7 @@ dialog.field-assistant-dialog article,
   padding: 10px;
   color: inherit;
   text-align: left;
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #dad5cb;
 }
 
@@ -5297,7 +5297,7 @@ dialog.field-assistant-dialog article,
 
 .reading-path-v280-list > button small {
   margin-top: 3px;
-  color: #777268;
+  color: var(--night-muted);
   font-size: max(10px, var(--stl-readable-ui));
 }
 
@@ -5315,7 +5315,7 @@ dialog.field-assistant-dialog article,
 .reading-path-v280-editor > header p,
 .reading-path-v280-stages > header p {
   margin: 3px 0 0;
-  color: #777268;
+  color: var(--night-muted);
   font-size: max(10px, var(--stl-readable-meta));
 }
 
@@ -5328,7 +5328,7 @@ dialog.field-assistant-dialog article,
 
 .reading-path-v280-stage {
   padding: 12px;
-  background: #f8f5ed;
+  background: var(--night-panel, #f8f5ed);
   border: 1px solid #d0cabf;
 }
 
@@ -5367,7 +5367,7 @@ dialog.field-assistant-dialog article,
 .reading-path-v280-stage > textarea {
   margin: 9px 0;
   padding: 8px;
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #d2ccc0;
 }
 
@@ -5381,7 +5381,7 @@ dialog.field-assistant-dialog article,
   display: grid;
   gap: 9px;
   padding: 10px;
-  background: #fff;
+  background: var(--night-white);
   border: 1px solid #ddd8ce;
 }
 

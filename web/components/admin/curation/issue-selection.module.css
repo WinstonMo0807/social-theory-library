@@ -1,7 +1,7 @@
 /* The question and insertion point stay visible when switching material views. */
 .workbench,.picker,.context {
-  --paper:#f8f7f3;
-  --surface:#fff;
+  --paper:var(--night-paper);
+  --surface:var(--night-white);
   --line:#e1ded5;
   --ink:#24231f;
   --gold:#815820;

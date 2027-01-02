@@ -39,7 +39,7 @@ export function ProcessingFailedPages({ job, owner, disabled, onRetry, onRefresh
     setSelected(next); setNotice("");
   }
   return <section className={styles.failedPages} aria-label="选择中断页重试">
-    <p>以下页面在本任务中断时尚未确认保存。已完成页继续保留在原检查点。</p>
+    <p>任务中断时，下列页面尚未确认保存。已完成的页面保留在断点中。</p>
     {resource.error ? <p role="alert" className={styles.notice}>{resource.error}<button type="button" disabled={disabled} onClick={() => { resource.reload(); onRefresh(); }}>重新读取任务与中断页</button></p> : null}
     {resource.loading ? <LoadingState variant="compact" role="status">正在读取中断页…</LoadingState> : null}
     {notice ? <p role="status" className={styles.note}>{notice}</p> : null}

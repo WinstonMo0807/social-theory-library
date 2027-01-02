@@ -10,7 +10,7 @@ const labels:Record<string,string>={ready:"已就绪",partial:"部分就绪",pen
 export function CatalogAvailability({value}:{value:unknown}){
   const payload=asRecord(value);
   const capabilities=asArray(payload.capabilities).map(asRecord);
-  if(!capabilities.length) return <p>各项阅读与检索能力尚无可核实结果，请刷新当前版本。</p>;
+  if(!capabilities.length) return <p>暂无检查结果，请刷新当前版本。</p>;
   return <section aria-label="当前版本的阅读与检索能力">
     <div className="workflow-reader-states">{capabilities.map(capability=>{
       const source=asRecord(capability.source);

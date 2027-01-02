@@ -39,7 +39,7 @@ export function TheoryGraphClient({ graph }: { graph: TheoryGraph }) {
             );
           })}
         </svg>
-        {!graph.nodes.length ? <p className="empty-state">理论关系需要证据并经管理员确认后才会出现在图谱中。</p> : null}
+        {!graph.nodes.length ? <p className="empty-state">图谱只收录有出处、经审核的关系。</p> : null}
       </div>
       <aside className="theory-graph-inspector panel">
         {selected ? (

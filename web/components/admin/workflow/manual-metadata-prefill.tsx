@@ -39,7 +39,7 @@ export function ManualMetadataPrefill({owner,context,current,disabled,shared,pre
   }
   const canFill=(field:string)=>!disabled&&!busy&&!(shared&&["title","subtitle","abstract","language","document_type"].includes(field));
   const available=(row:ManualMetadataCandidate)=>Object.keys(row.fields).filter(field=>field in prefillLabels&&canFill(field));
-  return <details data-disclosure="collection" className={styles.prefill}><summary>从书目来源预填 <small>逐项核对后采用</small></summary><p>查询已启用的免费书目来源，不上传文件。采用后仍需核对作者和译者。</p><button type="button" disabled={disabled||busy} onClick={()=>void lookup()}>{busy?"正在查询书目来源…":"查找书目信息"}</button>
+  return <details data-disclosure="collection" className={styles.prefill}><summary>从书目来源预填 <small>逐项核对后采用</small></summary><p>只查已启用的免费来源，不上传文件。采用后请核对作者和译者。</p><button type="button" disabled={disabled||busy} onClick={()=>void lookup()}>{busy?"正在查询书目来源…":"查找书目信息"}</button>
     {error?<p role="alert">{error}</p>:null}
     {found&&!data?<p role="status">书目信息已改，请重新查找。</p>:null}
     {data?.sources.map(row=><p key={row.key} role="status">{row.key} · {row.message}</p>)}

@@ -1,7 +1,8 @@
+import { ShelfReady } from "./shelf-ready";
 import Link from "next/link";
 import { ArrowRight, BookOpen } from "lucide-react";
 import { BookCard } from "@/components/ui";
-import { HomeContinueReading, HomeSearch, HomeDiscoveryCards, HomeRandomBook } from "./home-interactions";
+import { HomeContinueReading, HomeDiscoveryCards } from "./home-interactions";
 import type { SiteConfig } from "@/lib/site-config";
 import type { Scholar, Work } from "@/lib/data";
 import type { LibraryTopic } from "@/lib/api/topics.types";
@@ -10,7 +11,7 @@ import type { HomeSections } from "@/lib/api/home.types";
 import type { HomeLayoutPreview } from "@/lib/api/home.types";
 import { EditorialByline } from "./editorial-directory";
 import { HomeCuratedSection } from "./home-curated-section";
-import { editorialImageSources } from "@/lib/performance-assets";
+import { HomeRandomBook } from "./home-book-choice";
 
 export type HomeViewData = {
   config: SiteConfig; works: Work[]; scholars: Scholar[]; topics: LibraryTopic[];
@@ -29,24 +30,13 @@ function HomeSectionState({ section, empty }: { section?: HomeSections[keyof Hom
   </div>;
 }
 
-export function HomePublicView({ config, works, scholars, topics, randomWorks, issue, issues, issueCount, hotSearches, sections, homeLayout, preview = false, reserveReadingSpace = false }: HomeViewData) {
+export function HomePublicView({ config, works, scholars, topics, randomWorks, issue, issues, issueCount, sections, homeLayout, preview = false, reserveReadingSpace = false }: HomeViewData) {
   const editions = issues ?? (issue ? [issue] : []);
   return <div className="stl4-home">
-    <section className="stl4-home-hero" data-edit-section="home" aria-labelledby="home-title">
-      <div className="stl4-hero-picture">
-        <picture><img src={config.home_hero_image || "/editorial/generated-20261030/home.webp"} {...editorialImageSources(config.home_hero_image || "/editorial/generated-20261030/home.webp", "(max-width: 760px) 100vw, 56vw")} alt={config.home_hero_alt || "公共阅览室中的书籍、书架与读者"} width={643} height={278} fetchPriority="high" /></picture>
-      </div>
-      <div className="stl4-hero-copy">
-        <h1 id="home-title">{config.home_title_left_lines.join("")}<br />{config.home_title_right_lines.join("")}</h1>
-        <div className="stl4-hero-intro">{config.intro_lines.map((line, index) => <p key={index}>{line}</p>)}</div>
-        <HomeSearch />
-        {hotSearches.length ? <div className="stl4-hot-searches"><span>热门搜索</span>{hotSearches.slice(0, 5).map(tag => <Link key={tag} href={`/explore?q=${encodeURIComponent(tag)}`}>{tag}</Link>)}</div> : null}
-        {sections?.hot_searches.status === "unavailable" ? <p className="stl4-small-status" role="status">热门搜索暂时无法加载，仍可直接检索。</p> : null}
-      </div>
-    </section>
-    {sections?.config.status === "unavailable" ? <p className="stl4-small-status" role="status">网站文案暂时无法加载，当前显示系统默认介绍。</p> : null}
+    <ShelfReady />
+    <h1 className="sr-only" data-home-shelf-anchor>{config.site_name}</h1>
     {preview ? null : <HomeContinueReading reserveSpace={reserveReadingSpace} />}
-    {sections?.home_layout?.status === "unavailable" ? <p role="alert" className="stl4-small-status">首页编排暂时无法读取，当前显示公开内容目录。</p> : null}
+    {sections?.home_layout?.status === "unavailable" ? <p role="alert" className="stl4-small-status">首页编排未加载，暂列公开书目。</p> : null}
     {homeLayout?.featured != null ? <HomeCuratedSection area="featured" cards={homeLayout.featured}/> : <section className="stl4-home-section" data-edit-section="recommendations" aria-labelledby="home-issues">
       <header className="stl4-home-heading"><h2 id="home-issues">特别策划</h2><div>{issueCount != null ? <span className="stl4-issue-count">{issueCount} 期</span> : null}<Link href="/recommendations">查看全部 <ArrowRight size={15} /></Link></div></header>
       {editions.length ? <div className="stl4-issue-grid">{editions.slice(0, 4).map((entry, index) => <Link className={`stl4-issue-card${index === 0 ? " stl4-issue-lead" : ""}`} href={`/recommendations/${entry.slug}`} key={entry.id} data-no-image={!entry.cover_url || undefined}>
@@ -57,9 +47,9 @@ export function HomePublicView({ config, works, scholars, topics, randomWorks, i
     </section>}
     <HomeDiscoveryCards scholars={scholars} topics={topics} sections={sections} homeLayout={homeLayout}/>
     <section className="stl4-home-section home-recent-c" data-edit-section="recent" aria-labelledby="home-recent">
-      <header className="stl4-home-heading"><h2 id="home-recent">最近入库</h2><Link href="/library">查看全部 <ArrowRight size={15} /></Link></header>
+      <header className="stl4-home-heading"><h2 id="home-recent">{sections?.works?.source === "recommendation_snapshot" ? "精选馆藏" : "最近入库"}</h2><Link href="/library">查看全部 <ArrowRight size={15} /></Link></header>
       {works.length ? <div className="stl4-recent-grid">{works.slice(0, 4).map(work => <BookCard work={work} dense key={work.id} />)}</div> : <HomeSectionState section={sections?.works} empty="暂无公开馆藏。" />}
     </section>
-    <HomeRandomBook works={randomWorks} section={sections?.random_works} />
+    <HomeRandomBook preview={preview} works={randomWorks} section={sections?.random_works} />
   </div>;
 }

@@ -105,3 +105,6 @@
 :global(.admin-content) .page:not(:global(dialog *), :global([role="dialog"] *)) { padding-inline:0; }
 :global(.admin-content) .heading:not(:global(dialog *), :global([role="dialog"] *)) { margin-bottom:24px; flex-wrap:wrap; }
 :global(.admin-content) .grid:not(:global(dialog *), :global([role="dialog"] *)) { gap:24px; }
+
+.page button.rowOpen { min-height:30px; min-width:30px; }
+@media(pointer:coarse) { .page button.rowOpen { min-height:36px; min-width:34px; } }

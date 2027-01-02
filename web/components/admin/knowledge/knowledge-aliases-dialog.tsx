@@ -56,7 +56,7 @@ function AliasForm({owner,source,readError,reload,onClose,onSaved,embedded,formI
   const pending=Boolean(command.recovery);
   return <SourceEditorFrame embedded={embedded} label="知识术语来源" onClose={review?undefined:close}>
     <header className={styles.row}><div><h2 id="knowledge-terms-title">{original.title} · 中英术语</h2>{original.foreign_name?<p>{original.foreign_name}</p>:null}</div><button type="button" disabled={command.busy||review||refreshing} onClick={close}>关闭</button></header>
-    <p>维护这条知识记录的别名、译名和检索用法。保存到原编辑草稿，核对并发布后才改变公开检索。</p>
+    <p>别名、译名和检索用法随草稿保存。发布后才影响公开检索。</p>
     {source.revision_id?<p className={styles.notice}>已有编辑草稿，本次只更改术语列表，草稿中的其他修改一起保留。</p>:null}
     {source.notice?<p role="alert" className={styles.notice}>{source.notice}</p>:null}{!source.can_edit&&!source.notice?<p className={styles.notice}>当前账户只能查看来源。</p>:null}
     {readError?<p role="alert">{readError}；当前输入仍保留。</p>:null}{source.version!==original.version?<p role="alert" className={styles.notice}>来源已有新版本，当前输入仍保留。请核对最新草稿后继续。</p>:null}

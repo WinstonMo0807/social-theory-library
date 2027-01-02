@@ -36,7 +36,7 @@ export function AssistanceUsagePanel({ usage }: { usage: AssistanceUsage }) {
     <p>{usage.acceptance.denominator ? `处理过的 ${usage.acceptance.denominator} 条建议中，采用了 ${usage.acceptance.numerator} 条。` : "还没有处理过建议。"}这只是操作记录，不表示建议内容一定正确。</p>
     <p>明确修改后采用 {usage.modified_adoptions ?? 0} 条 · 填入后不再使用 {usage.removed_prefills ?? 0} 条 · 未区分的历史调整 {usage.unclassified_prefill_changes ?? 0} 条。</p>
     <section data-content-section><header data-section-heading>统计范围与限制</header><p>{usage.scope}</p><p>{usage.unknown_reason}</p></section>
-    {!usage.total ? <p>尚无字段候选记录。不表示检索失败或服务未配置；需要时请从具体字段明确发起查找。</p> : null}
+    {!usage.total ? <p>暂无候选记录。可在对应字段发起查找。</p> : null}
     <details data-disclosure="collection"><summary>追溯候选与人工复核记录</summary>{usage.candidate_records.map((row) => <article key={row.id}><strong>{row.field} · {statusLabels[row.status] || row.status}</strong><p>来源：{row.source}；复核时间：{row.reviewed_at ? new Date(row.reviewed_at).toLocaleString("zh-CN") : "尚未复核"}</p>{row.reason ? <p>理由：{row.reason}</p> : null}<small>候选编号 {row.id}</small><button className="button secondary" type="button" disabled={busy} onClick={() => void inspect(row.id, row.record_url)}>读取原始候选</button></article>)}
       <p>相关操作事件 {usage.event_count} 条，下列最多 {usage.event_limit} 条，计数来自完整查询。</p>
       {usage.events.map((row) => <p key={row.id}>{{accept_field_enrichment_candidate: "采用", reject_field_enrichment_candidate: "未采用", field_prefill_modified_adoption: "修改后采用", field_prefill_removed: "填入后不再使用", field_prefill_removed_or_edited: "填写有调整，未判定是否采用"}[row.action] || "建议处理"} · {new Date(row.created_at).toLocaleString("zh-CN")} · 事件 {row.id} · 候选 {row.candidate_id}</p>)}

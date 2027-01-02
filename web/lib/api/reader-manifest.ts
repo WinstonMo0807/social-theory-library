@@ -1,5 +1,8 @@
 import { adaptApiWork as adaptWork } from "../public-data-adapters";
 import type { ReaderManifest, ReaderManifestPayload } from "./public-catalog";
+import type { ReaderFailure } from "./reader-failure";
+
+export type ReaderManifestResult = { ok: true; manifest: ReaderManifest } | { ok: false; failure: ReaderFailure };
 
 export function selectedManifest(payload: ReaderManifestPayload, assetId: string): ReaderManifest | null {
   const selected = payload.work.edition;

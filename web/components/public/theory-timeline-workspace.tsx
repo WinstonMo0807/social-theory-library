@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, ChevronDown, Search } from "lucide-react";
@@ -47,6 +47,9 @@ export function TheoryTimelineWorkspace({ page, selected, selectionError, group,
   const mobile = useSyncExternalStore(subscribeMobile, mobileSnapshot, serverSnapshot);
   const [scale, setScale] = useState(scales.includes(filters.scale) ? filters.scale : "100");
   const [types, setTypes] = useState(filters.event_type?.split(",").filter(Boolean) || []);
+  const [typesOpen, setTypesOpen] = useState(false);
+  const typePanelId = useId();
+  const typeButton = useRef<HTMLButtonElement>(null);
   const [customFrom, setCustomFrom] = useState(filters.year_from || "");
   const [customTo, setCustomTo] = useState(filters.year_to || "");
   const appliedScale = scales.includes(filters.scale) ? filters.scale : "100";
@@ -67,6 +70,13 @@ export function TheoryTimelineWorkspace({ page, selected, selectionError, group,
   const currentGroup = selectedYear === null ? "时间未详" : `${selectedYear}年`;
   const otherTypes = Object.keys(timelineTypeLabels).filter(type => !primaryTypes.includes(type));
   const toggleType = (value: string, checked: boolean) => setTypes(previous => checked ? [...new Set([...previous, value])] : previous.filter(item => item !== value));
+  const otherCount = types.filter(type => otherTypes.includes(type)).length;
+  const currentTypes = types.length > 1 ? `${timelineTypeLabels[types[0]] || "已选类型"} 等 ${types.length} 项` : timelineTypeLabels[types[0]] || "全部类型";
+  const moreTypes = otherCount ? `其他类型（${otherCount}）` : "其他类型";
+  const typeOption = (type: string) => <label key={type}>
+    <input name="event_type" type="checkbox" value={type} checked={types.includes(type)} onChange={e => toggleType(type, e.target.checked)} />
+    <span>{timelineTypeLabels[type]}</span>
+  </label>;
   return <div className={styles.page}>
     <TimelineHero scope={scope} />
     <form className={styles.filters} action={actionPath} aria-label="筛选时间线">
@@ -74,9 +84,29 @@ export function TheoryTimelineWorkspace({ page, selected, selectionError, group,
       <fieldset className={styles.scale}><legend>时间尺度</legend><div>{scales.map(value => <label key={value}><input type="radio" name="scale" value={value} checked={scale === value} onChange={() => setScale(value)} /><span>{value === "custom" ? "自定义" : `${value}年`}</span></label>)}</div></fieldset>
       <TimelinePicker kind="topic" values={filters.topic?.split(",").filter(Boolean) || []} selected={page.selected_topics} />
       <TimelinePicker kind="author" values={filters.author?.split(",").filter(Boolean) || []} selected={page.selected_authors} />
-      <fieldset className={styles.typeFilter}><legend>事件类型</legend><section data-content-section className={styles.typeDisclosure}><header data-section-heading>{types.length ? `${timelineTypeLabels[types[0]] || "已选类型"}${types.length > 1 ? ` 等 ${types.length} 项` : ""}` : "全部类型"}<ChevronDown size={12} /></header><div className={styles.typeChoices}>{primaryTypes.map(type => <label key={type}><input name="event_type" type="checkbox" value={type} checked={types.includes(type)} onChange={e => toggleType(type, e.target.checked)} /><span>{timelineTypeLabels[type]}</span></label>)}<section data-content-section><header data-section-heading>其他类型<ChevronDown size={12} aria-hidden="true" />{types.filter(type => otherTypes.includes(type)).length ? ` (${types.filter(type => otherTypes.includes(type)).length})` : ""}</header><div className={styles.typePanel}>{otherTypes.map(type => <label key={type}><input name="event_type" type="checkbox" value={type} checked={types.includes(type)} onChange={e => toggleType(type, e.target.checked)} /><span>{timelineTypeLabels[type]}</span></label>)}</div></section></div>
+      <fieldset className={styles.typeFilter}>
+        <legend>事件类型</legend>
+        <div className={styles.typeChoices}>
+          {!mobile && primaryTypes.map(typeOption)}
+          <button type="button" ref={typeButton} className={styles.typeDisclosure}
+            aria-expanded={typesOpen} aria-controls={typePanelId}
+            onClick={() => setTypesOpen(open => !open)}
+            onKeyDown={event => { if (event.key === "Escape") setTypesOpen(false); }}>
+            {mobile ? currentTypes : moreTypes}
+            <ChevronDown size={14} aria-hidden="true" />
+          </button>
+        </div>
         {types.filter(type => !timelineTypeLabels[type]).map(type => <label key={type}><input name="event_type" type="checkbox" value={type} checked onChange={() => toggleType(type, false)} /><span>所选类型当前不可用</span></label>)}
-      </section></fieldset>
+      </fieldset>
+      <div id={typePanelId} className={styles.typePanel} hidden={!typesOpen} role="group" aria-label={mobile ? "事件类型" : "其他事件类型"}
+        onKeyDown={event => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          setTypesOpen(false);
+          typeButton.current?.focus();
+        }}>
+        {(mobile ? [...primaryTypes, ...otherTypes] : otherTypes).map(typeOption)}
+      </div>
       <div className={styles.filterActions}><Link href={timelineHref(actionPath, resetFilters)}>清空筛选</Link><button type="submit">应用筛选</button></div>
       <section data-content-section className={styles.moreFilters}><header data-section-heading>更多筛选<ChevronDown size={12} /></header><div className={styles.searchRow}>
         <label className={styles.search}><Search size={16} aria-hidden="true" /><input name="q" aria-label="搜索时间线" defaultValue={filters.q || ""} placeholder="搜索事件、概念或来源说明" /></label>
@@ -115,11 +145,11 @@ export function TheoryTimelineWorkspace({ page, selected, selectionError, group,
                     const cy = 75 + (index - (markers.length - 1) / 2) * 14;
                     return <g key={kind} className={styles.axisMarker} data-kind={kind}>
                       {kind === "academic" ? <path d={`M ${center} ${cy - 5} L ${center + 5} ${cy + 4} L ${center - 5} ${cy + 4} Z`} /> : <circle cx={center} cy={cy} r="4.5" />}
-                      <title>{markerLabels[kind]} · {count} 个</title>
+                      <title>{`${markerLabels[kind]} · ${count} 个`}</title>
                     </g>;
                   })}
                   {row.count > 1 ? <text x={center} y="35" textAnchor="middle">{row.count}</text> : null}
-                  <title>{row.year}年 · {row.count}个事件</title>
+                  <title>{`${row.year}年 · ${row.count}个事件`}</title>
                 </a>;
               })}
             </svg> : <p className={styles.muted}>有明确或暂定年份的事件将在这里按年聚合。</p>}

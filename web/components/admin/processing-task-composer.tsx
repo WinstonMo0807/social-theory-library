@@ -52,7 +52,7 @@ export function ProcessingTaskComposer({ owner, seed = {}, onCreated }: { owner:
     setConfirmation(null); setRefresh(value => value + 1);
   }
   return <div className={styles.composer}>
-    <p className={styles.note}>处理任务绑定具体文件与设置。已有任务可从断点继续；重新运行会登记新的处理记录。</p>
+    <p className={styles.note}>原任务可从断点继续。重新运行会为所选文件和设置另建记录。</p>
     {command.error ? <p role="alert" className={styles.notice}>{command.error}</p> : null}
     {notice ? <p role="status" className={styles.notice}>{notice}</p> : null}
     {command.recovery ? <div className={styles.notice} role="status"><p>上次请求结果尚待确认，先查询记录。停止待定请求只阻止尚未执行的提交；已建立的任务需从任务详情取消。</p><div className={styles.actions}><button type="button" disabled={command.busy} onClick={() => void command.lookup().then(accept)}>查询原请求</button>{command.canRetry ? <button type="button" disabled={command.busy} onClick={() => void submit()}>重送同一请求</button> : null}<button type="button" disabled={command.busy} onClick={() => void command.lookup(true).then(accept)}>停止待定请求</button></div></div> : null}

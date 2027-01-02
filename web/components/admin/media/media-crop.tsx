@@ -32,7 +32,7 @@ export function MediaCrop({owner,mediaId,value,onChange,onReady,disabled,labels=
   const [image,setImage]=useState<HTMLImageElement|null>(null),[error,setError]=useState(""),[attempt,setAttempt]=useState(0),[ratio,setRatioValue]=useState("free");
   const source=useRef<HTMLCanvasElement>(null),outputs=useRef<(HTMLCanvasElement|null)[]>([]),stage=useRef<HTMLDivElement>(null);
   const drag=useRef<{x:number;y:number;rect:MediaTransform;corner:string}|null>(null);
-  useEffect(()=>{const abort=new AbortController();let url="";onReady(false);setError("");
+  useEffect(()=>{const abort=new AbortController();let url="";onReady(false);
     void ownedImage(owner,`/catalog/admin/media/${mediaId}/source/`,AbortSignal.any([abort.signal,AbortSignal.timeout(120000)])).then(async blob=>{
       url=URL.createObjectURL(blob);const next=new Image();next.src=url;await next.decode();if(!abort.signal.aborted){setImage(next);setError("");onReady(true);}
     }).catch(reason=>{if(!abort.signal.aborted){setError(reason instanceof Error&&reason.name==="TimeoutError"?"原图读取超时，已上传的图片仍保留。请重新加载。":reason instanceof Error?reason.message:"原图无法读取。");onReady(false);}});
@@ -53,7 +53,7 @@ export function MediaCrop({owner,mediaId,value,onChange,onReady,disabled,labels=
   }
   function setRatioStateFree(){setRatioValue("free");}
   function zoom(factor:number){const fit=Math.min(1/value.width,1/value.height,Math.max(.02/Math.min(value.width,value.height),factor));const w=value.width*fit,h=value.height*fit;onChange({...value,x:Math.max(0,Math.min(1-w,value.x+(value.width-w)/2)),y:Math.max(0,Math.min(1-h,value.y+(value.height-h)/2)),width:w,height:h});}
-  return <section className={styles.crop}><h2>裁切与适配预览</h2>{error?<p role="alert">{error}<button type="button" disabled={disabled} onClick={()=>setAttempt(n=>n+1)}>重新加载</button></p>:null}
+  return <section className={styles.crop}><h2>裁切与适配预览</h2>{error?<p role="alert">{error}<button type="button" disabled={disabled} onClick={()=>{setError("");setAttempt(n=>n+1);}}>重新加载</button></p>:null}
     {!image&&!error?<LoadingState role="status">正在读取原图…</LoadingState>:null}
     <div className={styles.cropColumns}><div className={styles.stageFrame}><div className={styles.stage} ref={stage} style={{aspectRatio:`${width}/${height}`}}>
       <canvas ref={source} role="img" aria-label="原图与裁切范围"/>
@@ -62,7 +62,7 @@ export function MediaCrop({owner,mediaId,value,onChange,onReady,disabled,labels=
     <fieldset disabled={disabled||!image}><legend>裁切比例</legend><div className={styles.controls}>{[["original","原图"],["3:4","3:4"],["1:1","1:1"],["free","自由"]].map(([key,label])=><button type="button" key={key} aria-pressed={ratio===key} onClick={()=>setRatio(key)}>{label}</button>)}</div>
       <div className={styles.controls}><button type="button" onClick={()=>zoom(1.1)} aria-label="缩小图片，扩大裁切范围">−</button><label>选区大小<input type="range" min={10} max={100} value={Math.round(Math.max(value.width,value.height)*100)} onChange={event=>zoom(Number(event.target.value)/100/Math.max(value.width,value.height))}/></label><button type="button" onClick={()=>zoom(.9)} aria-label="放大图片，缩小裁切范围">＋</button></div>
       <div className={styles.controls}><button type="button" onClick={()=>{setRatio("free");onChange({...wholeImage,rotation:(value.rotation+270)%360});}}>↶ 向左旋转</button><button type="button" onClick={()=>{setRatio("free");onChange({...wholeImage,rotation:(value.rotation+90)%360});}}>↷ 向右旋转</button><button type="button" onClick={()=>{setRatio("original");onChange({...wholeImage});}}>重置</button></div>
-      <details data-disclosure="collection"><summary>精确调整裁切范围</summary><button type="button" aria-pressed={ratio==="16:9"} onClick={()=>setRatio("16:9")}>横幅比例 16:9</button><p>可拖动选区或四角；也可用下列数值调整。单位为图片百分比。</p><div className={styles.coordinates}>{(["x","y","width","height"] as const).map((key,i)=><label key={key}>{["左侧","顶部","宽度","高度"][i]}<input type="number" min={key==="x"||key==="y"?0:1} max={100} step={.1} value={Number((value[key]*100).toFixed(1))} onChange={event=>{const n=Number(event.target.value)/100;if(!Number.isFinite(n))return;const next={...value,[key]:n};if(next.x>=0&&next.y>=0&&next.width>0&&next.height>0&&next.x+next.width<=1&&next.y+next.height<=1){setRatio("free");onChange(next);}}}/></label>)}</div></details>
+      <details data-disclosure="collection"><summary>精确调整裁切范围</summary><button type="button" aria-pressed={ratio==="16:9"} onClick={()=>setRatio("16:9")}>横幅比例 16:9</button><p>拖动选区或四角，也可按图片宽高的百分比填写数值。</p><div className={styles.coordinates}>{(["x","y","width","height"] as const).map((key,i)=><label key={key}>{["左侧","顶部","宽度","高度"][i]}<input type="number" min={key==="x"||key==="y"?0:1} max={100} step={.1} value={Number((value[key]*100).toFixed(1))} onChange={event=>{const n=Number(event.target.value)/100;if(!Number.isFinite(n))return;const next={...value,[key]:n};if(next.x>=0&&next.y>=0&&next.width>0&&next.height>0&&next.x+next.width<=1&&next.y+next.height<=1){setRatio("free");onChange(next);}}}/></label>)}</div></details>
     </fieldset>{image?<p className={styles.note}>原图 {image.naturalWidth} × {image.naturalHeight} · 裁切 {Math.round(width*value.width)} × {Math.round(height*value.height)}。原图保留，保存后生成新的图片版本。</p>:null}
   </section>;
 }

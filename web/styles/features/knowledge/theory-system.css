@@ -219,7 +219,7 @@
 .graph-transform line.relation-borrows_concept_from { stroke-dasharray: 8 3 2 3; }
 .graph-transform text { fill: #666; font-size: 9px; text-anchor: middle; }
 .graph-node { position: absolute; z-index: 2; display: grid; place-items: center; min-width: 108px; min-height: 56px; padding: 8px 12px; border: 1px solid var(--ink); border-radius: 4px; background: var(--paper); color: var(--ink); text-align: center; transform: translate(-50%, -50%); box-shadow: 0 0 0 4px rgba(247,246,242,.85); }
-.graph-node strong { max-width: 150px; font-size: 11px; line-height: 1.25; }
+.graph-node strong { max-width: 150px; font-size: 12px; line-height: 1.25; }
 .graph-node small { margin-top: 2px; color: var(--muted); font-size: 8px; }
 .graph-node.type-theory_tradition { background: #292928; color: #fff; }
 .graph-node.type-subdiscipline { border-width: 2px; }

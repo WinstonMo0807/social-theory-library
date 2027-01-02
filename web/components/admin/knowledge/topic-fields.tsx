@@ -55,7 +55,7 @@ export function TopicFieldsEditor({ topicId, name, section, value, onChange }: {
   const owner = String(useAdminSession()?.id || "");
   return <section>
     {section === "identity" ? <><ScholarTagInput label="别名" addLabel="添加别名" value={value.topicAliases} onChange={topicAliases=>onChange({topicAliases})}/><TopicHierarchy topicId={topicId} name={name} value={value} onChange={onChange} />
-      <section data-content-section className="topic-organization-checks"><header data-section-heading>层级规则与相似主题</header><p>一级主题没有上级。不能以自身或后代为上级；上级未公开时不对读者展示其名称。</p><TopicOrganizationChecks topicId={topicId} name={name} value={value}/></section></> : null}
+      <section data-content-section className="topic-organization-checks"><header data-section-heading>层级规则与相似主题</header><p>一级主题无上级。上级不能选自己或下级主题，未公开的上级名称对读者隐藏。</p><TopicOrganizationChecks topicId={topicId} name={name} value={value}/></section></> : null}
     {choices.filter(row => row[0] === section).map(([, field, label]) => {
       const key = topicSelectionFields[field];
       const editor=<TopicAssociations key={`${owner}:${topicId}:${field}`} field={key} label={label} ids={value[field]} labels={value.preview_labels}

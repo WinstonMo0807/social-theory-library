@@ -78,7 +78,7 @@ function useResource<T>(path: string | null, owner?: string) {
 }
 
 function Frame({ eyebrow, title, description, children, embedded=false }: { eyebrow: string; title: string; description?: string; children: ReactNode; embedded?: boolean }) {
-  return <div className="admin-page knowledge-admin-page">{embedded?null:<header className="admin-page-title"><div><p>{eyebrow}</p><h1>{title}</h1>{description ? <span>{description}</span> : null}</div></header>}{children}</div>;
+  return <div className="admin-page knowledge-admin-page">{embedded?null:<header className="admin-page-title"><div><p className="sr-only">{eyebrow}</p><h1>{title}</h1>{description ? <span>{description}</span> : null}</div></header>}{children}</div>;
 }
 
 function Notice({ children }: { children?: string }) {
@@ -289,7 +289,7 @@ export function DisciplinesAdmin() {
         <form ref={editorRef} className="admin-panel knowledge-admin-editor knowledge-wide-editor" onSubmit={(event) => void save(event, true)}>
           <Notice>{requested.error}</Notice>
           <fieldset disabled={Boolean(pendingAction) || Boolean(requestedId && openedId !== requestedId)} style={{ display: "contents" }}>
-          <header><div><h2>{editing ? `编辑 ${editing.name}` : "新增学科"}</h2><p>保存本页名称、介绍和展示设置，不跳转。已有公开内容的修改会先保存，确认发布后才更新读者页面。</p></div></header>
+          <header><div><h2>{editing ? `编辑 ${editing.name}` : "新增学科"}</h2><p>名称、介绍和展示设置先存为草稿，发布后读者可见。</p></div></header>
           <EditorialPrefillNotice state={prefills} />
           <fieldset>
             <legend>基本信息</legend>
@@ -536,12 +536,12 @@ export function SubdisciplinesAdmin() {
   const disciplineName = (id: string) => disciplines.data?.results.find((item) => item.id === id)?.name || "未归类";
   const subdisciplineName = (id: string) => rows.data?.results.find((item) => item.id === id)?.name || entityLabels[id] || "已选择子学科";
   return (
-    <Frame eyebrow="知识管理" title="子学科" description="子学科属于学科，但不作为理论传统的上下级。理论与子学科通过经过审核的关系表连接。">
+    <Frame eyebrow="知识管理" title="子学科" description="子学科归入学科。与理论的关联需单独审核。">
       <div className="knowledge-admin-layout knowledge-admin-workspace">
         <section className="admin-panel knowledge-admin-list"><header><h2>子学科列表</h2><button type="button" onClick={() => start()}><Plus size={15} />新增子学科</button></header><Notice>{rows.error}</Notice>{rows.data?.results.map((row) => <article key={row.id}><div className="knowledge-admin-thumb">{row.name.slice(0, 2)}</div><div><strong>{row.name}</strong><small>{disciplineName(row.discipline)}</small><p>{row.research_object || row.description || "研究对象待编辑"}</p></div><button type="button" onClick={() => start(row)}><Pencil size={14} />编辑</button></article>)}<AdminListPages data={rows.data} paging={paging} loading={rows.loading} /></section>
         <KnowledgeVisualEditor assistantDraft={{label:"子学科说明",value:draft.description,change:description=>setDraft(current=>({...current,description}))}} objectType="subdiscipline" objectId={editing?.id} savedRecord={editing} onPublished={() => {requested.refresh();setEditConflict(true);setMessage("发布操作已提交，请重新打开最新资料后继续编辑。");}} draft={{...draft,preview_labels:{...entityLabels}}} mediaFile={image} dirty={dirty || Boolean(image)} refreshKey={message}>
         <form ref={editorRef} className="admin-panel knowledge-admin-editor knowledge-wide-editor" onSubmit={(event) => void save(event, true)}>
-          <header><div><h2>{editing ? `编辑 ${editing.name}` : "新增子学科"}</h2><p>保存本页名称、说明和所属学科，不跳转。与理论的关联在关系管理中维护。已有公开内容的修改需另行发布。</p></div></header>
+          <header><div><h2>{editing ? `编辑 ${editing.name}` : "新增子学科"}</h2><p>名称、说明和所属学科需另行发布。理论关联请到关系管理修改。</p></div></header>
           <EditorialPrefillNotice state={prefills} />
           <Notice>{requested.error}</Notice>
           <fieldset disabled={Boolean(pendingAction) || Boolean(requestedSubdiscipline && openedId !== requestedSubdiscipline)} style={{ display: "contents" }}>
@@ -718,25 +718,32 @@ function RecommendationPlacementEditor({owner,initialPlacement,embedded,canEdit,
   }
 
   return (
-    <Frame embedded={embedded} eyebrow="公开展示" title="推荐管理" description="先选展示位置，再选择和排序推荐内容。所有读者看到同一组推荐，确认发布后生效。">
+    <Frame embedded={embedded} eyebrow="公开展示" title="推荐管理" description="管理公共推荐。读者临时选书不影响公共书目。">
       {policies.error || candidateResource.error ? <p role="alert">{policies.error || candidateResource.error}<button type="button" onClick={() => { policies.refresh(); candidateResource.refresh(); }}>重新读取推荐</button></p> : null}
       {command.error ? <p role="alert">{command.error}</p> : null}
-      {command.recovery ? <section className="admin-panel" aria-label="核对原发布请求"><p>上次发布结果尚未确认。先查询或停止原请求，避免覆盖后来已发布的推荐。</p><button disabled={command.busy||!canPublish} onClick={()=>void command.lookup().then(accept)}>查询原发布</button>{command.canRetry?<button disabled={command.busy||!canPublish} onClick={()=>void command.send().then(accept)}>重试原请求</button>:null}<button disabled={command.busy||!canPublish} onClick={()=>void command.lookup(true).then(accept)}>停止尚未执行的发布</button></section>:null}
+      {command.recovery ? <section className="admin-panel" aria-label="核对原发布请求"><p>请先查询或停止上次请求，以免覆盖后续发布的推荐。</p><button disabled={command.busy||!canPublish} onClick={()=>void command.lookup().then(accept)}>查询原发布</button>{command.canRetry?<button disabled={command.busy||!canPublish} onClick={()=>void command.send().then(accept)}>重试原请求</button>:null}<button disabled={command.busy||!canPublish} onClick={()=>void command.lookup(true).then(accept)}>停止尚未执行的发布</button></section>:null}
       {selectedPolicy&&policies.data&&!policy ? <p role="alert">该展示位置不存在或已停用，请从左侧明确选择。</p> : null}
       <div className="recommendation-admin-layout">
-        <nav className="admin-panel recommendation-policy-list">{policies.data?.map((item) => {
+        <nav className="admin-panel recommendation-policy-list" aria-label="推荐位置">{policies.data?.map((item) => {
           const hasAutomaticFill = item.current?.items.some((entry) => entry.reason === "三天自动补足");
           const sourceLabel = item.current?.source === "manual"
             ? hasAutomaticFill ? "人工优先" : "人工选择"
             : "自动推荐";
-          return <button className={item.placement === policy?.placement ? "active" : ""} type="button" disabled={publishing||command.busy||Boolean(command.recovery)} onClick={() => { selectPolicy(item.placement); setScholarPage(1); setScholarSearch(""); setScholarSearchDraft(""); }} key={item.id}><strong>{item.title}</strong><small>{sourceLabel} · {item.item_count} 项</small><ArrowRight size={15} /></button>;
+          return <button aria-current={item.placement === policy?.placement ? "true" : undefined} className={item.placement === policy?.placement ? "active" : ""} type="button" disabled={publishing||command.busy||Boolean(command.recovery)} onClick={() => { selectPolicy(item.placement); setScholarPage(1); setScholarSearch(""); setScholarSearchDraft(""); }} key={item.id}><strong>{item.title}</strong><small>{sourceLabel} · {item.item_count} 项</small><ArrowRight size={15} /></button>;
         })}</nav>
         <section className="admin-panel recommendation-editor">
           <header><div><h2>{policy?.title || "推荐位置"}</h2><p>下一次自动更新 {policy?.next_refresh_at ? new Date(policy.next_refresh_at).toLocaleString("zh-CN") : "待生成"}</p></div><button type="button" disabled={locked || !policy} onClick={() => void refresh(false)}><RefreshCw size={15} />预览新一组推荐</button></header>
-          {preview && preview.placement === policy?.placement ? <section className="admin-panel" aria-label="待发布推荐预览"><h3>准备发布的推荐</h3><p>预览包含自动补充的内容，15 分钟内有效；发布后才对读者生效。</p><ol>{preview?.items.map((item) => <li key={item.id}>{item.name}</li>)}</ol>{!preview?.items.length ? <p>没有符合当前规则的公开内容。</p> : null}<button className="button" type="button" disabled={locked || !canPublish || !command.ready || !preview || preview.expected_updated_at !== policy?.updated_at} onClick={() => preview && void refresh(preview.source === "manual", preview)}>确认发布这一组</button>{preview?.expected_updated_at !== policy?.updated_at ? <p>推荐规则已改变，请重新预览。</p> : null}</section> : null}
+          {preview && preview.placement === policy?.placement ? <section className="admin-panel" aria-label="待发布推荐预览"><h3>准备发布的推荐</h3><p>预览含自动补齐项，15 分钟内有效。确认发布后生效。</p><ol>{preview?.items.map((item) => <li key={item.id}>{item.name}</li>)}</ol>{!preview?.items.length ? <p>没有符合当前规则的公开内容。</p> : null}<button className="button" type="button" disabled={locked || !canPublish || !command.ready || !preview || preview.expected_updated_at !== policy?.updated_at} onClick={() => preview && void refresh(preview.source === "manual", preview)}>确认发布这一组</button>{preview?.expected_updated_at !== policy?.updated_at ? <p>推荐规则已改变，请重新预览。</p> : null}</section> : null}
           <details data-disclosure="collection" className="recommendation-current"><summary>查看最近保存的推荐</summary><p className="admin-help">{policy?.enabled ? "读者展示仍以有效时段和内容当前公开状态为准。" : "此位置已停用，保存的推荐不向读者展示。"}</p>{policy?.current?.items.map((item, index) => <div key={item.id}><span>{String(index + 1).padStart(2, "0")}</span><strong>{item.target.title || item.target.name}</strong><small>{item.reason === "管理员策展" ? "人工指定" : item.reason === "三天自动补足" ? "自动补位" : "自动轮换"}</small></div>)}{!policy?.current?.items.length ? <p>还没有推荐内容。</p> : null}</details>
           <h3>人工选择与排序</h3>
-          <p className="admin-help">选择最多 {policy?.item_count || 4} 项。此处顺序就是公开展示顺序。{policy?.placement === "home_scholars" ? "不足数量由系统从公开学者中自动补足。" : ""}</p>
+          <p className="admin-help">最多 {policy?.item_count || 4} 项。{({
+              home_featured: "用于首页精选馆藏和欢迎页的默认书目。",
+              home_random: "用于首页“选一本书”的初始书目。",
+              home_scholars: "首页自选优先。人数不足时从公开学者中补齐。",
+              home_topics: "首页自选优先。主题目录也会使用这组推荐。",
+              home_theories: "保留给理论接口，当前首页未设此栏。",
+              theory_weekly: "保留位置，当前页面未展示。",
+            } as Record<string,string>)[policy?.placement || ""]}</p>
           <div className="recommendation-selected-order">
             {selected.map((id, index) => (
               <div key={id}>
@@ -755,7 +762,7 @@ function RecommendationPlacementEditor({owner,initialPlacement,embedded,canEdit,
               <label><span>{targetType === "scholar" ? "搜索公开学者" : "搜索可推荐内容"}</span><input type="search" value={scholarSearchDraft} onChange={(event) => setScholarSearchDraft(event.target.value)} placeholder="输入名称查找…" /></label>
               <button type="submit">搜索</button>
             </form>
-          {!canEdit ? <p className="admin-help">当前账户可查看编排，修改需编辑权限，公开发布需发布权限。</p> : !canPublish ? <p className="admin-help">可以调整本次选择与预览，当前账户没有发布权限。</p> : null}
+          {!canEdit ? <p className="admin-help">当前仅可查看。编辑与发布需要相应权限。</p> : !canPublish ? <p className="admin-help">可以调整本次选择与预览，当前账户没有发布权限。</p> : null}
           {candidateResource.loading ? <LoadingState role="status">正在读取可推荐内容…</LoadingState> : null}
           <div className="recommendation-candidates" aria-busy={candidateResource.loading}>{visibleCandidates?.map((item) => {
             const checked = selectedSet.has(item.id);

@@ -24,10 +24,10 @@ test("explore has a landing page, canonical SSR routes and legacy mode compatibi
   for (const image of ["book","shelves","desk"]) assert.ok(landing.includes(`imageClass: "${image}"`));
 });
 
-test("exact search preserves paging, passage focus and real hot-search links on the homepage", async () => {
+test("exact search retains paging and passage focus after retiring the home search panel", async () => {
   const [page, home] = await Promise.all([read("../app/explore/page.tsx"),read("../components/public/home-public-view.tsx")]);
-  assert.ok(home.includes("hotSearches.slice("));
-  assert.ok(home.includes("热门搜索"));
+  assert.doesNotMatch(home, /热门搜索|stl4-hero-picture|HomeSearch/);
+  assert.match(home, /data-home-shelf-anchor[\s\S]*?HomeContinueReading[\s\S]*?特别策划/);
   assert.ok(page.includes("passage=${encodeURIComponent(passage.id)}"));
   assert.ok(page.includes('role="table" aria-label="全文命中原文"'));
   assert.ok(page.includes('name="sort" aria-label="结果排序"'));
@@ -36,7 +36,7 @@ test("exact search preserves paging, passage focus and real hot-search links on 
 
 test("opinion search labels the active retrieval method and returns to the cited PDF page", async () => {
   const [page, api] = await Promise.all([read("../app/explore/page.tsx"),read("../lib/api/search.server.ts")]);
-  for (const text of ["优先核对", "并排核对", "请结合原文判断作者立场", "当前使用关键词检索", "service_unavailable", "semanticResponseLabel(item)", "阅读", "原文"])
+  for (const text of ["优先核对", "并排核对", "请结合原文判断作者立场", "当前使用关键词检索", "service_unavailable", "semanticResponseLabel(item)", "回到原文"])
     assert.ok(page.includes(text), text);
   assert.ok(page.includes('href={item.reader_url} aria-label={`打开《${item.title}》PDF 第 ${item.page_index} 页核对原文`}'));
   assert.ok(page.includes('<SourceText text={(item.snippet) || ""}'));

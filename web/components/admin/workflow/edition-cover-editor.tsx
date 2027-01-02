@@ -96,7 +96,7 @@ function EditionCoverEditorState({ editionId, workId, documentType, token, canEd
   </article>;
   return <section className={styles.editor} aria-label="当前版本封面">
     <header className={styles.header}><h3>封面（可选）</h3><button type="button" disabled={Boolean(busy)} onClick={() => void reload().catch((error) => { setFailed(true); setMessage(String(error.message)); })}>刷新封面</button></header>
-    <p>上传 PDF 后即可选择封面，无需等待全文识别；已选封面保持不变。{!["book", "journal_issue"].includes(documentType) ? "论文等没有独立封面时，可以直接保持默认样式。" : "没有合适封面也可正常上架。"}</p>
+    <p>上传 PDF 后即可选封面，无需等待全文识别。原选择保留。{!["book", "journal_issue"].includes(documentType) ? "论文等没有独立封面时，可以直接保持默认样式。" : "没有合适封面也可正常上架。"}</p>
     {message ? <p className={styles.message} role={failed ? "alert" : "status"}>{message}</p> : null}
     <div className={styles.current}><div>{data?.image_url ? <CoverImage url={data.image_url} alt="当前保存的封面" token={token} /> : <div className={styles.placeholder}>默认样式<br />按题名显示，无需封面图片</div>}</div><div>
       <p>{data?.has_unpublished_cover ? "已保存封面修改，正式发布后读者才会看到。" : data?.is_default ? "当前使用默认样式。" : data ? "当前保存的封面" : "正在读取当前版本…"}</p>

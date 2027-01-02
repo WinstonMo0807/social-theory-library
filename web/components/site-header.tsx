@@ -93,6 +93,23 @@ export function SiteHeader({ config = defaultSiteConfig, preview = false, previe
   ];
 
   useLayoutEffect(() => {
+    const nav = headerRef.current?.querySelector<HTMLElement>(".desktop-nav");
+    if (!nav) return;
+    const reveal = () => {
+      const active = nav.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!active || nav.scrollWidth <= nav.clientWidth) return;
+      const link = active.getBoundingClientRect(), rail = nav.getBoundingClientRect();
+      if (link.left < rail.left || link.right > rail.right) {
+        nav.scrollLeft += link.left - rail.left - (rail.width - link.width) / 2;
+      }
+    };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(nav);
+    reveal();
+    return () => observer.disconnect();
+  }, [pathname]);
+
+  useLayoutEffect(() => {
     const header = headerRef.current;
     if (!header || preview || reader) return;
     const rootStyle = document.documentElement.style;

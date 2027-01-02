@@ -300,15 +300,15 @@
 }
 
 .entity-lifecycle-actions button.danger {
-  border-color: #9f3028;
-  color: #8a211b;
+  border-color: var(--night-danger, #9f3028);
+  color: var(--night-danger, #8a211b);
 }
 
 .danger-link,
 .button.danger {
-  border-color: #9f3028;
+  border-color: var(--night-danger, #9f3028);
   background: transparent;
-  color: #8a211b;
+  color: var(--night-danger, #8a211b);
 }
 
 .danger-link:hover,

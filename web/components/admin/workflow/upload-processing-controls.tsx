@@ -24,7 +24,7 @@ const active=(value:string)=>["pending","queued","running","paused"].includes(va
 /** Mounted only inside the selected upload's open details, never for all batch rows. */
 export function UploadProcessingControls({owner,itemId}:{owner:string;itemId:string}){
   const user=useAdminSession();
-  if(!hasAdminCapability(user,"can_view_system_status"))return <p>后台处理的暂停与继续需要任务管理权限；文件和已完成结果保留，可联系管理员核对。</p>;
+  if(!hasAdminCapability(user,"can_view_system_status"))return <p>暂停和继续需要任务管理权限，请联系管理员。文件和已有结果保留。</p>;
   return <Controls key={`${owner}:${itemId}`} owner={owner} itemId={itemId}/>;
 }
 

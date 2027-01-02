@@ -161,7 +161,7 @@ export function Discovery({owner,body,ticket}:{owner:string;body:string;ticket?:
     {!!(book||reviews.length)&&<details data-disclosure="collection">
       <summary>{[formal.length?"书评题录 "+formal.length+" 篇":reviews.length?"评述线索 "+reviews.length+" 条":"",
         book?"原著章节 "+book.chapters.length+" 处":""].filter(Boolean).join(" · ")}</summary>
-      <small>这些题录和页码帮助定位原文，不能用来判断作者的观点。</small>
+      <small>题录和页码只能帮助定位，请根据原文判断作者的观点。</small>
       {book&&<>
         <a href={safeLink(book.url)} target="_blank" rel="noreferrer">{book.title}</a>
         <small>{book.publisher} · {book.year} · 原版页码与中译本不同</small>

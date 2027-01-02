@@ -453,7 +453,7 @@ test("legacy browser favicon fallback is a valid static icon", async () => {
 
 test("server-renders all reference families as real routes", async () => {
   const expectations = [
-    ["/explore?q=权力", /把那句话，放回它的语境/],
+    ["/explore?q=权力", /查书名、词句或引文/],
     ["/theory-schools", /馆藏理论流派/],
     ["/scholars/pierre-bourdieu", /Pierre Bourdieu/i],
     ["/topics/surveillance-and-society", /监控与社会/],
@@ -676,7 +676,7 @@ test("published scholar evidence renders its precise source and a cleared topic 
   const cleared = await render("/topics/cleared-evidence/passages");
   assert.equal(cleared.status, 200);
   const clearedHtml = await cleared.text();
-  assert.match(clearedHtml, /尚无当前可公开核对的原文线索/);
+  assert.match(clearedHtml, /暂无公开原文。/);
   // Serialized RSC data may still retain the legacy object; only rendered copy must be absent.
   const visibleHtml = clearedHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
   assert.doesNotMatch(visibleHtml, /旧摘录不应复活/);

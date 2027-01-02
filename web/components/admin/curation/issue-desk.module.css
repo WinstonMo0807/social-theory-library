@@ -3,7 +3,7 @@
   --quiet:#575952;
   --line:#e3e3de;
   --accent:#795423;
-  --sheet:#fff;
+  --sheet:var(--night-white);
   --wash:#f6f6f3;
   --ui:var(--font-sans, "PingFang SC"),"Microsoft YaHei",sans-serif;
   --serif-desk:var(--font-serif,"Songti SC"),serif;

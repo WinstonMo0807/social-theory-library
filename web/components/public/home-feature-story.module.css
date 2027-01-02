@@ -117,7 +117,7 @@
 .faq :is(summary,:where([data-section-heading])) svg { flex: none; color: var(--story-gold); }
 .faq :is(details,:where([data-content-section])):is([open],[data-content-section]) :is(summary,:where([data-section-heading])) svg { transform: rotate(45deg); }
 .faq p { margin: 0 35px 24px 0; font-size: calc(15px + var(--font-bump, 0px)); color: var(--story-muted); }
-.closing { position: relative; isolation: isolate; text-align: center; overflow: hidden; background: color-mix(in srgb, var(--story-gold) 16%, var(--story-paper)); padding: 88px 24px; }
+.closing { position: relative; isolation: isolate; text-align: center; overflow: hidden; background: var(--story-paper); border-top: 1px solid var(--story-line); padding: 88px 24px; }
 .closing .grain { opacity: .2; z-index: -1; }
 .closing h2 { font-size: clamp(38px, 4.6vw, 64px); }
 .closing .primary { margin-top: 34px; }

@@ -3,7 +3,7 @@ import { TheoryOverviewPage, type TheoryOverviewSearchParams } from "@/component
 
 export const metadata: Metadata = {
   title: "理论流派",
-  description: "从学科、理论传统、概念与馆藏原文进入社会理论。",
+  description: "按学科、理论流派或概念查找馆藏。",
 };
 
 export default function TheoriesPage({ searchParams }: { searchParams: Promise<TheoryOverviewSearchParams> }) {

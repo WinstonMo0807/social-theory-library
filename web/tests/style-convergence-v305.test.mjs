@@ -11,9 +11,9 @@ const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const baseline = JSON.parse(readFileSync(new URL("./fixtures/global-styles-baseline.json", import.meta.url), "utf8"));
 const overlaysPath = resolve(webRoot, "styles/components/overlays.css");
 
-// The 4.1 release split admin-only CSS from public routes. Its immutable layout
-// is the baseline for this patch. Include custom-property declarations in the
-// comparison since responsive type tokens can have different values by scope.
+// Keep the release snapshot for all unmodified sheets. A reviewed change must
+// pin BOTH ends of the comparison, including the rules and custom properties.
+const refinements = JSON.parse(readFileSync(new URL("./fixtures/style-refinements-20270102.json", import.meta.url), "utf8"));
 function releasedSource(path) {
   return execFileSync("git", ["show", `v4.1.0:web/${path}`], {cwd:webRoot, encoding:"utf8"});
 }
@@ -29,13 +29,17 @@ test("the public stylesheet retains the released import order and dedicated admi
   assert.ok(!current.includes('"../styles/layout/admin-shell.css"'));
 });
 
-test("each foundation and feature stylesheet preserves the 4.1 release cascade", () => {
+test("each stylesheet matches the 4.1 release or an exact recorded refinement", () => {
   const files = execFileSync("git", ["ls-tree","-r","--name-only","v4.1.0","--","styles"], {cwd:webRoot,encoding:"utf8"})
     .trim().split("\n").filter(file => file.endsWith(".css"));
   assert.ok(files.length > 60);
+  for (const path of Object.keys(refinements)) assert.ok(files.includes(path), path);
   for (const file of files) {
     const current = readFileSync(resolve(webRoot, file), "utf8");
-    assert.deepEqual(styleSemanticSnapshot(current), styleSemanticSnapshot(releasedSource(file)), file);
+    const released = styleSemanticSnapshot(releasedSource(file));
+    const change = refinements[file];
+    if (change) assert.deepEqual(released, change.release, file);
+    assert.deepEqual(styleSemanticSnapshot(current), change ? change.current : released, file);
   }
 });
 

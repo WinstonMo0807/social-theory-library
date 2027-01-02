@@ -177,7 +177,7 @@ export function PreviewSurface({ payload, pageId, moduleId = "", previewStageId 
           : <main className={`${surfaceStyles.page} ${surfaceStyles.content}`}><header><h1>{node.canonical_name_zh}的阅读路径</h1></header><p className="empty-state" data-module-id="theory-reading-paths">当前没有包含该理论的已发布阅读路径。</p></main>;
       }
       if (payload.object_type === "theory" && pageId !== "overview" && !["concepts", "works", "evidence", "relations", "propositions", "scholars", "paths", "usages", "debates", "contexts", "research"].includes(pageId)) {
-        return <main className={`${surfaceStyles.page} ${surfaceStyles.content}`}><header><h1>{node.canonical_name_zh}</h1></header><p className="empty-state">该位置由学科、学者或主题页面消费。请从对应对象的受保护预览核对具体页面。</p></main>;
+        return <main className={`${surfaceStyles.page} ${surfaceStyles.content}`}><header><h1>{node.canonical_name_zh}</h1></header><p className="empty-state">请在对应学科、学者或主题的管理预览中查看此位置。</p></main>;
       }
       return <KnowledgeNodePublicView
         node={node}

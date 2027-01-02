@@ -597,7 +597,7 @@ export function ResearchEntityPicker({
           </article>;
         })}</section>)}
         {!loading && !visibleCandidates.length ? <p>{query.trim().length < 2 ? "输入至少 2 个字符开始发现。" : "没有找到候选。可以保留当前文本，稍后继续核对。"}</p> : null}
-        {!workspace?.itemId ? <p className="workflow-universal-entity-maintenance-note">这里可选择馆内条目并核对外部建议。收件的处理决定请在收件与编目中完成。</p> : null}
+        {!workspace?.itemId ? <p className="workflow-universal-entity-maintenance-note">可核对馆内条目与外部建议。收件请到“收件与编目”处理。</p> : null}
       </div> : null}
     </div>
   );

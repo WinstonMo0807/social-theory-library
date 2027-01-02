@@ -508,7 +508,7 @@ function ReaderCenterWorkspace({ bootstrap }: { bootstrap: ReturnType<typeof use
       <div className="account-content">
         <nav className="reader-center-breadcrumb" aria-label="面包屑"><Link href="/home">首页</Link><ChevronRight size={12} /><span>{archiveView?"我的资料与研究档案":"读者中心"}</span></nav>
         <header className="reader-center-heading">
-          <div><h1>{archiveView?"我的资料":active === "概览" ? "继续你的阅读与研究" : active} {!archiveView?<small className="reader-center-private"><LockKeyhole size={15} />仅本人可见</small>:null}</h1>{active === "概览" ? <p>{archiveView?"回到保存的问题、材料和笔记。":"从上次停下的地方继续。"}</p> : null}</div>
+          <div><h1>{archiveView?"我的资料":active === "概览" ? "阅读概览" : active} {!archiveView?<small className="reader-center-private"><LockKeyhole size={15} />仅本人可见</small>:null}</h1>{active === "概览" ? <p>{archiveView?"回到保存的问题、材料和笔记。":"从上次停下的地方继续。"}</p> : null}</div>
           {!archiveView && !offline?<div className="reader-center-heading-actions">
             <details data-action-menu className="reader-center-mobile-create"><summary><Plus size={17}/>新建研究 <ChevronRight size={15}/></summary><div data-menu-panel><Link href="/explore/opinions">新建研究</Link><Link href="/explore/original">新建笔记</Link><Link href="/account/plans">新建计划</Link></div></details>
             <div className="reader-center-create-links" aria-label="创建资料">
@@ -519,7 +519,7 @@ function ReaderCenterWorkspace({ bootstrap }: { bootstrap: ReturnType<typeof use
           </div>:null}
         </header>
         {offline && session.user?.capabilities?.includes("can_edit_metadata") && <Link href="/admin/library">编辑馆藏书目 <ArrowRight size={14} /></Link>}
-        {offline ? <p className="form-message" role="status">馆内设备暂时离线。这里显示已同步的文献和阅读记录，新增和修改会在设备恢复后回传。</p> : active !== "概览" ? <ResearchCenterNav active={active === "书单" ? "lists" : undefined} counts={{ notes: resourceErrors.noteGroups ? undefined : noteGroups.length, plans: resourceErrors.plans ? undefined : readerData.plans.length, lists: resourceErrors.lists ? undefined : readerData.lists.length }} /> : null}
+        {offline ? <p className="form-message" role="status">书库暂时离线。可读已同步的文献，改动将在恢复后回传。</p> : active !== "概览" ? <ResearchCenterNav active={active === "书单" ? "lists" : undefined} counts={{ notes: resourceErrors.noteGroups ? undefined : noteGroups.length, plans: resourceErrors.plans ? undefined : readerData.plans.length, lists: resourceErrors.lists ? undefined : readerData.lists.length }} /> : null}
         <section data-content-section className="reader-account-navigation" aria-label="阅读资料与账户"><header data-section-heading>阅读资料</header><nav aria-label="阅读资料">{tabs.filter(([, label]) => offline ? ["收藏","笔记","书签","高亮与划线","阅读历史"].includes(label) : !["笔记", "书单", "账户设置"].includes(label)).map(([Icon, label]) => <button className={active === label ? "active" : ""} type="button" key={label} onClick={() => setActive(label)}><Icon size={15} />{label}</button>)}</nav><div className="reader-center-user">{!offline && <button type="button" onClick={() => setActive("账户设置")} aria-current={active === "账户设置" ? "page" : undefined}><Settings size={15} />账户设置</button>}<span>{user.display_name}</span><small>{user.email}</small><ActionButton type="button" state={pendingAction === "logout" ? "pending" : "idle"} pendingLabel="正在退出" disabled={Boolean(pendingAction) && pendingAction !== "logout"} onClick={() => void logout()}><LogOut size={14} /> 退出</ActionButton></div></section>
         {Array.from(topicCommands.memory.current.entries()).filter(([id, operation]) => operation.owner === String(session.user?.id) && (active !== "收藏" || !readerData.savedTopics.some(row => row.topic === id))).map(([id]) => <section key={id} className="form-message"><p>上次收藏尚未确认，请查看处理结果。</p><SaveTopicButton topicId={id} commands={topicCommands} onChange={() => setResourceAttempt(value => value + 1)} /></section>)}
 
@@ -547,7 +547,7 @@ function ReaderCenterWorkspace({ bootstrap }: { bootstrap: ReturnType<typeof use
               const progress = work ? saved.reading_progress : null;
               return (
                 <div className="reader-saved-row" key={saved.id}>
-                  {work ? <BookCard work={work} dense /> : <p>来源暂不可用。收藏记录保留，可由你移除。</p>}
+                  {work ? <BookCard work={work} dense /> : <p>来源暂不可用。收藏已保留，可移除。</p>}
                   <span className="reader-saved-actions">
                     {progress ? (
                       <CollectionLink href={`/reader/${progress.asset}?page=${progress.current_page}`}>
@@ -582,7 +582,7 @@ function ReaderCenterWorkspace({ bootstrap }: { bootstrap: ReturnType<typeof use
                 <span className="reader-data-actions"><CollectionLink href={`/reader/${item.asset}?page=${item.page_index}`}>打开 <ArrowRight size={14} /></CollectionLink><ActionButton type="button" state={pendingAction === `delete-record:bookmarks:${item.id}` ? "pending" : "idle"} pendingLabel="删除中" disabled={Boolean(pendingAction) && pendingAction !== `delete-record:bookmarks:${item.id}`} onClick={() => void deleteRecord("bookmarks", item.id)}>删除</ActionButton></span>
               </article>
             ))}
-            {!readerData.bookmarks.length ? <p className="empty-state">你还没有保存书签。</p> : null}
+            {!readerData.bookmarks.length ? <p className="empty-state">还没有书签。</p> : null}
           </DataPanel>
         ) : null}
 
@@ -632,7 +632,7 @@ function ReaderCenterWorkspace({ bootstrap }: { bootstrap: ReturnType<typeof use
                 </article>
               );
             })}
-            {!noteGroups.length ? <p className="empty-state">你还没有保存笔记。</p> : null}
+            {!noteGroups.length ? <p className="empty-state">还没有笔记。</p> : null}
           </DataPanel>
         ) : null}
 
@@ -652,7 +652,7 @@ function ReaderCenterWorkspace({ bootstrap }: { bootstrap: ReturnType<typeof use
         {active === "荐书投稿" ? (
           <form className="submission-panel panel" onSubmit={submitRecommendation}>
             <SectionHeading title="通过邮箱荐书" />
-            <p>这里不直接上传 PDF。填写信息后会打开你的邮件应用，由你确认后发送给管理员。</p>
+            <p>此处不上传 PDF。填写后将在邮件应用中打开草稿，由你确认发送。</p>
             <label><span>文献题名</span><input value={submissionTitle} onChange={(event) => setSubmissionTitle(event.target.value)} required /></label>
             <label><span>推荐说明与合法来源</span><textarea rows={7} value={submissionNote} onChange={(event) => setSubmissionNote(event.target.value)} /></label>
             <ActionButton className="button" type="submit" state={pendingAction === "submit-recommendation" ? "pending" : "idle"} pendingLabel="正在准备邮件" disabled={Boolean(pendingAction) && pendingAction !== "submit-recommendation"}><Mail size={16} /> 发送投稿邮件</ActionButton>

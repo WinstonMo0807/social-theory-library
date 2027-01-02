@@ -114,5 +114,11 @@ a[data-route-pending="true"] {
   .action-feedback,
   .action-feedback-indicator,
   .toast-item,
-  :where(button, a[href], :is(summary,:where([data-section-heading])), [role="button"]) { animation: none !important; transition: none !important; transform: none !important; }
+  :where(button, a[href], :is(summary,:where([data-section-heading])), [role="button"]) {
+    animation: none !important;
+    transition: none !important;
+  }
+  /* Suppress the press effect only. A control may need transforms to position itself. */
+  :is(.button,.icon-button,.book-actions a,.book-actions button,.tag-list a,.tag-list button):active,
+  .action-feedback[data-physical-press="true"] { transform: none !important; }
 }

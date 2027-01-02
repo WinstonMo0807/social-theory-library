@@ -35,7 +35,7 @@ export default async function SubdisciplinePage({ params, searchParams }: {
     }
     return <><div className={styles.page}><section className={styles.errorPage} aria-labelledby="subdiscipline-load-error">
       <h1 id="subdiscipline-load-error">子学科资料暂时无法读取</h1>
-      <p role="alert">当前请求未能完成，尚不能判断这条子学科是否已经发布。请稍后重试。</p>
+      <p role="alert">未能读取子学科资料，请稍后重试。</p>
       <a href={`${detailHref}${worksPage === "1" ? "" : `?${new URLSearchParams({ works_page: worksPage })}`}`}>重新载入资料</a>
       <Link href="/subdisciplines">返回子学科目录</Link>
     </section></div><SiteFooter /></>;

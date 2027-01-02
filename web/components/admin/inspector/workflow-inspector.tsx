@@ -119,7 +119,7 @@ export function WorkflowInspector({
       <Inspector className="workflow-inspector is-empty" aria-label="证据与候选检查器">
         <FileSearch size={22} />
         <strong>检查器</strong>
-        <p>选择字段建议、作者或译者、知识关系及 PDF 证据后，在这里核对。</p>
+        <p>核对字段、作者、译者、关联和 PDF 出处。</p>
       </Inspector>
     );
   }

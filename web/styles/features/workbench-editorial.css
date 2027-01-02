@@ -1,8 +1,8 @@
 /* Product workspaces: a quiet canvas, one reading surface and local feedback.
    Brand, public editorial pages and PDF geometry keep their existing rules. */
 [data-workbench="elicit"] {
-  --workbench-paper: #f7f6f2;
-  --workbench-sheet: #fffefa;
+  --workbench-paper: var(--stl-surface-default);
+  --workbench-sheet: var(--stl-surface-default);
   --workbench-ink: #292b28;
   --workbench-muted: var(--stl-readable-muted, #5c6267);
   --workbench-rule: #dedfd8;

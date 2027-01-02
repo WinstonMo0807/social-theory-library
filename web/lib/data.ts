@@ -51,6 +51,8 @@ export type CuratedWorkClaim = {
 export type Work = {
   id: string;
   workId?: string;
+  disciplines?: { name: string; slug: string }[];
+  subdisciplines?: { name: string; slug: string }[];
   editionId?: string;
   readerHref?: string;
   slug: string;

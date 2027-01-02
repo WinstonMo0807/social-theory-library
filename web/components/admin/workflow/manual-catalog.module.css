@@ -24,3 +24,6 @@
 :global(.admin-content) .page:not(:global(dialog *), :global([role="dialog"] *)) { padding-inline:0; }
 :global(.admin-content) .heading:not(:global(dialog *), :global([role="dialog"] *)) { margin-bottom:24px; }
 :global(.admin-content) .columns:not(:global(dialog *), :global([role="dialog"] *)) { gap:24px; }
+
+.personRow button { min-height:30px; min-width:30px; }
+@media(pointer:coarse) { .personRow button { min-height:36px; min-width:34px; } }

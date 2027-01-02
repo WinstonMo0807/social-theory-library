@@ -5,7 +5,7 @@ import { apiRequest, ApiRequestError } from "@/lib/api";
 import { selectedManifest } from "@/lib/api/reader-manifest";
 import { readerFailure, readerReturnPath } from "@/lib/api/reader-failure";
 import type { ReaderManifestPayload } from "@/lib/api/public-catalog";
-import type { ReaderManifestResult } from "@/lib/api/reader.server";
+import type { ReaderManifestResult } from "@/lib/api/reader-manifest";
 import type { SiteConfig } from "@/lib/site-config";
 import { usePublicSession } from "../public-session-provider";
 import { ReaderPageView } from "../reader/reader-page-view";

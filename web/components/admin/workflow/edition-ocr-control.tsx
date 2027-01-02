@@ -49,7 +49,7 @@ export function OcrProgressDisplay({ job, compact = false }: { job: OcrProgress;
     <p>结果最近保存：<time dateTime={job.updated_at}>{new Date(job.updated_at).toLocaleString("zh-CN")}</time>。进度按实际保存页数更新。</p>
     {job.status === "running" ? <p role="status">{job.worker_alive ? "后台执行进程在线。" : job.stale ? "暂未收到后台心跳，可能已中断，正在检查。" : "正在等待后台心跳。"}{job.service_activity === "running" ? "OCR 服务正在识别当前页。" : job.service_activity === "queued" ? "当前页正在 OCR 服务内排队。" : job.service_activity === "unavailable" ? "尚未取得 OCR 服务内部状态，不能据此认定识别已停止。" : ""}{job.heartbeat_at ? ` 最近心跳 ${new Date(job.heartbeat_at).toLocaleTimeString("zh-CN")}` : ""}</p> : null}
     {job.status === "running" || job.status === "pending" ? <p>本阶段已等待 {job.phase_elapsed_seconds} 秒。页面仍会自动查询，不需要重复点击开始。</p> : null}
-    {job.error ? <section data-content-section><header data-section-heading>上次失败原因</header><p>{job.error}</p><p>这是该次任务的错误记录，不代表 OCR 服务当前仍不可用。</p></section> : null}
+    {job.error ? <section data-content-section><header data-section-heading>上次失败原因</header><p>{job.error}</p><p>此错误发生于当次任务。当前状态请查看 OCR 服务。</p></section> : null}
     {!compact ? <p>{job.public_result}</p> : null}
     {job.warnings?.length ? <section data-content-section><header data-section-heading>其他处理提醒</header>{job.warnings.map((warning, index) => <p key={index}>{warning}</p>)}</section> : null}
     {!compact && job.workbench_url ? <Link href={job.workbench_url}>查看这个版本的公开更新结果</Link> : null}

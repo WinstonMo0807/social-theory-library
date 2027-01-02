@@ -31,10 +31,11 @@
   --stl-control-height: 38px;
 
   /* surface */
-  --stl-surface-paper: #f7f4ee;
-  --stl-surface-default: #fdfcf9;
+  --stl-surface-day: #fdfcf9;
+  --stl-surface-default: var(--stl-surface-day);
+  --stl-surface-paper: var(--stl-surface-default);
   --stl-surface-wash: #eeeae2;
-  --stl-surface-admin: #f7f4ee;
+  --stl-surface-admin: var(--stl-surface-default);
   --stl-sidebar: #efebe4;
 
   /* ink */

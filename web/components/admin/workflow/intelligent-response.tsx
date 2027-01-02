@@ -72,7 +72,7 @@ export function IntelligentResponse({reply,targets,disabled,verify,study,assignm
     </details>
     {reply.materials.length>0&&<details data-disclosure="collection">
       <summary>引用与材料 · {reply.materials.length} 条</summary>
-      <small>编号只表示引用位置。请核对材料是否支持对应的说法。</small>
+      <small>编号标出引用位置。请核对原文能否支持这段话。</small>
       {reply.references?.map(r=><div key={r.number}>
         <small>[{r.number}] {r.cited?"回答中标了这个编号":"已提供给模型，回答中未标号"}</small>
         {reply.quotes?.filter(q=>q.number===r.number).map((q,i)=><p key={i} className={q.exact?undefined:css.caution}>

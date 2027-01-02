@@ -27,7 +27,7 @@ export function GuideTools({terms}:{terms:string}) {
     if (!root) return;
     let timer=0;
     const rescan=()=>{clearTimeout(timer);timer=window.setTimeout(scan,120);};
-    scan();
+    rescan();
     const observer=new MutationObserver(rescan);
     observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:["hidden","disabled","aria-invalid","readonly","aria-disabled"]});
     root.addEventListener("input",rescan);
@@ -126,7 +126,7 @@ function ExcerptDraft(){
   return <details data-disclosure="collection"><summary>用当前材料整理摘录草稿</summary>
     <label>材料用途<select data-stl-select value={role} onChange={e=>setRole(e.target.value)}>{roles.map(label=><option key={label}>{label}</option>)}</select></label>
     <label>材料出处<input value={reference} maxLength={240} onChange={e=>setReference(e.target.value)} placeholder="书名、版本与页码，或可回查的资料名称"/></label>
-    <p>先选择用途、填写已核对的出处，再在本页选中文字。</p>
+    <p>选择用途，填写出处，再选中本页文字。</p>
     <button type="button" disabled={excerpts.length>=8} onMouseDown={e=>e.preventDefault()} onClick={collect}>加入选中文字</button>
     {excerpts.map((row,i)=><blockquote key={i}><strong>{row.role}</strong><p>{row.text}</p>{row.reference && <cite>{row.reference}</cite>}<button type="button" onClick={()=>{invalidate();setExcerpts(current=>current.filter((_,j)=>i!==j));}}>移除</button></blockquote>)}
     {excerpts.length>0&&<button type="button" onClick={assemble}>整理为草稿</button>}

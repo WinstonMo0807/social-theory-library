@@ -107,7 +107,7 @@ export function TopicAssociations({ field, label, ids, labels, notes, onChange, 
       <button type="button" onClick={() => setPicker(true)}>＋ 关联已有内容</button>
       <button type="button" disabled={ids.length < 2} onClick={() => setSort({ base: JSON.stringify(ids), ids: [...ids] })}>批量排序</button>
     </div></header>
-    {!ids.length ? <p className={styles.muted}>尚未关联内容。从已有条目选择后，可补充说明并调整顺序。</p> : <SelectionRows field={field} ids={ids} labels={labels} notes={notes}
+    {!ids.length ? <p className={styles.muted}>暂无关联。选好条目后可补充说明、调整顺序。</p> : <SelectionRows field={field} ids={ids} labels={labels} notes={notes}
       onOrder={onChange} onNote={onNote} onRemove={id => onChange(ids.filter(value => value !== id))} />}
     <Dialog open={picker} data-editor-transient className={styles.associationDialog} onRequestClose={() => setPicker(false)} aria-label={`选择${label}`}>
       <header><h2>选择{label}</h2><button type="button" onClick={() => setPicker(false)}>完成</button></header>

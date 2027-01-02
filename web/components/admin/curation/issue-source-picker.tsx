@@ -29,7 +29,7 @@ export function IssueSourcePicker({issueId, type, conceptOnly=false, disabled=fa
   return <section className={styles.sourcePicker+" "+panel.picker} aria-label="选择材料">
     <div className={styles.sourceSearch}>{!type?<label><span className="sr-only">来源类型</span><select data-stl-select value={kind} onChange={event=>{setKind(event.target.value as IssueSourceReference["type"]);setPage(1);}}>{kinds.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>:null}
       <label><Search size={15}/><input type="search" maxLength={200} aria-label="查找来源" placeholder={kind==="span"?"查找原文文字…":"查找资料名称…"} value={query} onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229){event.preventDefault();setSearch(query.trim());setPage(1);}}}/></label><button type="button" onClick={()=>{setSearch(query.trim());setPage(1);}}>查找</button></div>
-    <p>请核对版本和原文位置。公开资格将在发布时重新核对。</p>
+    <p>请核对版本和原文位置。发布时会复查公开权限。</p>
     {resource.loading?<LoadingState variant="compact" role="status">正在读取材料…</LoadingState>:resource.error?<p role="alert">{resource.error}<button type="button" onClick={resource.reload}>重试</button></p>:resource.data?<><p>共 {resource.data.count} 项 · 第 {page} 页</p><ul>{resource.data.results.map((row,index)=>{
         const used=included?.(row.target);
         return <li key={JSON.stringify([row.target.type,row.target.id,row.target.edition_id||index,row.target.document_revision_id])} data-included={used||undefined}>

@@ -24,6 +24,6 @@ export function ScholarCanonicalSections({ section, scholarId, data, error, relo
       <ScholarPersonRelations scholarId={scholarId} blocked={blocked} onChanged={reload}/>
       <ScholarLinks kind="topic" scholarId={scholarId} blocked={blocked} onChanged={reload}/>
     </> : <ScholarTimeline scholarId={scholarId} blocked={blocked} onChanged={reload}/>}
-    <p className={styles.empty}>这里包含正式关系、待核对记录和已撤回内容。关系确认与学者正文发布分别保存；馆藏推导关联须沿原文来源核对。</p><button type="button" onClick={reload}>重新读取关联与来源</button>
+    <p className={styles.empty}>含已确认、待核对和已撤回的关系。关系与学者正文分开保存。馆藏推断的关联请核对原文。</p><button type="button" onClick={reload}>重新读取关联与来源</button>
   </section>;
 }

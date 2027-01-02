@@ -61,7 +61,7 @@ export function ReaderOcrStatus({ preview, onRecoveryLockChange, ...props }: Rea
             {percent !== null ? <><progress value={percent} max={100} aria-label="本次文字识别任务进度" /><strong className={styles.percent}>{new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 }).format(percent)}<small>%</small></strong></> : <p className={styles.noMetric}>尚无可报告的处理百分比</p>}
             <p className={styles.pages}>{hasCounts ? <>本次任务已保存 <strong>{job.completed_pages}</strong> / {job.total_pages} 页</> : finite(job.completed_pages) ? <>本次任务已保存 <strong>{job.completed_pages}</strong> 页，任务总页数尚未确定</> : "本次任务尚无可报告的已处理页数"}</p>
             <p>{["succeeded", "not_required"].includes(job.status) ? "可用文字与原文引用仍以当前正式发布的版本为准。" : "你可以继续阅读扫描原页，或打开已获准查看的处理内容。"}</p>
-            {job.stale ? <p className={styles.warning} role="status">任务长时间没有更新，可能已中断。请刷新状态。</p> : null}
+            {job.stale ? <p className={styles.warning} role="status">任务可能已中断，请刷新状态。</p> : null}
           </> : <><p className={styles.noMetric}>当前没有可关联的 OCR 任务</p></>}
           {finite(data.file_page_count) && data.file_page_count > 0 ? <p className={styles.filePages}>整份文件共 {data.file_page_count} 页，可能与本次任务范围不同。</p> : null}
           <p className={styles.checked}>更新于 <time dateTime={data.checked_at}>{checked(data.checked_at)}</time></p>
@@ -78,8 +78,8 @@ export function ReaderOcrStatus({ preview, onRecoveryLockChange, ...props }: Rea
       {processed?.notice ? <p className={styles.explanation}>{processed.notice}</p> : null}
       {management && data.denied_reason && !data.can_pause && !data.can_resume ? <p className={styles.explanation}>{data.denied_reason}</p> : null}
       {managementHref ? <Link className={styles.manage} href={managementHref} target="_blank" rel="noopener noreferrer">查看文字处理详情<ExternalLink size={12} /></Link> : null}
-      <aside className={styles.notice}><Info size={16} /><p>识别用时取决于任务范围与图像质量。处理期间可继续使用其他阅读功能，暂停不会清除已保存的页面。</p></aside>
-    </> : !resource.loading && !resource.error ? <p className={styles.empty}>当前没有可读取的处理状态。可重新读取，正在阅读的 PDF 会保留。</p> : null}
+      <aside className={styles.notice}><Info size={16} /><p>识别时可继续阅读。暂停后保留已识别的页面。</p></aside>
+    </> : !resource.loading && !resource.error ? <p className={styles.empty}>状态未加载，请重试。PDF 会保持打开。</p> : null}
     {resource.error ? <div className={styles.warning} role="alert"><p>{resource.error}</p>{!resource.unknown ? <button type="button" disabled={resource.pending} onClick={resource.refresh}>{resource.conflict ? "读取并核对当前任务" : "重新读取状态"}</button> : null}</div> : null}
     {resource.unknown ? <div className={styles.warning} role="status"><p>暂停或继续的结果尚未确认。原命令已保留，先查询操作结果；只有任务和原文身份都未变化时才重试原命令。</p>{!props.canManage ? <p>当前账户已无任务操作权限，可在权限恢复后查询，或明确放弃本页核对。</p> : null}<div className={styles.recoveryActions}><button type="button" disabled={resource.pending || !props.canManage} onClick={resource.recover}>{resource.pending ? "正在查询操作结果…" : "查询原处理结果"}</button><button type="button" disabled={resource.pending} onClick={() => setConfirmAbandon(true)}>放弃本页核对</button></div>
       {confirmAbandon ? <div className={styles.abandon} role="group" aria-label="确认放弃本页核对"><p>放弃后可以关闭此面板或重新登录。原命令可能已执行，这不会取消后台处理，也不会发送新命令；再次操作前应核对最新任务状态。</p><div className={styles.recoveryActions}><button type="button" disabled={resource.pending} onClick={() => setConfirmAbandon(false)}>保留并继续核对</button><button type="button" disabled={resource.pending} onClick={() => { resource.abandon(); setConfirmAbandon(false); }}>确认放弃核对</button></div></div> : null}

@@ -80,7 +80,7 @@ export function CatalogFieldLocksProvider({ owner, workId, editionId, version, f
         <label>{field.locks.length ? "解除保护的原因" : "确认当前值的说明"}<textarea rows={3} maxLength={400} disabled={busy || Boolean(pending)} value={reason} onChange={event => setReason(event.target.value)} /></label>
         <p>{field.locks.length ? "解除人工锁不会修改字段或自动采用新候选；可核对后重新锁定当前保存值。" : "锁定后，新候选可以查看但不能直接采用。手工修改仍走原保存流程。"}</p>
         {editor.version !== version ? <p role="alert">当前书目已变化，请关闭此窗口后重新核对。</p> : null}{feedback}
-        {!field.can_edit ? <p>当前账户可以核对记录，但没有修改此类字段人工锁的权限。</p> : null}
+        {!field.can_edit ? <p>你可以查看记录。修改字段锁需要额外权限。</p> : null}
         <footer><button type="button" disabled={busy} onClick={close}>返回编辑</button><button type="button" disabled={disabled || blocked || !field.can_edit || !reason.trim() || editor.version !== version} onClick={() => void dispatch("submit", { request_id: createRequestKey(), edition_id: editionId, edit_version: editor.version, sections: {}, field_locks: [{ field: field.name, action: field.locks.length ? "unlock" : "lock", reason: reason.trim() }] })}>{busy ? "正在保存…" : field.locks.length ? "确认解除保护" : "锁定当前保存值"}</button></footer>
       </> : <p>此字段暂不可管理，请重新读取书目。</p>}
     </Dialog> : null}

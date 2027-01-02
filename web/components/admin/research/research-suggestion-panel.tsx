@@ -247,7 +247,7 @@ export function ResearchSuggestionPanel({
         ...result,
         error: {
           code: "research_poll_budget_exhausted",
-          message: "研究仍在处理中，页面已停止自动刷新。请稍后刷新状态，不要重复新建任务。",
+          message: "研究仍在进行，自动刷新已停止。请稍后刷新，避免重复提交。",
         },
       };
       applyPayload(result);

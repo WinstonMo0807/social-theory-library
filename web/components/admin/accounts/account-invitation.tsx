@@ -41,7 +41,7 @@ export function AccountInvitation({ actor, user, blocked, onEdit }: {
       if (!request.signal.aborted) setMessage("邀请链接已复制，请只交给目标账户本人。");
     } catch { if (!request.signal.aborted) setMessage("未能确认复制成功；可选中链接手动复制，请只交给本人。"); }
   }
-  return <section className={styles.editor} aria-label="账户邀请"><h3>本人激活</h3><p>由本人设置密码后启用账户。邀请只在24小时内有效，重新生成会使旧链接失效。</p>
+  return <section className={styles.editor} aria-label="账户邀请"><h3>本人激活</h3><p>本人设好密码后即可登录。邀请链接 24 小时内有效，重新生成后旧链接失效。</p>
     <div className={styles.actions}><button disabled={blocked || busy} onClick={() => void read()}>{busy ? "正在读取…" : "查看邀请链接"}</button><button disabled={blocked || busy || !user.can_renew_invitation} onClick={() => onEdit("invite")}>重新生成邀请</button><button disabled={blocked || busy || !user.can_revoke_invitation || user.activation_state === "invitation_revoked"} onClick={() => onEdit("revoke_invite")}>撤销邀请</button></div>
     {url ? <><label>仅交给本人<input readOnly value={url} onFocus={event => event.target.select()} aria-label="账户激活链接" /></label><button disabled={blocked || busy} onClick={() => void copy()}>复制邀请链接</button></> : null}
     {result?.expires_at ? <p>到期时间：{new Date(result.expires_at).toLocaleString("zh-CN")}</p> : null}

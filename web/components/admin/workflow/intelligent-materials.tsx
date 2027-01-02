@@ -79,7 +79,7 @@ export function Materials({owner,object,initial,cloud}:{owner:string;object?:Ref
       {data.items.length>=2&&<>
         <button type="button" onClick={()=>setSource("set")}>用所选材料拟问题</button>
         {cloud&&<>
-          <small>只发送已发布的作品题名和你输入的问题。请确认内容可公开。</small>
+          <small>只发送已公开的书名和本次问题。请确认问题可以公开。</small>
           <button type="button" disabled={busy||refs.filter(r=>r.kind==="work").length<2} onClick={()=>search(true)}>用 Workers AI 选择对读材料</button>
         </>}
       </>}

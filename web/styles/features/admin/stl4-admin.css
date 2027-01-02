@@ -13,7 +13,7 @@
 .stl4-nav-locked { display: grid; align-items: center; color: var(--stl-readable-muted); cursor: default; }
 .stl4-admin-shell .admin-nav-children { display: grid; padding: 4px 0 8px 30px; }
 .stl4-admin-shell .admin-sidebar .admin-nav-children a { display: block; min-height: 31px; padding: 6px 10px; font-size: max(11px, var(--stl-readable-meta)); }
-.stl4-admin-shell .admin-nav-children a[aria-current] { color: #9d732e; }
+.stl4-admin-shell .admin-nav-children a[aria-current] { color: var(--night-gold); }
 .stl4-admin-shell .admin-sidebar footer { border-top: 1px solid #e8e2d7; padding-top: 18px; }
 .stl4-admin-help { display: flex; align-items: center; gap: 12px; padding-bottom: 18px; font-size: max(12px, var(--stl-readable-meta)); }
 .stl4-admin-shell .admin-topbar { display: flex; gap: 20px; min-height: 76px; padding: 12px 30px; border-bottom-color: var(--stl4-admin-line); background: var(--night-white,#fff); }
@@ -21,7 +21,7 @@
 .stl4-admin-shell .stl4-admin-search { display: flex; width: min(650px, 75%); margin-right: auto; }
 .stl4-admin-shell .admin-topbar > form > label { flex: 1; min-width: 0; min-height: 38px; padding: 0 12px; border: 1px solid #ded9d0; border-right: 0; border-radius: 2px 0 0 2px; background: var(--night-white,#fff); }
 .stl4-admin-shell .admin-topbar input { font-size: max(12px, var(--stl-readable-ui)); }
-.stl4-search-submit { border: 1px solid var(--stl4-admin-ink); padding: 7px 20px; border-radius: 0 2px 2px 0; background: var(--stl4-admin-ink); color: #fff; font: inherit; font-size: max(12px, var(--stl-readable-meta)); cursor: pointer; }
+.stl4-search-submit { border: 1px solid var(--stl4-admin-ink); padding: 7px 20px; border-radius: 0 2px 2px 0; background: var(--stl4-admin-ink); color: var(--night-white); font: inherit; font-size: max(12px, var(--stl-readable-meta)); cursor: pointer; }
 .stl4-admin-account { position: relative; flex-shrink: 0; }
 .stl4-admin-account :is(summary,:where([data-section-heading])) { display: flex; align-items: center; gap: 9px; cursor: pointer; list-style: none; }
 .stl4-admin-account :is(summary,:where([data-section-heading]))::-webkit-details-marker { display: none; }
@@ -34,7 +34,7 @@
 .stl4-work-notices { position: relative; flex-shrink: 0; }
 .stl4-work-notices :is(summary,:where([data-section-heading])) { position: relative; display: grid; place-items: center; width: 36px; height: 36px; cursor: pointer; list-style: none; }
 .stl4-work-notices :is(summary,:where([data-section-heading]))::-webkit-details-marker { display: none; }
-.stl4-notice-count, .stl4-notice-error { position: absolute; top: 0; right: -5px; min-width: 15px; height: 15px; padding: 1px 3px; border-radius: 8px; background: #ac8037; color: #fff; font-size: max(9px, var(--stl-readable-meta)); text-align: center; }
+.stl4-notice-count, .stl4-notice-error { position: absolute; top: 0; right: -5px; min-width: 15px; height: 15px; padding: 1px 3px; border-radius: 8px; background: var(--night-gold); color: var(--night-white); font-size: max(9px, var(--stl-readable-meta)); text-align: center; }
 .stl4-notice-error { background: #9f4e3a; }
 .stl4-work-notices > section { position: absolute; z-index: 180; right: 0; top: 46px; width: min(370px, calc(100vw - 36px)); padding: 18px; border: 1px solid #ded9d0; background: var(--night-white,#fff); box-shadow: 0 4px 12px #24221f0a; font-size: max(12px, var(--stl-readable-meta)); }
 .stl4-work-notices header, .stl4-work-notices footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -113,8 +113,8 @@
  .stl4-admin-shell .admin-content{padding:20px 18px calc(90px + env(safe-area-inset-bottom))}
  .stl4-admin-shell .stl4-admin-mobile-nav{background:var(--night-white,#fff);border-color:var(--stl4-admin-line)}
  .stl4-admin-shell .stl4-admin-mobile-nav>:is(a,button,span){color:var(--stl4-admin-ink)}
- .stl4-admin-shell .stl4-admin-mobile-nav>[aria-current]{color:#ab7826}
- .stl4-admin-shell .stl4-admin-mobile-nav>[aria-current]>svg{fill:#ab7826;color:#fff;border-radius:3px}
+ .stl4-admin-shell .stl4-admin-mobile-nav>[aria-current]{color:var(--night-gold)}
+ .stl4-admin-shell .stl4-admin-mobile-nav>[aria-current]>svg{fill:var(--night-gold);color:var(--night-white);border-radius:3px}
 }
 
 /* PDF82–84 uploads use a compact header and their own mobile action bar. */

@@ -90,7 +90,7 @@ export function PublicPageTree({ control }: { control: PublicControl }) {
           {page.preview.supported ? <Link href={preview} target="_blank" aria-label={`预览${module.display_name}`}>预览<ExternalLink size={12}/></Link> : <span>发布后可在关联页面查看</span>}
         </div></article>;
       })}</div>
-      <p>不必补齐每个栏目。没有相关馆藏或暂不需要的内容，可以留空。</p>
+      <p>栏目可留空。</p>
       {page.preview.supported ? <Link className="button secondary" href={page.preview.draft_route} target="_blank">预览整个页面</Link> : null}
     </> : <p>这个条目没有单独的读者页面，请从相关作品或分类中查看。</p>}
     {changes.length ? <section className="public-page-manager-changes"><h4>还没有发布的修改</h4>{changes.map(row=><div key={row.field}><strong>{fieldNames[row.field]||"相关资料"}</strong>{row.kind === "collection" ? <p>增加 {row.added?.length??0} 项，移除 {row.removed?.length??0} 项</p> : typeof row.draft === "object" || typeof row.published === "object" ? <section data-content-section><header data-section-heading>查看这项修改</header><p>原内容</p><pre>{publicValue(row.published)}</pre><p>修改后</p><pre>{publicValue(row.draft)}</pre></section> : <p>原来：{publicValue(row.published)}<br/>修改后：{publicValue(row.draft)}</p>}</div>)}</section> : null}

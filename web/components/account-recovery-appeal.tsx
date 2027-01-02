@@ -46,7 +46,7 @@ export function AccountRecoveryAppeal({ onGuardChange }: { onGuardChange?: (valu
     const url = URL.createObjectURL(new Blob([`账户找回申请\n申请编号：${receipt.id}\n提交时间：${receipt.created_at}\n${receipt.message}\n`], { type: "text/plain;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url; link.download = "account-recovery-receipt.txt"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  return <details id="account-recovery" className="auth-recovery-appeal">
+  return <details data-disclosure="recovery" id="account-recovery" className="auth-recovery-appeal">
     <summary>申请人工找回<ChevronDown aria-hidden="true" size={20} /></summary><p>请留下能收信的邮箱，说明还记得哪些账户信息。不要填写密码、恢复码、证件信息或笔记内容。</p>
     {receipt ? <div role="status"><p>{receipt.message}</p><p>申请编号 <code>{receipt.id}</code></p><button type="button" onClick={saveReceipt}>保存申请回执</button></div> : <form method="post" className="auth-form" onSubmit={submit} onChange={() => setDirty(true)} onKeyDown={event => { if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault(); }} aria-busy={busy}>
       <fieldset disabled={busy || uncertain}><label>用户名（可选）<input name="username" autoComplete="username" maxLength={150} /></label><label>可联系的邮箱<input name="contact" type="email" autoComplete="email" required maxLength={254} /></label><label>情况说明<textarea name="note" minLength={4} maxLength={300} rows={3} required /></label><label className="auth-consent"><input type="checkbox" name="consent" required />我同意管理员使用上述信息处理这次申请。</label></fieldset>

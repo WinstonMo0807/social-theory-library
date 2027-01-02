@@ -1788,9 +1788,7 @@ export function SettingsAdmin({ scope = "legacy" }: { scope?: "legacy" | "backup
           <header><h2>品牌与首页</h2></header>
           <label><span>网站名称</span><input value={config.site_name} onChange={(event) => updateConfig({ site_name: event.target.value })} /></label>
           <label><span>英文标识，每行一段</span><textarea rows={3} value={config.wordmark_lines.join("\n")} onChange={(event) => updateConfig({ wordmark_lines: splitLines(event.target.value) })} /></label>
-          <label><span>首页左侧主标题，每行一段</span><textarea rows={3} value={config.home_title_left_lines.join("\n")} onChange={(event) => updateConfig({ home_title_left_lines: splitLines(event.target.value) })} /></label>
-          <label><span>首页右侧主标题，每行一段</span><textarea rows={3} value={config.home_title_right_lines.join("\n")} onChange={(event) => updateConfig({ home_title_right_lines: splitLines(event.target.value) })} /></label>
-          <label><span>首页简介，每行一段</span><textarea rows={4} value={config.intro_lines.join("\n")} onChange={(event) => updateConfig({ intro_lines: splitLines(event.target.value) })} /></label>
+          <label><span>书库简介，每行一段</span><textarea rows={4} value={config.intro_lines.join("\n")} onChange={(event) => updateConfig({ intro_lines: splitLines(event.target.value) })} /></label>
           <label><span>关于页标题</span><input value={config.about_title} onChange={(event) => updateConfig({ about_title: event.target.value })} /></label>
           <label><span>关于页说明</span><textarea rows={5} value={config.about_body} onChange={(event) => updateConfig({ about_body: event.target.value })} /></label>
           <section data-content-section className="about-settings-fields">

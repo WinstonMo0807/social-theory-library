@@ -12,7 +12,6 @@ import {
   Activity,
   ArrowRight,
   BookOpen,
-  CheckCircle2,
   Cloud,
   KeyRound,
   Layers3,
@@ -22,7 +21,6 @@ import {
   Settings2,
   ShieldCheck,
   Square,
-  UserRound,
 } from "lucide-react";
 import { ApiRequestError, apiRequest, apiStreamRequest, getServerSessionCredential, subscribeToSessionChanges } from "@/lib/api";
 import { SearchModeSwitch } from "@/components/search-mode-switch";
@@ -719,7 +717,7 @@ function ExploreAskWorkspace({ initialQuestion = "", initialScope = GLOBAL_LIBRA
           <MessageCircle size={34} />
           <p>读者账户用于保存会话与来源记录。</p>
           <h2>登录后向书库提问</h2>
-          <p>回答附有馆藏出处，可以点开核对原文。</p>
+          <p>回答附原文出处。</p>
           <Link className="button" href="/login?next=/explore/ask">登录读者账户 <ArrowRight size={16} /></Link>
         </section>
       </>
@@ -750,21 +748,18 @@ function ExploreAskWorkspace({ initialQuestion = "", initialScope = GLOBAL_LIBRA
           <SearchModeSwitch mode="ask" query={initialQuestion} />
           <h1 id="ask-configuration-heading">向书库提问</h1>
           <span aria-hidden="true" />
-          <p>登录后可配置自己的云端模型。密钥加密保存，保存后不再显示。</p>
-          <p className="ask-configuration-step-label">启用步骤</p>
+          <p>先连接模型。提问时，书库会将问题和检索到的原文发给所选服务。</p>
           <ol>
-            <li><UserRound size={20} aria-hidden="true" /><p><strong>第 1 步　准备模型服务</strong><span>确认服务账户、使用范围与数据处理边界。</span></p></li>
-            <li><Layers3 size={20} aria-hidden="true" /><p><strong>第 2 步　选择兼容接口</strong><span>可使用项目已支持的本地或兼容服务。</span></p></li>
-            <li><KeyRound size={20} aria-hidden="true" /><p><strong>第 3 步　保存个人连接</strong><span>密钥只写入你的加密连接记录，不进入共享后台配置。</span></p></li>
-            <li><Activity size={20} aria-hidden="true" /><p><strong>第 4 步　测试连接</strong><span>测试通过后即可直接询问已发布馆藏。</span></p></li>
-            <li><CheckCircle2 size={20} aria-hidden="true" /><p><strong>第 5 步　开始馆藏问答</strong><span>回答保留馆藏来源，并允许返回原文。</span></p></li>
+            <li><Layers3 size={20} aria-hidden="true" /><p><strong>选择服务</strong><span>确认服务商如何使用和保存资料。</span></p></li>
+            <li><KeyRound size={20} aria-hidden="true" /><p><strong>填写连接信息</strong><span>密钥加密保存在个人账户，保存后不再显示。</span></p></li>
+            <li><Activity size={20} aria-hidden="true" /><p><strong>测试连接</strong><span>连接成功后即可提问。</span></p></li>
           </ol>
           <div className="ask-configuration-policy"><ShieldCheck size={18} aria-hidden="true" /><p><strong>密钥保存在哪里？</strong><span>密钥不会保存在浏览器中。</span></p></div>
         </aside>
 
         <div className="ask-configuration-panel">
           <header>
-            <div><Cloud size={21} aria-hidden="true" /><p><strong>配置你的模型服务</strong><span>支持 OpenAI 兼容接口、Ollama 和 vLLM。书库只负责把馆藏证据交给你选择的模型。</span></p></div>
+            <div><Cloud size={21} aria-hidden="true" /><p><strong>配置你的模型服务</strong><span>支持 OpenAI 兼容接口、Ollama 和 vLLM。</span></p></div>
             <div className="ask-configuration-status" role="status"><span aria-hidden="true" /><p><strong>尚未配置</strong><small>{statusDetail || "服务端尚未提供可用的问答模型。"}</small></p></div>
           </header>
           <ReaderConnectionForm
@@ -783,7 +778,7 @@ function ExploreAskWorkspace({ initialQuestion = "", initialScope = GLOBAL_LIBRA
             <Link className="button secondary" href="/explore/opinions">查找馆藏观点</Link>
 
           </footer>
-          <small>连接恢复后，可以继续查看以往的问答和出处。</small>
+          <small>连接恢复后可查看历史问答和出处。</small>
         </div>
       </section>
     );
@@ -860,7 +855,7 @@ function ExploreAskWorkspace({ initialQuestion = "", initialScope = GLOBAL_LIBRA
             <div className="ask-empty-message">
               <MessageCircle size={28} />
               <h3>从馆藏中的一个问题开始</h3>
-              <p>回答里的出处可以点开，核对原文和页码。</p>
+              <p>可按出处核对原页。</p>
             </div>
           ) : null}
           {messages.map((message) => (
@@ -906,7 +901,7 @@ function ExploreAskWorkspace({ initialQuestion = "", initialScope = GLOBAL_LIBRA
 
       <aside className="ask-source-panel" aria-label="回答来源">
         <header><p>证据来源</p><h2>{sources ? `${sources.items.length} 条` : "按回答查看"}</h2></header>
-        {!sources ? <p>点击回答下方的来源按钮，在这里核对馆藏、页码与原文片段。</p> : null}
+        {!sources ? <p>选一条出处，查看原文和页码。</p> : null}
         {sources?.loading ? <LoadingState>正在读取来源……</LoadingState> : null}
         {sources && !sources.loading && !sources.items.length ? <p>这条回答没有可展示的馆藏来源。</p> : null}
         <div>

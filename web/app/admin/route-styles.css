@@ -30,3 +30,38 @@
 .stl-file-picker button {margin:4px 8px 4px 0;padding:.35rem .7rem}
 .admin-content [data-upload-session][hidden] {display:none}
 .stl-upload-notice {display:inline-block;margin:1rem 0;padding:.45rem 1rem;background:var(--surface);border:1px solid var(--line)}
+
+.stl4-admin-shell .stl4-subnav-toggle {
+  display:grid;
+  place-items:center;
+  inset:2px 3px auto auto;
+  width:36px;
+  height:36px;
+  border-radius:4px;
+}
+.stl4-admin-shell .stl4-subnav-toggle > svg { width:16px; height:16px; }
+.stl4-admin-shell .stl4-subnav-toggle:is(:hover,:focus-visible) { background:var(--surface); }
+.admin-content :is(th,td,time,.admin-status,.admin-pagination) { font-variant-numeric:tabular-nums; }
+.admin-content :is(.admin-help,.admin-empty,.admin-hint) { line-height:1.7; max-width:64em; text-wrap:pretty; }
+.admin-content :is(.admin-page-title,.admin-page-header) p:empty { display:none; }
+.admin-content :is(.admin-page-header,.admin-page-title) p { max-width:50em; margin-block:5px 0; line-height:1.65; }
+.admin-content .recommendation-policy-list strong { text-align:left; overflow-wrap:anywhere; }
+.admin-content .recommendation-policy-list button[aria-current=true] { box-shadow:inset 3px 0 var(--annotation); }
+.admin-content .recommendation-selected-order button { min-width:32px; min-height:32px; }
+.admin-content :is(button,a,summary):focus-visible { outline:2px solid var(--stl-accent-gold,#997140); outline-offset:2px; }
+.admin-content [role=toolbar] :is(button,select):focus-visible { outline-offset:-2px; }
+.admin-content :is(input,textarea,select)[aria-invalid=true] { border-color:var(--danger,#a24135); }
+@media (prefers-reduced-motion:no-preference) {
+  .stl4-admin-shell .stl4-subnav-toggle svg { transition:transform 150ms ease-out; }
+}
+@media (pointer:coarse) {
+  .admin-content :is(.recommendation-selected-order,.admin-pagination) button { min-height:40px; min-width:40px; }
+  .admin-content [role=toolbar] button { min-height:36px; min-width:32px; }
+}
+
+.admin-content .workflow-v306-primary-control button, .admin-content .reading-path-v280-stage header button,
+.admin-content :is(button[aria-label^="移除"],button[aria-label$="的子主题"]) { min-width:30px; min-height:30px; }
+.admin-content .reading-path-v280-stage .inline-fields { grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr)); }
+.admin-content .reading-path-v280-stage .inline-fields > * { min-width:0; }
+
+.admin-content .workflow-entity-values button[aria-label^="移除"] { min-height:32px; min-width:32px; }

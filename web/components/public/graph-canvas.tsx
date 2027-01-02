@@ -124,7 +124,7 @@ export function GraphCanvas({ graph, selectedNode, selectedEdge, onNode, onEdge,
             <circle cx={point.x} cy={point.y} r={point.radius} />
             {node.image_url && node.kind === "scholar" ? <image className={mediaGraphicClass(node.image_media?.display_uses)} href={node.image_url} x={point.x - point.radius} y={point.y - point.radius} width={point.radius * 2} height={point.radius * 2} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${key}-${node.entity_id})`} /> : null}
             {displayName ? <text className={node.is_center && node.kind !== "scholar" ? styles.centerLabel : ""} x={point.x} y={node.is_center && node.kind !== "scholar" ? point.y + 5 : point.y + point.radius + 21} textAnchor="middle">{node.name.length > 10 ? `${node.name.slice(0, 9)}…` : node.name}</text> : null}
-            <title>{node.name}{node.summary ? `：${node.summary}` : ""}</title>
+            <title>{node.summary ? `${node.name}：${node.summary}` : node.name}</title>
           </g>;
         })}
       </g>

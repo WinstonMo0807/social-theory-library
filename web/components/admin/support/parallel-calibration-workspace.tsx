@@ -47,7 +47,7 @@ function Workspace({ ownerId, canPublish }: { ownerId: string; canPublish: boole
   };
   return <main className={styles.workspace}>
     <header className={styles.heading}><div><p className={styles.eyebrow}>网站内容 / 并读校准</p><h1>公共校准</h1><p>核对不同版本的对应关系，按投稿范围审核与发布。</p></div><button onClick={resource.reload}><RefreshCw size={15} />刷新列表</button></header>
-    <div className={styles.notice}><GitCompareArrows size={18} /><p>审核读者提交的校准。私人笔记不在投稿中，通过审核后仍需确认发布。</p></div>
+    <div className={styles.notice}><GitCompareArrows size={18} /><p>校准投稿不含私人笔记。审核通过后需另行发布。</p></div>
     <nav className={styles.tabs} aria-label="校准状态">
       <button aria-current={!status ? "page" : undefined} onClick={() => change({ status: null, page: 1, item: null })}>全部校准</button>
       {Object.entries(calibrationStatuses).map(([key, label]) => <button key={key} aria-current={status === key ? "page" : undefined} onClick={() => change({ status: key, page: 1, item: null })}>{label}</button>)}

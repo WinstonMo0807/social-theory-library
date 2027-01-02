@@ -159,3 +159,16 @@
 @media(max-width:760px){.identity:has(.identityFields [data-field-section="identity-tags"]){padding-bottom:0;}.identityFields{display:contents;}.identity>.portrait{grid-column:1;grid-row:1/4;}.identityFields>.field{grid-column:2;}.identityFields .field[data-field-section="identity-tags"]{grid-column:1/-1;position:static;margin-top:4px;}.identityFields .field[data-field-section="identity-years"]{grid-column:2;}.main :global(.scholar-years){display:grid;}}
 .editor .main :global(.scholar-editor) [data-editor-section]>h2{font:600 21px/1.5 var(--serif);margin:6px 0 12px;color:var(--ink);}.editor .main :global(.scholar-normative-fields){margin:0 0 12px;font-size:max(12px, var(--stl-readable-meta));}.editor .main :global(.scholar-normative-fields)>:is(summary,:where([data-section-heading])){cursor:pointer;color:var(--muted);}.editor .main :global(.scholar-normative-fields:is([open],[data-content-section])){display:grid;gap:10px;}.editor .main :global(.scholar-normative-fields) fieldset{margin:0;padding:8px;border:1px solid var(--line);}.editor .main :global(.scholar-normative-fields) input{font-size:max(13px, var(--stl-readable-ui));}.support :global(.material-assistant-entry){margin:12px 0;padding:7px 10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:max(12px, var(--stl-readable-meta));}
 @media(max-width:760px){.editor .main :global(.scholar-editor) [data-editor-section]>h2{font-size:18px;}.editor .main :global(.scholar-editor) label{margin:0;}.editor .main :global(.scholar-editor) .identity input{font-size:max(14px, var(--stl-readable-ui));}.editor .identity{row-gap:10px;}}
+
+/* Give the selected section its real width, including the native arrow. */
+.tabs > label > span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+.tabs > label > select[data-stl-select] { width:auto; max-width:9em; min-height:40px; padding-right:24px; }
+.tabs > button { min-height:40px; }
+.identityFields { min-width:0; }
+@media (max-width:760px) {
+  .tabs { flex-wrap:wrap; gap:4px 12px; }
+  .tabs > label { margin-left:auto; }
+  .tabs > label > select[data-stl-select] { max-width:8em; padding-left:4px; }
+}
+
+.tagInput > div > label button { height:auto; min-height:30px; min-width:30px; }

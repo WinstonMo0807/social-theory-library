@@ -53,7 +53,7 @@ export default async function SubdisciplineDirectory({ searchParams }: { searchP
         </picture>
         <div className={styles.directoryHeroCopy}>
           <h1 id="subdiscipline-directory-title">子学科</h1>
-          <p>沿着学科边界进入具体问题与研究传统。</p>
+
           <form action="/subdisciplines" role="search" aria-label="搜索子学科" className={styles.search}>
             <Search size={21} strokeWidth={1.6} aria-hidden="true" />
             <input type="search" name="q" aria-label="子学科名称、概念或主题" placeholder="搜索子学科名称、概念、主题…" defaultValue={query} />
@@ -68,7 +68,7 @@ export default async function SubdisciplineDirectory({ searchParams }: { searchP
           <h2 id="featured-subdisciplines-title">精选子学科</h2>
           {featured ? featured.results.length ? <div className={styles.featuredGrid}>{featured.results.map((item, index) => <DirectoryCard key={item.id} item={item} index={index} featured />)}</div>
             : <p className={styles.empty} role="status">{query || discipline ? "当前筛选下没有已发布的精选子学科。" : "尚无已发布的精选子学科。下方可浏览全部公开条目。"}</p>
-            : <div className={styles.empty} role="alert"><p>精选子学科暂时无法读取，当前状态不能判断是否已有精选内容。</p><a href={href()}>重新载入精选子学科</a></div>}
+            : <div className={styles.empty} role="alert"><p>精选子学科未加载，请重试。</p><a href={href()}>重新载入精选子学科</a></div>}
           {featured && featured.totalPages > 1 ? <nav className={styles.pagination} aria-label="精选子学科分页">
             {featuredPage > 1 ? <Link href={href({ featured_page: featuredPage - 1 })}>上一页精选</Link> : null}
             <span>第 {featuredPage} / {featured.totalPages} 页</span>

@@ -11,14 +11,14 @@ import { GrainField, TextLines } from "./welcome-illustrations";
 import { editorialImageSources } from "@/lib/performance-assets";
 
 import { welcomeContent, type WelcomeConfig, type WelcomeBook as StoryBook, type WelcomeDiscovery } from "@/lib/welcome";
-type BrandConfig = Pick<SiteConfig, "site_name" | "wordmark_lines">;
+type BrandConfig = Pick<SiteConfig, "site_name" | "wordmark_lines" | "home_hero_alt">;
 
 // These are illustrations of the workflow, never generated quotations or query results.
 function StoryScene({ chapter, books }: { chapter: number; books: StoryBook[] }) {
   const book = books[0];
   return <div className={styles.scene} data-scene={chapter} aria-hidden="true">
     {chapter === 0 ? <>
-      <div className={styles.question}><Search size={21} strokeWidth={1.5} /><span>社会分工怎样影响团结？</span><ArrowRight size={20} /></div>
+      <div className={styles.question}><Search size={21} strokeWidth={1.5} /><span>社会如何被理解？</span><ArrowRight size={20} /></div>
       <div className={styles.excerptList}>{(books.length ? books.slice(0, 2) : [{ id: "empty", title: "原文节选", author: "" }]).map(entry => <div key={entry.id}><TextLines highlighted /><footer><span>{entry.title}</span><ArrowRight size={17} /></footer></div>)}</div>
     </> : null}
     {chapter === 1 ? <div className={styles.readingDesk}>
@@ -30,8 +30,8 @@ function StoryScene({ chapter, books }: { chapter: number; books: StoryBook[] })
       <div className={styles.sourceCard}><FileText size={23} strokeWidth={1.3} /><strong>{book?.title || "引用来源"}</strong><span>{book?.author}</span><div className={styles.sourceFields}><span>作者与版本</span><span>原文与页码</span><span>引用上下文</span></div></div>
     </div> : null}
     {chapter === 3 ? <div className={styles.continuousResearch}>
-      <div className={styles.researchThread}><span>已有研究</span><strong>社会分工怎样影响团结？</strong><div className={styles.researchSources}><FileText size={16} />原文<NotebookPen size={16} />笔记</div></div>
-      <div className={styles.researchFollowUp}><span>继续追问</span><strong>不同解释各自依据哪些材料？</strong><ArrowRight size={19} /></div>
+      <div className={styles.researchThread}><span>已有研究</span><strong>社会如何被理解？</strong><div className={styles.researchSources}><FileText size={16} />原文<NotebookPen size={16} />笔记</div></div>
+      <div className={styles.researchFollowUp}><span>继续追问</span><strong>不同学者如何解释这个问题？</strong><ArrowRight size={19} /></div>
     </div> : null}
   </div>;
 }
@@ -84,7 +84,7 @@ export function HomeFeatureStory({ books, closingImage, brandConfig, compareCopy
     <section className={styles.principles} aria-labelledby="welcome-principles"><div className={styles.sectionHeading}><h2 id="welcome-principles">{texts.principles_title}</h2></div><div className={styles.principleGrid}>
       <div><h3>{texts.principle_source_title}</h3><p>{texts.principle_source_body}</p></div><div><h3>{texts.principle_context_title}</h3><p>{texts.principle_context_body}</p></div><div><h3>{texts.principle_debate_title}</h3><p>{texts.principle_debate_body}</p></div><div><h3>{texts.principle_judgment_title}</h3><p>{texts.principle_judgment_body}</p></div>
     </div></section>
-    <section className={styles.invitation} aria-labelledby="welcome-invitation"><div><h2 id="welcome-invitation">{texts.invitation_title}</h2><p>{texts.invitation_body}</p><Link prefetch={false} href="/explore" className={styles.textLink}>浏览馆藏 <ArrowRight size={18} aria-hidden="true" /></Link></div><img src={closingImage} {...editorialImageSources(closingImage, "(max-width: 760px) 100vw, 50vw")} alt="" width={1536} height={1024} loading="lazy" decoding="async" /></section>
+    <section className={styles.invitation} aria-labelledby="welcome-invitation"><div><h2 id="welcome-invitation">{texts.invitation_title}</h2><p>{texts.invitation_body}</p><Link prefetch={false} href="/library" className={styles.textLink}>浏览馆藏 <ArrowRight size={18} aria-hidden="true" /></Link></div><img src={closingImage} {...editorialImageSources(closingImage, "(max-width: 760px) 100vw, 50vw")} alt={brandConfig.home_hero_alt || ""} width={1536} height={1024} loading="lazy" decoding="async" /></section>
     <section className={styles.faq} aria-labelledby="welcome-faq"><h2 id="welcome-faq">{texts.faq_title}</h2><div>
       <section data-content-section><header data-section-heading>{texts.faq_read_title}<Plus size={20} aria-hidden="true" /></header><p>{texts.faq_read_body}</p></section>
       <section data-content-section><header data-section-heading>{texts.faq_cite_title}<Plus size={20} aria-hidden="true" /></header><p>{texts.faq_cite_body}</p></section>

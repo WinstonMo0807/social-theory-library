@@ -65,7 +65,7 @@ function Workspace({owner}:{owner:string}){
   const strokes=[...(draft?.strokes||[]),...(active?[active]:[])];
   return <main className={styles.root}>
     <header className={styles.heading}><div><p>上线前校订 · 仅当前账户</p><h1>预览与批注</h1></div><span>公网发布前保留最后确认</span></header>
-    <p className={styles.intro}>打开页面后切换到绘图，可标记并保存修改意见。批注保留页面位置；页面内容会随数据更新。</p>
+    <p className={styles.intro}>切到绘图后可标注并保存。批注保留原位置，页面内容可能更新。</p>
     {resource.error?<p role="alert" className={styles.notice}>{resource.error}<button onClick={resource.reload}>重新读取</button></p>:null}
     {data&&entry?<>
       <div className={styles.toolbar}><button disabled={dirty||locked||position<=0} onClick={()=>reset(data.atlas[position-1])}>上一张</button><label>终稿视图<select data-stl-select value={entry.id} disabled={dirty||locked} onChange={event=>reset(data.atlas.find(row=>row.id===event.target.value)!)}>{data.atlas.map(row=><option key={row.id} value={row.id}>{row.page} · {row.module} · {row.title}</option>)}</select></label><button disabled={dirty||locked||position>=data.atlas.length-1} onClick={()=>reset(data.atlas[position+1])}>下一张</button><span>{position+1} / {data.atlas.length}</span></div>

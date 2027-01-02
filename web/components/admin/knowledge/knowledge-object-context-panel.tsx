@@ -523,7 +523,7 @@ export function KnowledgeObjectContextPanel({
 
         <section data-content-section className="knowledge-object-context-section">
           <header data-section-heading><FileText size={14} /><span>依据</span><b>{evidence.length}</b></header>
-          <div className="knowledge-object-context-list">{evidence.map((row, index) => <EvidenceEnvelopeCard compact evidence={row} key={`${selection.id}:evidence:${index}`} />)}{!evidence.length ? <p className="knowledge-object-context-state">当前对象没有独立依据。馆藏观点所附依据仍保留在对应内容中。</p> : null}</div>
+          <div className="knowledge-object-context-list">{evidence.map((row, index) => <EvidenceEnvelopeCard compact evidence={row} key={`${selection.id}:evidence:${index}`} />)}{!evidence.length ? <p className="knowledge-object-context-state">本条目未附依据。馆藏观点的依据见对应原文。</p> : null}</div>
         </section>
 
         <section data-content-section className="knowledge-object-context-section">

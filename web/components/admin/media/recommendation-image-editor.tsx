@@ -86,7 +86,7 @@ function ImageEditor({ workId, editionId, documentType, onMessage, beforeAction,
       </div>
       <div><label className="knowledge-image-upload"><span>{image?.name || "选择图例图片"}</span><input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy || disabled} onChange={(event) => setImage(event.target.files?.[0] ?? null)} /></label>
         <button className="button secondary" type="button" disabled={!image || busy || disabled} onClick={() => void act("upload")}>{busy ? <LoaderCircle className="spin" size={15} /> : null}上传并保存到草稿</button>
-        <small>支持 JPEG、PNG、WebP，最多 12 MB。移除选择不会删除原件或历史图片。</small>
+        <small>JPEG、PNG 或 WebP，限 12 MB。移除选择后仍保留原件和历史图片。</small>
         {metadata.data?.canonical_write_deferred ? <p role="status">当前预览为待发布图例，公开页面仍使用原版本。</p> : null}
         {failedPreview === preview && preview ? <button type="button" onClick={() => { setFailedPreview(""); metadata.retry(); }}>重试图例图片</button> : null}
       </div>

@@ -253,7 +253,7 @@ export function WorkCurationEditor({
   const recommendationRows = asArray(value.recommendation_placements ?? value.recommendations).map(asRecord);
   return (
     <div className="workflow-curation-editor">
-      <header><div><h3>更多策展内容</h3><p>为作品补充观点、相关人物和阅读安排。这里的可选内容可以稍后处理。</p></div><button type="button" disabled={!canManage || Boolean(busy)} onClick={() => void refreshCuration()}><RefreshCw size={14} />{busy === "refresh" ? "刷新中" : "刷新"}</button></header>
+      <header><div><h3>更多策展内容</h3><p>观点、相关人物和阅读安排可稍后补充。</p></div><button type="button" disabled={!canManage || Boolean(busy)} onClick={() => void refreshCuration()}><RefreshCw size={14} />{busy === "refresh" ? "刷新中" : "刷新"}</button></header>
       <section className="workflow-claim-curation" aria-labelledby="workflow-claim-curation-title">
         <header><div><h3 id="workflow-claim-curation-title">核心观点、批评与回应</h3><p>核对作品中的观点、批评和回应，并保留原文依据。</p></div></header>
         {curatedClaims.length ? <div className="workflow-curated-claim-list">{curatedClaims.map((claim, index) => <article key={asString(claim.id, `curated-${index}`)}><small>{({ core_viewpoint: "核心观点", major_criticism: "主要批评", major_response: "主要回应" } as Record<string, string>)[asString(claim.kind)] ?? asString(claim.kind)}</small><p>{asString(claim.proposition)}</p><span>{({ published: "已发布", approved: "已确认", draft: "草稿", pending: "需要确认", rejected: "不采用" } as Record<string, string>)[asString(claim.status)] || "草稿"} · {String(claim.evidence_count ?? 0)} 条依据</span></article>)}</div> : <p>尚未确认作品观点，可稍后补充。</p>}

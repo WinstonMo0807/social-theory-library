@@ -31,7 +31,7 @@ function present(value: unknown) {
 }
 function inside(value: number, max: number) { return Math.min(Math.max(0,value),Math.max(0,max)); }
 
-export function CurationSidebar({general=false,startClosed=false,launcher,step,stepLabel,issues,formContext,dirty,onNavigate,pageAdvice,localContent,children,pendingFills,undoFill,intakeTools,manualTools}:{
+export function CurationSidebar({general=false,startClosed=true,launcher,step,stepLabel,issues,formContext,dirty,onNavigate,pageAdvice,localContent,children,pendingFills,undoFill,intakeTools,manualTools}:{
   intakeTools?: ReactNode; manualTools?:ReactNode;
   general?:boolean; startClosed?:boolean; launcher?: ReactNode; pendingFills?:string[]; undoFill?:(field:string)=>void;
   step:WorkflowStepKey | "manual";onNavigate:(step:WorkflowStepKey, field?:string)=>void;stepLabel:string;issues:string[];formContext:Record<string,unknown>;dirty:boolean;localContent?:ReactNode;children:ReactNode;pageAdvice?:{label:string;reason:string;action?:string;run?:()=>void;fieldLabel?:string;allowWeb?:boolean;scope?:string};

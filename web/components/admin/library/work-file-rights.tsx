@@ -47,7 +47,7 @@ export function WorkFileRightsDialog({ state, ownerId, onClose, onSaved, onRefre
     <header><div><h2 id="file-rights-title">编辑版权与授权说明</h2><p>{state.work.title} · 当前所选文件</p></div><button aria-label="关闭版权说明" disabled={busy} onClick={close}><X size={18} /></button></header>
     <form onSubmit={event => { event.preventDefault(); void save(); }}>
       <label>文件来源与授权依据<textarea value={note} maxLength={4000} disabled={busy} onChange={event => setNote(event.target.value)} placeholder="记录文件来源、权利人或授权依据" /></label>
-      <p className={styles.muted}>说明保留在这份文件的维护记录中。当前访问策略保持原样；保存说明不代表取得授权或完成公开发布。</p>
+      <p className={styles.muted}>说明仅存入维护记录，不改变访问权限，也不代表已获授权或发布。</p>
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       {stale ? <div className={styles.warning}><p>文件或版权说明已更新。当前输入保留，请核对最新说明。</p><blockquote>{current.note || "最新记录暂无说明。"}</blockquote><button type="button" disabled={busy || !current.can_edit} onClick={() => { setBase(current); receipt.current = null; setError(""); }}>已核对，保留输入并采用最新文件基准</button></div> : null}
       <footer><button type="button" disabled={busy} onClick={close}>取消</button><button className={styles.primary} disabled={busy || stale || !dirty || !current.can_edit}>{busy ? "正在保存…" : "保存版权说明"}</button></footer>

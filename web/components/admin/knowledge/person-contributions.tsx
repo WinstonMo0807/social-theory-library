@@ -5,7 +5,7 @@ import { confirmAction } from "@/lib/ui-dialog";
 
 import { LoadingState } from "@/components/ui/loading-state";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { BookOpen, ChevronDown, ChevronRight } from "lucide-react";
 import { ApiRequestError, apiRequest, getServerSessionCredential, normalizePublicResourceUrl } from "@/lib/api";
 import { PrivateOwnerVerificationError } from "@/lib/api/private-owner";
@@ -31,9 +31,9 @@ export function PersonContributions({ detail, owner, active, onActive, onSaved, 
         <button className={styles.roleSelect} type="button" disabled={disabled || Boolean(active && active !== row.edition_id)} onClick={() => onActive(row.edition_id)} aria-expanded={active === row.edition_id}>{row.roles.map(role => role.role_label).join("、") || "查看职责"}<ChevronDown size={12} /></button>
         <span className={styles.contributionState} title={row.publication.detail} data-public-state={row.publication.public_state}><i />{{published:"当前公开",publishing:"正在发布",withdrawn:"已撤回",unpublished:"尚未公开"}[row.publication.public_state||""]||row.publication.detail}</span><Link className={styles.contributionView} href={row.editor_url}><span>查看</span><ChevronRight size={13} /></Link>
       </div>
-      {active === row.edition_id ? <RoleEditor row={row} owner={owner} personId={detail.id} onClose={() => onActive("")} onSaved={() => { onActive(""); onSaved?.(); }} /> : null}
+      {active === row.edition_id ? <RoleEditor key={`${owner}:${row.work_id}:${row.edition_id}`} row={row} owner={owner} personId={detail.id} onClose={() => onActive("")} onSaved={() => { onActive(""); onSaved?.(); }} /> : null}
     </article>)}</div> : <p className={styles.muted}>还没有关联作品。可从<Link href="/admin/library">馆藏目录</Link>进入相应版本关联贡献者。</p>}
-    {!detail.impact_complete ? <p role="alert">关联版本超过500项，此处未完整显示，当前不能保存正式变化。</p> : null}
+    {!detail.impact_complete ? <p role="alert">关联版本超过 500 项，列表未显示全，暂不能保存正式修改。</p> : null}
     {disabled && !active ? <p className={styles.muted}>请先保存或取消当前人物资料的修改，再编辑作品职责。</p> : null}
     {detail.scholar_id ? <Link href={`/admin/scholars/${detail.scholar_id}`}>编辑关联学者页与资料 →</Link> : <p className={styles.muted}>没有独立学者页。<Link href={`/admin/scholars/new?person=${detail.id}`}>从当前人物建立学者页草稿 →</Link></p>}
   </>;
@@ -43,12 +43,16 @@ function RoleEditor({ row, owner, personId, onClose, onSaved }: { row: Edition; 
   const endpoint = `/catalog/admin/library/works/${row.work_id}/`, recoveryKey = `stl-workspace-save:${owner}:maintenance:${row.work_id}:${row.edition_id}`;
   const load = useCallback((path: string, signal: AbortSignal) => apiRequest<WorkflowPayload>(path, {signal,cache:"no-store",headers:{"X-Editor-Owner":owner}}, getServerSessionCredential(), false), [owner]);
   const resource = usePersistentWorkspace<WorkflowPayload>(`${endpoint}?edition=${row.edition_id}`, owner, undefined, load);
-  const [changes,setChanges]=useState<Record<number,string>>({}),[priorRequest,setPriorRequest]=useState(false),[ready,setReady]=useState(false),[uncertain,setUncertain]=useState(false);
-  useEffect(() => { setPriorRequest(Boolean(sessionStorage.getItem(recoveryKey))); setReady(true); }, [recoveryKey]);
+  const [changes,setChanges]=useState<Record<number,string>>({}),[uncertain,setUncertain]=useState(false);
+  // Mounted only by the Edit action. If storage is unavailable, keep the save action locked.
+  const [priorRequest]=useState(() => {
+    try { return Boolean(sessionStorage.getItem(recoveryKey)); }
+    catch { return true; }
+  });
   useUnsavedForm(changes, {});
   const payload=resource.data, items=asArray(asRecord(payload?.data.contributors).items).map(asRecord);
   const mine=items.map((item,index)=>({item,index})).filter(({item})=>item.person_id===personId);
-  const changed=Object.keys(changes).length>0, blocked=!ready||priorRequest||resource.pending||resource.conflict||uncertain||!payload?.permissions.can_edit;
+  const changed=Object.keys(changes).length>0, blocked=priorRequest||resource.pending||resource.conflict||uncertain||!payload?.permissions.can_edit;
   async function save() {
     if (!payload || !changed || priorRequest || resource.conflict || resource.pending || !payload.permissions.can_edit) return;
     const next=items.map((item,index)=>Object.hasOwn(changes,index)?{...item,role:changes[index]}:item);

@@ -282,6 +282,8 @@ test("mobile selection, tabs and filtering remain operable without page overflow
   await expect(page).toHaveURL(new RegExp(`focus=${ids.publication}`));
   const detailsTab = page.getByRole("tab", { name: "事件详情", exact: true });
   const sourceTab = page.getByRole("tab", { name: "原文片段", exact: true });
+  // The server markup uses desktop controls until the mobile view is ready.
+  await expect(page.getByRole("button", { name: "全部类型", exact: true })).toBeVisible();
   await detailsTab.focus();
   await detailsTab.press("ArrowLeft");
   await expect(sourceTab).toBeFocused();
@@ -299,7 +301,16 @@ test("mobile selection, tabs and filtering remain operable without page overflow
   await form.getByRole("radio", { name: "自定义", exact: true }).check();
   await form.getByLabel("起始年份", { exact: true }).fill("1908");
   await form.getByLabel("结束年份", { exact: true }).fill("1912");
-  await form.getByRole("checkbox", { name: "概念使用", exact: true }).check();
+  const eventTypes = form.getByRole("button", { name: "全部类型", exact: true });
+  await expect(eventTypes).toHaveAttribute("aria-expanded", "false");
+  await eventTypes.click();
+  const concept = form.getByRole("checkbox", { name: "概念使用", exact: true });
+  await concept.check();
+  await concept.press("Escape");
+  const chosenType = form.getByRole("button", { name: "概念使用", exact: true });
+  await expect(chosenType).toBeFocused();
+  await expect(chosenType).toHaveAttribute("aria-expanded", "false");
+  await expect(concept).toBeHidden();
   await form.getByRole("button", { name: "应用筛选", exact: true }).click();
   await expect(page).toHaveURL(/scale=custom/);
   await expect(events.getByRole("link")).toHaveCount(1);

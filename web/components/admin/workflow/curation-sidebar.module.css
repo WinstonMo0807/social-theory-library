@@ -160,3 +160,12 @@
 .panel[data-compact] .bar .move {color: #574933;}
 .panel[data-compact] .toggle { font: 600 15px/1.2 Georgia,serif; letter-spacing: .01em; min-height: 40px; gap: 8px; }
 .panel[data-compact] .toggle img {width: 28px; height: 21px; background: transparent;}
+
+.panel:not([data-open]) { box-shadow:0 2px 8px #43331512; border-radius:8px; }
+.panel:not([data-open]) .bar { min-height:40px; }
+.panel:not([data-open]) .move { width:38px; height:38px; }
+@media (max-width:760px) {
+  .panel:not([data-open]) .toggle { white-space:nowrap; font-size:13px; }
+  .panel:not([data-open]) .bar { gap:4px; padding:0 2px 0 8px; }
+  .panel:not([data-open]) .toggle img { width:26px; height:auto; }
+}

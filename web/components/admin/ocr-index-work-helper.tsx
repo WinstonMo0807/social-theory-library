@@ -54,7 +54,7 @@ export function OcrIndexWorkHelper({ data }: Props) {
         <div>
           <p className="admin-v307-section-kicker">处理中心提醒</p>
           <h2 id="processing-helper-title">OCR 与索引</h2>
-          <p>先处理这里列出的馆藏，完成后才能稳定进入全文和观点检索。</p>
+          <p>请先处理下列馆藏，以便检索全文和观点。</p>
         </div>
         <Link href="/admin/processing?surface=documents" className="admin-v307-processing-helper-link">打开处理中心 <ArrowRight size={14} /></Link>
       </header>

@@ -59,12 +59,12 @@ test("major public pages declare their real search context", async () => {
   ]);
 
   const load = (path) => readFile(new URL(path, import.meta.url), "utf8");
-  const [homeSearch, scholarDirectory, topicDirectory, theoryOverview] = await Promise.all([
-    load("../components/public/home-interactions.tsx"), load("../components/public/scholar-directory.tsx"),
+  const [scholarDirectory, topicDirectory, theoryOverview] = await Promise.all([
+    load("../components/public/scholar-directory.tsx"),
     load("../components/public/topic-directory.tsx"), load("../components/theory/theory-overview.tsx"),
   ]);
-  assert.match(home, /<HomeSearch \/>/);
-  assert.match(homeSearch, /name="context" value="global"/);
+  assert.doesNotMatch(home, /HomeSearch|stl4-home-hero/);
+  assert.match(home, /data-home-shelf-anchor/);
   assert.match(explore, /name="context" value="global"/);
   assert.match(scholars, /loadPublicScholars\(params\)/);
   assert.match(scholarDirectory, /<form action="\/scholars"[^>]*role="search"[\s\S]*?type="search" name="q"/);

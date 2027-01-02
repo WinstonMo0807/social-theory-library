@@ -33,7 +33,7 @@ export function CurationDraftQueue() {
     change({ q: String(new FormData(event.currentTarget).get("q") || "").trim() });
   }
   return <section aria-label="策展草稿">
-    <p className="admin-help">继续整理学者、主题、理论、阅读路径、网站和推荐草稿。每个对象只列一次，保存与公开发布分别完成。</p>
+    <p className="admin-help">每项草稿只列一次。保存后还需单独发布。</p>
     <form className={styles.toolbar} onSubmit={submit}>
       <label>名称或标题<input key={query} name="q" type="search" defaultValue={query} placeholder="搜索全部策展草稿" /></label>
       <label>排序<select data-stl-select value={ordering} onChange={event => change({ ordering: event.target.value })}><option value="-updated_at">最近更新在前</option><option value="updated_at">较早更新在前</option></select></label>
@@ -47,7 +47,7 @@ export function CurationDraftQueue() {
         const destination = safeAdminHref(item.edit_url, "");
         return <article key={item.id} data-record-id={item.id}><div><strong>{item.title || "未命名草稿"}</strong></div><div>{item.label || item.object_type}</div><div><StatusBadge label={item.state === "changes_pending" ? "有待发布修改" : "尚未发布"} tone="neutral" /></div><div><time>{new Date(item.updated_at).toLocaleString("zh-CN", { timeZone: "Asia/Hong_Kong" })}</time></div><div>{item.can_edit && destination ? <Link className="button" href={withAdminReturn(destination, returnTo)}>继续编辑</Link> : <span>{item.can_edit ? "编辑位置待核实" : "当前账户只读"}</span>}</div></article>;
       })}
-      {page && !page.results.length ? <p className="admin-list-state">当前条件下没有策展草稿。可以调整搜索，或从学者、主题、理论、网站与推荐栏目新建。</p> : null}
+      {page && !page.results.length ? <p className="admin-list-state">没有匹配的草稿。请调整筛选条件，或到对应栏目新建。</p> : null}
     </div>
     {page ? <Pagination className={styles.pagination} label="策展草稿分页" page={page.page} totalPages={page.total_pages} previousHref={adminListHref(pathname, search.toString(), { page: Math.max(1, page.page - 1) })} nextHref={adminListHref(pathname, search.toString(), { page: Math.min(page.total_pages, page.page + 1) })} /> : null}
   </section>;

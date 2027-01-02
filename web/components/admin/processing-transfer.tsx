@@ -19,7 +19,7 @@ export function ProcessingTransfer({ value, title, disabled, onTransfer }: {
   const ready = target?.configured && (!target.external || acknowledged);
   return <section className={styles.transfer} aria-label="任务使用的 OCR 服务">
     <h3>处理节点</h3><p>{value.current_label}</p>
-    {value.configuration_changed ? <p className={styles.notice}>原指定服务的配置已经变化。已保存页保留，请核对新配置后重新选择。</p> : null}
+    {value.configuration_changed ? <p className={styles.notice}>服务配置已变化。已保存的页面保留，请核对后重选。</p> : null}
     <div className={styles.actions}>{value.can_transfer ? <button type="button" disabled={disabled} onClick={() => setOpen(true)}>迁移到其他节点</button> : null}<Link href="/admin/processing/status">查看服务状态 →</Link></div>
     <Dialog open={open && value.can_transfer} onRequestClose={() => setOpen(false)} aria-labelledby={titleId} aria-describedby={descriptionId} className={`${styles.dialog} ${styles.recoveryDialog}`}>
       <header><h2 id={titleId}>选择接续处理节点</h2><button type="button" aria-label="关闭节点选择" onClick={() => setOpen(false)}><X size={18}/></button></header>

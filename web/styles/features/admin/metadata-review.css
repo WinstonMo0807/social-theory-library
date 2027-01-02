@@ -528,7 +528,7 @@
   min-height: 132px;
   flex: 0 0 220px;
   border: 1px solid var(--line);
-  background-color: #ecece8;
+  background-color: var(--night-panel, #ecece8);
   background-position: center;
   background-size: cover;
   display: grid;
