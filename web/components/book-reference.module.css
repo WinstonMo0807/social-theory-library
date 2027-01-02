@@ -1,0 +1,226 @@
+.note {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 1.05em;
+  row-gap: .08em;
+  vertical-align: baseline;
+  max-width: 100%;
+  font-family: var(--font-sans, "PingFang SC"), "Microsoft YaHei", sans-serif;
+  font-size: max(14px, var(--stl-readable-meta, 14px));
+  font-style: normal;
+  font-weight: 500;
+  line-height: 1.7;
+  letter-spacing: normal;
+  color: #383631;
+  white-space: normal;
+  text-align: start;
+  text-indent: 0;
+  overflow-wrap: anywhere;
+  line-break: strict;
+}
+.note > span { min-width: 0; text-wrap: pretty; }
+.note .page {
+  color: #704618;
+  font-weight: 600;
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+}
+:global(html[data-theme="dark"]) .note .page { color: #ddbd87; }
+a:hover .note, button:hover .note { text-decoration: underline; text-underline-offset: .3em; }
+
+.note .book { color: #1c1a17; font-weight: 600; }
+:global(html[data-theme="dark"]) .note { color: #dfdbd5; }
+:global(html[data-theme="dark"]) .note .book { color: #fffaf1; }
+
+/* Only a framed reference uses the book, chapter and page columns. */
+.frame.frame {
+  --paper-note: #faf9f6;
+  --edge-note: #dfdcd4;
+  --ink-note: #21211e;
+  --sub-note: #464741;
+  --mark-note: #765121;
+  container: citation / inline-size;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+  min-width: 0;
+  margin: 13px 0 0;
+  padding: 12px clamp(14px, 2.65vw, 24px);
+  border-radius: 7px;
+  border: 1px solid var(--edge-note);
+  background: var(--paper-note);
+  color: var(--ink-note);
+  font: 500 max(14px, var(--stl-readable-meta, 14px))/1.6 var(--font-sans, "PingFang SC"), sans-serif;
+  letter-spacing: normal;
+  text-indent: 0;
+  text-align: start;
+  vertical-align: middle;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.frame.frame cite.credit {
+  display: block;
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  text-indent: 0;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+}
+.frame.frame .credit > :is(a,button) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  width: 100%;
+  white-space: normal;
+  color: inherit;
+  max-width: 100%;
+  text-decoration: none;
+  text-align: start;
+  display: block;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+.frame .credit .note {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  gap: 3px 10px;
+  align-items: baseline;
+  width: 100%;
+  font: inherit;
+  color: var(--sub-note);
+}
+.frame .note .book,.frame .note .chapter {
+  grid-column: 1;
+  color: var(--ink-note);
+  font: inherit;
+  font-weight: 400;
+}
+.frame .note .book {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 1px .6em;
+}
+.frame .note :is(.author,.title,.ordinal,.heading) {
+  min-width: 0;
+  max-width: 100%;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.frame .note .title {
+  order: -1;
+  text-indent: -.45em;
+  font: 600 1.17em/1.5 var(--font-serif, "Songti SC"),serif;
+}
+.frame .note .ordinal {font-weight:500; color:var(--mark-note)}
+.frame .note .chapter {grid-column:1 / -1}
+.frame .note .page {
+  max-width:100%;
+  white-space:normal;
+  text-wrap:balance;
+  grid-column:2;
+  grid-row:1;
+  justify-self:end;
+  font:400 .94em/1.5 var(--font-sans, "PingFang SC"), sans-serif;
+  color:var(--mark-note);
+}
+.frame .note .number {
+  font:600 1.4em/1.2 var(--font-serif, "Songti SC"),serif;
+  font-variant-numeric:lining-nums tabular-nums;
+  margin-inline:.15em;
+}
+/* Keep columns aligned even when only some passages offer a citation action. */
+@container citation (min-width: 590px) {
+  .frame .credit .note {gap:2px 14px}
+  .frame .credit .note:has(.book + .chapter) {
+    grid-template-columns:minmax(0,37cqi) minmax(0,1fr) auto;
+  }
+  .frame .note .book,.frame .note .chapter {
+    display:grid;
+    grid-row:1 / 3;
+    align-self:start;
+    grid-auto-rows:max-content;
+    align-items:baseline;
+    row-gap:2px;
+  }
+  .frame .note .chapter {grid-column:1}
+  .frame .note .book + .chapter {
+    grid-column:2;
+    padding-inline-start:18px;
+    border-inline-start:1px solid var(--edge-note);
+  }
+  .frame .note .title {font-size:1.26em}
+  .frame .note .ordinal + .heading {text-indent:-.42em}
+  .frame .note .page {grid-column:-2; grid-row:1 / 3; align-self:center}
+  .frame .note .number {font-size:1.52em}
+}
+@container citation (max-width: 589px) {
+  .frame .credit {container: reference / inline-size}
+}
+@container reference (min-width: 226px) and (max-width: 252px) {
+  .frame .note .book:has(.author + .title) {display:contents}
+  .frame .note .book .title {grid-column:1;grid-row:1}
+  .frame .note .book .author {grid-column:1/-1;grid-row:2}
+}
+@container reference (max-width: 340px) {
+  .frame .credit .note:has([data-wide-page]) {display:flex;flex-direction:column;gap:2px}
+  .frame .credit .note:has([data-wide-page]) .book {display:flex}
+  .frame .note [data-wide-page] {align-self:flex-start}
+}
+@container reference (max-width: 225px) {
+  .frame .credit .note {display:flex;flex-direction:column;gap:2px}
+  .frame .note .page {align-self:flex-start}
+}
+.frame .action {
+  display: flex;
+  flex: none;
+  margin-inline-start: 15px;
+  padding-inline-start: 15px;
+  border-inline-start: 1px solid var(--edge-note);
+}
+.frame.frame .action > :is(a,button) {
+  display: inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-height: 26px;
+  padding:0;
+  border:0;
+  border-radius:3px;
+  background:none;
+  color:var(--sub-note);
+  font:500 13px/1.55 var(--font-sans, "PingFang SC"), sans-serif;
+  white-space: nowrap;
+  text-decoration:none;
+  cursor:pointer;
+}
+.frame.frame .action > :is(a,button):hover {color:var(--mark-note);text-decoration:underline;text-underline-offset:.22em}
+.frame.frame :is(a,button):focus-visible {outline:2px solid var(--mark-note); outline-offset:4px}
+@container citation (max-width: 445px) {
+  .frame .action {margin-inline-start:8px;padding-inline-start:8px}
+  .frame.frame .action > button {font-size:0;min-width:30px;min-height:38px;gap:0}
+  .frame.frame .action > button svg {width:17px;height:17px}
+}
+:global(html[data-theme="dark"]) .frame {
+  --paper-note:#2c2b28; --edge-note:#514d45; --ink-note:#f9f7f2; --sub-note:#dfdcd5; --mark-note:#e8c891;
+}
+@media print { .frame .action {display:none} .frame.frame {background:none;break-inside:avoid} }
+
+/* Keep a long range clear of both text columns and the source action. */
+@container citation (min-width: 590px) {
+  .frame .credit .note:has([data-wide-page]) {grid-template-columns:minmax(0,1fr)}
+  .frame .credit .note:has(.book + .chapter):has([data-wide-page]) {
+    grid-template-columns:minmax(0,37cqi) minmax(0,1fr);
+  }
+  .frame .note .page[data-wide-page] {grid-column:1/-1;grid-row:3; margin-top:3px}
+}

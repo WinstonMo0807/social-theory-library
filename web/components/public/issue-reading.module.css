@@ -1,0 +1,49 @@
+/* Scoped to the reading surface, also used by preview and revision history. */
+p.paragraph, .excerpt p.paragraph {
+  font-family: var(--font-serif, "Songti SC"), serif !important;
+  text-indent: 2em;
+  white-space: normal;
+  line-break: strict;
+  overflow-wrap: anywhere;
+  text-align: justify;
+  text-align-last: start;
+}
+blockquote.excerpt.excerpt {
+  margin: 1.55em 0;
+  padding: 0 0 0 clamp(15px, 1.35em, 24px);
+  background: transparent;
+  border: 0;
+  border-inline-start: 2px solid var(--night-line, #c9bca6);
+  border-radius: 0;
+  color: inherit;
+  font-size: 1em;
+  font-style: normal;
+  line-height: 1.95;
+  text-indent: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.excerpt.excerpt p { margin: 0; font: inherit; }
+.excerpt.excerpt p + p { margin-block-start: .4em; }
+.excerpt.excerpt .credit { text-indent: 0; text-align: end; text-wrap: balance; font-size: .9em; color: var(--reading-ink, #383631); }
+.excerpt .paragraph a { color: inherit; text-decoration: none; border: 0; }
+.excerpt .paragraph a:hover { text-decoration: underline; text-underline-offset: .24em; }
+.compactSource { text-indent: 0; text-align: start; }
+.compactSource .locators {
+  display: flex;
+  gap: 1.3em;
+  flex-wrap: wrap;
+  color: var(--reading-ink, #383631);
+  font-size: max(14px, var(--stl-readable-meta, 14px));
+}
+.compactSource .locators button { text-decoration: underline; text-underline-offset: .22em; text-decoration-color: var(--night-line, #b8a88e); }
+.compactSource .locators button:hover { text-decoration-color: currentColor; }
+
+@media (max-width: 600px) {
+  blockquote.excerpt.excerpt { padding-inline-start: 12px; }
+}
+
+.excerpt.excerpt p.paragraph { color: #141310; font-weight: 500; }
+
+:global(html[data-theme="dark"]) :is(.excerpt, .compactSource) { --reading-ink: #dfdbd5; }
+:global(html[data-theme="dark"]) .excerpt.excerpt p.paragraph { color: #f9f6ee; }

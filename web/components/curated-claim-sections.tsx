@@ -1,4 +1,5 @@
 
+import { ClaimReference } from "@/components/book-reference";
 import { SourceText } from "@/components/source-text";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -59,15 +60,11 @@ export function CuratedClaimSections({
                 <header data-section-heading>查看依据 <span>{claim.evidence.length} 条馆藏原文</span></header>
                 <div>
                   {claim.evidence.map((evidence) => {
-                    const author = evidence.source.authors?.join("、");
-                    const locator = evidence.locator.printed_page_label
-                      ? `印刷页 ${evidence.locator.printed_page_label} · PDF 第 ${evidence.locator.page} 页`
-                      : `PDF 第 ${evidence.locator.page} 页`;
                     return (
                       <blockquote key={evidence.id}>
                         <p><SourceText text={evidence.text} /></p>
                         <footer>
-                          <span>{author ? `${author} · ` : ""}《{evidence.source.work_title}》 · {locator}</span>
+                          <ClaimReference evidence={evidence} />
                           <Link href={evidence.reader_url}>查看原文 <ArrowRight size={14} /></Link>
                         </footer>
                       </blockquote>

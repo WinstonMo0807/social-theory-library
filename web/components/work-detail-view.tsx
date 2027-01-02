@@ -1,5 +1,6 @@
 "use client";
 
+import { ClaimReference } from "@/components/book-reference";
 import Link from "next/link";
 import { ArrowRight, BookOpen, BookOpenText, ChevronDown, Copy, ExternalLink, Eye, Info, Share2, ShieldCheck, X } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -151,7 +152,7 @@ function RelationLink({ href, title, summary, image, uses, preview }: { href: st
 function RelatedSidebar({ work, preview }: { work: Work; preview: boolean }) {
   const relations = work.relations;
   const excerpt = work.curatedClaims?.core_viewpoint.flatMap(row => row.evidence).find(row => row.source.edition_id === work.editionId);
-  return <div className={styles.relatedSidebar}>{excerpt && !preview ? <blockquote className={styles.excerpt}><p>{excerpt.text}</p><Link href={excerpt.reader_url}>查看原文 · {excerpt.locator.printed_page_label ? `p. ${excerpt.locator.printed_page_label}` : `PDF ${excerpt.locator.page}`}<ArrowRight size={13} /></Link></blockquote> : null}<section><h2>相关学者</h2>{relations?.scholars.length ? relations.scholars.map(row => <RelationLink key={row.id} href={`/scholars/${row.slug}`} title={row.person.preferred_name} summary={row.person.original_name || row.short_description} image={row.person.portrait || undefined} uses={row.person.portrait_media?.display_uses} preview={preview} />) : <Empty>尚无公开学者资料。</Empty>}</section><section><h2>相关主题</h2><div className={styles.tags}>{work.topics?.length ? work.topics.map(topic => preview ? <span key={topic.slug}>{topic.name}</span> : <Link key={topic.slug} href={`/topics/${topic.slug}`}>{topic.name}</Link>) : <Empty>尚无已确认主题。</Empty>}</div></section>{relations?.concepts.length ? <section><h2>相关概念</h2>{relations.concepts.map(row => <RelationLink key={row.id} href={`/theories/nodes/${row.slug}`} title={row.name} preview={preview} />)}</section> : null}</div>;
+  return <div className={styles.relatedSidebar}>{excerpt && !preview ? <blockquote className={styles.excerpt}><p>{excerpt.text}</p><Link href={excerpt.reader_url}><ClaimReference evidence={excerpt} /><ArrowRight size={13} /></Link></blockquote> : null}<section><h2>相关学者</h2>{relations?.scholars.length ? relations.scholars.map(row => <RelationLink key={row.id} href={`/scholars/${row.slug}`} title={row.person.preferred_name} summary={row.person.original_name || row.short_description} image={row.person.portrait || undefined} uses={row.person.portrait_media?.display_uses} preview={preview} />) : <Empty>尚无公开学者资料。</Empty>}</section><section><h2>相关主题</h2><div className={styles.tags}>{work.topics?.length ? work.topics.map(topic => preview ? <span key={topic.slug}>{topic.name}</span> : <Link key={topic.slug} href={`/topics/${topic.slug}`}>{topic.name}</Link>) : <Empty>尚无已确认主题。</Empty>}</div></section>{relations?.concepts.length ? <section><h2>相关概念</h2>{relations.concepts.map(row => <RelationLink key={row.id} href={`/theories/nodes/${row.slug}`} title={row.name} preview={preview} />)}</section> : null}</div>;
 }
 function RelationCards({ work, kind, preview }: { work: Work; kind: "curations" | "reading_paths"; preview: boolean }) {
   const rows = work.relations?.[kind] ?? [];

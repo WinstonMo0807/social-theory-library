@@ -15,16 +15,29 @@ export function formatSourceText(value: string, { joinSpacedLines = true }: { jo
       // OCR sometimes inserts an empty row after every printed line. Join only
       // an unfinished prose sentence; headings, lists, tables and paragraph
       // punctuation remain boundaries. This never changes source offsets.
+      // Some scans double-space every fixed-width line, even mid-clause.
+      // Require the neighbouring widths to agree before crossing a semicolon.
+      const columnBreak = /[；;]$/u.test(previousLine) && previousLine.length >= 22
+        && Math.abs(previousLine.length - next.length) <= 4
+        && Math.abs(previousLine.length - (lines[index - 3]?.trim().length ?? 0)) <= 4
+        && lines[index - 2]?.trim() === "";
+      // A bilingual credit can be broken inside its parenthesized original title.
+      const titleWrap = paragraph.startsWith("——") && /[（(][^）)]*[A-Za-z]$/.test(paragraph)
+        && /^[A-Za-z][^（(]*[）)]$/.test(next);
+      if (joinSpacedLines && titleWrap) continue;
       const continuation = joinSpacedLines && paragraph && previousLine.length >= 18 && next.length >= 1
         && /\p{Script=Han}/u.test(previousLine) && /\p{Script=Han}/u.test(next)
-        && !/[。！？.!?；;：:][”’」』）)]?\s*[①-⑳\d\[\]]*$/u.test(previousLine)
+        && (columnBreak || !/[。！？.!?；;：:][”’」』）)]?\s*[①-⑳\d\[\]]*$/u.test(previousLine))
         && !listItem.test(next) && !/^\s*(?:第[一二三四五六七八九十\d]+[章节篇]|\d+\s*$)/u.test(next)
         && !lines[index + 1]?.includes("\t") && !/^(?: {4}|\u3000{2})/.test(lines[index + 1] || "");
       if (continuation) continue;
       flush(); previousLine = ""; if (output.at(-1) !== "") output.push(""); continue;
     }
     // Lists and tab-separated text retain their line structure. No layout guessing.
-    if (listItem.test(line) || source.includes("\t") || /^\d+$/.test(line) || /^第[一二三四五六七八九十百\d]+[章节篇]/u.test(line)) { flush(); previousLine = ""; output.push(line); continue; }
+    const inlineNumber = /^[（(](\d+)[）)]/u.exec(line);
+    const inlineSequence = inlineNumber && /[；;]$/u.test(paragraph) &&
+      paragraph.includes("（" + (Number(inlineNumber[1]) - 1) + "）") && !listItem.test(paragraph);
+    if ((listItem.test(line) && !inlineSequence) || source.includes("\t") || /^\d+$/.test(line) || /^第[一二三四五六七八九十百\d]+[章节篇]/u.test(line)) { flush(); previousLine = ""; output.push(line); continue; }
     if (paragraph) {
       const joinWithoutSpace = /[\p{Script=Han}，。；：！？、（《「『\u00ad-]$/u.test(paragraph)
         || /^[\p{Script=Han}，。；：！？、）》」』]/u.test(line);

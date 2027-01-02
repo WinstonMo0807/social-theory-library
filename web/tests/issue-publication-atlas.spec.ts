@@ -30,18 +30,22 @@ async function setup(page:Page,options:{blocked?:boolean;failed?:boolean;media?:
     return route.fulfill({json:{count:0,next:null,previous:null,results:[]}});
   });
   await page.goto(`/admin/recommendations/issues/${issue}`);
-  await page.getByRole("button",{name:"发布检查",exact:true}).click();
-  await expect(page.getByRole("heading",{name:"真实预览与发布检查",exact:true})).toBeVisible();
+  await page.getByLabel("更多编辑操作").click();await page.getByRole("button",{name:"发布检查",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"预览与发布",exact:true})).toBeVisible();
+  const more=page.getByLabel("更多预览操作");
+  await more.click();
   await expect(page.getByRole("button",{name:"重新检查",exact:true})).toBeEnabled();
+  await more.click();
   return {commands,writes,mediaWrites,renditionWrites,value:()=>value};
 }
 
 test("publication blocker locates the exact preserved editor block",async({page})=>{
-  const state=await setup(page,{blocked:true});await expect(page.getByRole("button",{name:"修复1项后发布"})).toBeDisabled();await page.getByRole("button",{name:"定位",exact:true}).click();await expect(page.locator(`#editor-block-${block}`)).toHaveAttribute("data-selected","true");await expect(page.getByRole("textbox",{name:"内容",exact:true})).toHaveText("人工稿件保留");expect(state.commands).toHaveLength(0);
+  const state=await setup(page,{blocked:true});const blocked=page.getByRole("button",{name:"修复1项后发布"});
+  await expect(blocked.first()).toBeDisabled();await expect(blocked.last()).toBeDisabled();await page.getByRole("button",{name:"定位",exact:true}).click();await expect(page.locator(`#editor-block-${block}`)).toHaveAttribute("data-selected","true");await expect(page.getByRole("textbox",{name:"内容",exact:true})).toHaveText("人工稿件保留");expect(state.commands).toHaveLength(0);
 });
 
 test("reader preview uses a real version-bound iframe for desktop and mobile",async({page})=>{
-  const state=await setup(page);const frame=page.locator('iframe[title="已保存稿的真实页面预览"]');await expect(frame).toHaveAttribute("src",/frame=1&version=v1/);await expect(frame).toHaveAttribute("data-device","desktop");await page.getByRole("button",{name:"移动端",exact:true}).click();await expect(frame).toHaveAttribute("data-device","mobile");await expect(page.frameLocator('iframe[title="已保存稿的真实页面预览"]').getByRole("heading",{name:"隔离发布验收文章",exact:true})).toBeVisible();expect(state.commands).toHaveLength(0);
+  const state=await setup(page);const frame=page.locator('iframe[title="已保存稿件预览"]');await expect(frame).toHaveAttribute("src",/frame=1&version=v1/);await expect(frame).toHaveAttribute("data-device","desktop");await page.getByRole("button",{name:"移动端",exact:true}).click();await expect(frame).toHaveAttribute("data-device","mobile");await expect(page.frameLocator('iframe[title="已保存稿件预览"]').getByRole("heading",{name:"隔离发布验收文章",exact:true})).toBeVisible();expect(state.commands).toHaveLength(0);
 });
 
 test("publication requires explicit confirmation and refreshes when version id is unchanged",async({page})=>{
@@ -53,13 +57,14 @@ test("failed publish displays a result dialog and preserves the draft",async({pa
 });
 
 test("dirty changes remain editable and block publication until saved",async({page})=>{
-  const state=await setup(page);await page.getByRole("button",{name:"返回编辑",exact:true}).click();await page.getByRole("textbox",{name:"标题",exact:true}).fill("尚未保存的新标题");await page.getByRole("button",{name:"发布检查",exact:true}).click();await expect(page.getByRole("heading",{name:"您有未保存的修改"})).toBeVisible();await expect(page.getByRole("button",{name:"确认发布",exact:true})).toBeDisabled();await page.getByRole("button",{name:"保存草稿",exact:true}).first().click();await expect.poll(()=>state.writes.length).toBe(1);await expect(page.getByRole("heading",{name:"您有未保存的修改"})).toHaveCount(0);expect(state.commands).toHaveLength(0);
+  const state=await setup(page);await page.getByRole("button",{name:"文章编辑",exact:true}).click();await page.getByRole("textbox",{name:"标题",exact:true}).fill("尚未保存的新标题");await page.getByLabel("更多编辑操作").click();await page.getByRole("button",{name:"发布检查",exact:true}).click();await expect(page.getByRole("heading",{name:"您有未保存的修改"})).toBeVisible();await expect(page.getByRole("button",{name:"确认发布",exact:true})).toBeDisabled();await page.getByRole("button",{name:"保存草稿",exact:true}).first().click();await expect.poll(()=>state.writes.length).toBe(1);await expect(page.getByRole("heading",{name:"您有未保存的修改"})).toHaveCount(0);expect(state.commands).toHaveLength(0);
 });
 
 test("current image rights use metadata CAS and a new selection without publishing",async({page})=>{
   const state=await setup(page,{media:true});
-  await page.getByRole("button",{name:"返回编辑",exact:true}).click();
-  await page.getByRole("button",{name:"主图",exact:true}).click();
+  await page.getByRole("button",{name:"文章编辑",exact:true}).click();
+  await page.getByRole("button",{name:"文章设置",exact:true}).click();
+  await page.getByRole("button",{name:"主图与图片出处",exact:true}).click();
   await page.getByRole("button",{name:"编辑当前图片出处",exact:true}).click();
   const form=page.locator("form").filter({has:page.getByRole("button",{name:"保存资料并填入",exact:true})});
   await form.getByRole("textbox",{name:"使用许可",exact:true}).fill("仅供隔离验收的授权说明");
@@ -74,16 +79,16 @@ test("current image rights use metadata CAS and a new selection without publishi
 
 test("discarding unsaved publication changes requires an explicit choice and writes nothing",async({page})=>{
   const state=await setup(page);
-  await page.getByRole("button",{name:"返回编辑",exact:true}).click();
+  await page.getByRole("button",{name:"文章编辑",exact:true}).click();
   await page.getByRole("textbox",{name:"标题",exact:true}).fill("本次未保存标题");
-  await page.getByRole("button",{name:"发布检查",exact:true}).click();
+  await page.getByLabel("更多编辑操作").click();await page.getByRole("button",{name:"发布检查",exact:true}).click();
   await page.getByRole("button",{name:"放弃修改",exact:true}).click();
   await page.getByRole("dialog",{name:"放弃未保存修改"}).getByRole("button",{name:"保留修改",exact:true}).click();
   await expect(page.getByRole("heading",{name:"您有未保存的修改"})).toBeVisible();
   await page.getByRole("button",{name:"放弃修改",exact:true}).click();
   await page.getByRole("dialog",{name:"放弃未保存修改"}).getByRole("button",{name:"确认放弃",exact:true}).click();
   await expect(page.getByRole("heading",{name:"您有未保存的修改"})).toHaveCount(0);
-  await page.getByRole("button",{name:"返回编辑",exact:true}).click();
+  await page.getByRole("button",{name:"文章编辑",exact:true}).click();
   await expect(page.getByRole("textbox",{name:"标题",exact:true})).toHaveValue("隔离发布验收文章");
   expect(state.writes).toHaveLength(0);expect(state.commands).toHaveLength(0);
 });
@@ -94,7 +99,7 @@ for(const mismatch of [false,true])test(`article publish stays disabled for ${mi
   await expect(page.getByText("页面预览读取失败、账户或保存版本已变化。请重新检查后发布。",{exact:true})).toBeVisible();
   await page.evaluate(({issue})=>window.postMessage({type:"stl:issue-publication-preview",owner:"1",issueId:issue,version:"v1",state:"ready"},location.origin),{issue});
   await expect(page.getByRole("button",{name:"确认发布",exact:true})).toBeDisabled();
-  await page.getByRole("button",{name:"发布设置",exact:true}).click();
+  await page.getByRole("navigation",{name:"发布检查视图"}).getByRole("button",{name:/发布设置/}).click();
   await expect(page.getByRole("button",{name:"确认发布",exact:true})).toBeDisabled();
   expect(state.commands).toHaveLength(0);
 });

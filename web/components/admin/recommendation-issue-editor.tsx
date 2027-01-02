@@ -6,14 +6,21 @@ import { confirmAction } from "@/lib/ui-dialog";
 import { LoadingState } from "@/components/ui/loading-state";
 import { createRequestKey } from "../../lib/request-key";
 import Link from "next/link";
-import { Check, ChevronRight, MoreHorizontal } from "lucide-react";
+import { Check, Columns3, Maximize2, Minimize2, Image as ImageIcon, ArrowLeft, BookOpen, Eye, MoreHorizontal, PanelLeft, Settings2, X, Pencil, Feather, History } from "lucide-react";
+import { safeAdminHref } from "@/lib/admin-route-context";
+import { Drawer } from "@/components/ui/dialog";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiRequest, getServerSessionCredential } from "@/lib/api";
 import { DraftConflict } from "@/components/admin/curation/draft-conflict";
 import type { RecommendationIssue, IssueItem } from "@/lib/api/recommendation-issues.types";
 import { IssuePublicationReview, type IssuePublicationCheck } from "./curation/issue-publication-review";
-import { IssueBlockView } from "@/components/public/issue-block-view";
+import { IssueAtlas } from "./curation/issue-atlas";
+import { EditorialImage } from "@/components/public/editorial-directory";
+import { IssueProof } from "./curation/issue-proof";
+import { IssueNavigator } from "./curation/issue-navigator";
+import { insertRelative } from "./curation/issue-desk";
+import ui from "./curation/issue-desk.module.css";
 import { IssueHistory } from "./curation/issue-history";
 import { IssueCollaboration } from "./curation/issue-collaboration";
 import { IssueSuggestions } from "./curation/issue-suggestions";
@@ -26,7 +33,7 @@ import { EntityPicker } from "@/components/admin/forms/workflow-fields";
 import { useAdminSession, hasAdminCapability } from "@/lib/admin-session";
 import { ArticleMetadataFields, emptyArticleMetadata } from "./curation/article-metadata-fields";
 import { ArticleCommentReview } from "./curation/article-comment-review";
-import { ArticleBodyFields, blockNames, blockTitle } from "./curation/article-body-fields";
+import { ArticleBodyFields } from "./curation/article-body-fields";
 
 type EditionOption = { id: string; label?: string; publication?: { public_state?: string; catalog_revision_active?: boolean; publicly_visible?: boolean; editorial_state?: string } };
 
@@ -79,10 +86,11 @@ function IssueEditorSession({ issueId, fullPreview }: { issueId: string; fullPre
   const editor=useIssueDraft(issueId,user ? String(user.id) : "",false);
   const {draft,dirty,busy,initialError,message,conflict,update}=editor;
   const [active,setActive]=useState("body"),[selected,setSelected]=useState(0),[selectedBlock,setSelectedBlock]=useState(()=>params.get("block")||"");
-  const [pane,setPane]=useState("preview"),[mobile,setMobile]=useState("edit"),[history,setHistory]=useState(Boolean(historyRevision)),[suggestions,setSuggestions]=useState(false);
+  const [pane,setPane]=useState("edit"),[rail,setRail]=useState<boolean|null>(null),[history,setHistory]=useState(Boolean(historyRevision)),[suggestions,setSuggestions]=useState(false);
+  const [focus,setFocus]=useState(true);
   function closeHistory(){setHistory(false);setHistoryRevision("");}
   const [publicationReview,setPublicationReview]=useState(fullPreview);
-  const [materials,setMaterials]=useState(()=>params.get("tab")==="selection"),[assistantPending,setAssistantPending]=useState(false),[assistantReviewDirty,setAssistantReviewDirty]=useState(false);
+  const [materials,setMaterials]=useState(()=>params.get("tab")==="selection" && hasAdminCapability(user,"can_edit_metadata")),[assistantPending,setAssistantPending]=useState(false),[assistantReviewDirty,setAssistantReviewDirty]=useState(false);
   const [assistantRecoveryReady,setAssistantRecoveryReady]=useState(false);
   useEffect(()=>{
     let active=true;
@@ -93,7 +101,11 @@ function IssueEditorSession({ issueId, fullPreview }: { issueId: string; fullPre
     return()=>{active=false;};
   },[user,issueId]);
   const loaded=Boolean(draft);
-  useEffect(()=>{if(!loaded||!selectedBlock)return;const frame=requestAnimationFrame(()=>document.getElementById(`editor-block-${selectedBlock}`)?.scrollIntoView({block:"nearest"}));return()=>cancelAnimationFrame(frame);},[loaded,selectedBlock]);
+  useEffect(()=>{
+    if (!loaded || !selectedBlock || materials || publicationReview || pane==="atlas") return;
+    const frame=requestAnimationFrame(()=>document.getElementById((pane==="edit"?"editor-block-":"proof-block-")+selectedBlock)?.scrollIntoView({block:"nearest"}));
+    return ()=>cancelAnimationFrame(frame);
+  },[loaded,selectedBlock,materials,pane,publicationReview]);
   const canEdit=hasAdminCapability(user,"can_edit_metadata")&&!draft?.project_archived;
   if(!assistantRecoveryReady)return <LoadingState role="status">正在核对原助手操作…</LoadingState>;
   if (!draft) return <section className="admin-panel" aria-busy={!initialError}><p role={initialError ? "alert" : "status"}>{initialError || "正在读取本期草稿…"}</p>{initialError ? <button type="button" className="button secondary" onClick={editor.retryLoad}>重试读取</button> : null}<p><Link href="/admin/recommendations">返回策划项目与文章</Link></p></section>;
@@ -107,45 +119,156 @@ function IssueEditorSession({ issueId, fullPreview }: { issueId: string; fullPre
   }
   function moveItem(index: number, direction: number) { const items = [...draft!.items]; const destination = index + direction; if (destination < 0 || destination >= items.length) return; [items[index], items[destination]] = [items[destination], items[index]]; update({ items: items.map((item, position) => ({ ...item, position })) }); setSelected(destination); }
   async function leaveMaterials(){if(assistantPending)return false;if(assistantReviewDirty&&!(await confirmAction("尚有未采用的审阅修改，返回文章会放弃这些修改。是否继续？")))return false;setMaterials(false);return true;}
-  async function focusBlock(id:string) {if(editor.composing)return;if(materials&&!(await leaveMaterials()))return;setSelectedBlock(id);setActive("body");setMobile("edit");requestAnimationFrame(()=>document.getElementById(`editor-block-${id}`)?.scrollIntoView({block:"nearest",behavior:"auto"}));}
+  async function focusBlock(id:string) {if(editor.composing)return;if(materials&&!(await leaveMaterials()))return;setSelectedBlock(id);setActive("body");setPane("edit");setRailOnNarrow(false);requestAnimationFrame(()=>document.getElementById(`editor-block-${id}`)?.scrollIntoView({block:"nearest",behavior:"auto"}));}
   function locatePublication(row:IssuePublicationCheck) {
-    setPublicationReview(false);setActive(row.section);setMobile("edit");
+    setPublicationReview(false);setActive(["identity","items","cover","schedule"].includes(row.section)?row.section:"body");setPane("edit");
     if(row.block_id)focusBlock(row.block_id);
     if(row.item_id){const index=draft!.items.findIndex(item=>item.id===row.item_id);if(index>=0)setSelected(index);}
   }
   if(publicationReview)return <><IssuePublicationReview editor={editor} onLocate={locatePublication} onBack={()=>setPublicationReview(false)} onHistory={()=>setHistory(true)}/>{history?<IssueHistory issueId={issueId} initialRevision={historyRevision} request={editor.request} onClose={closeHistory} canRestore={canEdit&&!editor.disabled&&!dirty&&!conflict} onRestore={value=>{editor.restoreHistory(value);setPublicationReview(false);}}/>:null}</>;
-  const previewMode=mobile==="structure" ? "structure" : pane;
-  return <div className={styles.editor} data-editor-mode={materials?"selection":"article"} onCompositionStartCapture={()=>editor.setComposing(true)} onCompositionEndCapture={()=>editor.setComposing(false)}>
-    <nav className={styles.breadcrumb} aria-label="面包屑"><Link href="/admin/content">页面编排</Link><ChevronRight size={12}/><Link href="/admin/recommendations">专题编辑器</Link><ChevronRight size={12}/>{draft.project_id?<><Link href={`/admin/recommendations?project=${draft.project_id}`}>{draft.project_title||"所属项目"}</Link><span>›</span></>:null}<span>{draft.title}</span></nav>
-    {canEdit && user && !materials && !fullPreview && !publicationReview && !history && !conflict && !editor.disabled &&
-      <IssueCuratorCard focusBlock={id=>void focusBlock(id)} insertIntroduction={text=>{if((!text||!draft.introduction?.trim())&&!editor.composing)update({introduction:text});}} key={issueId} draft={draft} tab={active} owner={String(user.id)} dirty={dirty}
-        composing={editor.composing} changeBlock={(id,previous,next)=>{
-          if(editor.composing||editor.disabled||!draft.body_blocks.some(b=>b.id===id&&b===previous))return;
-          update({body_blocks:draft.body_blocks.map(b=>b===previous?next:b)});
-        }}
-        allowWeb={hasAdminCapability(user,"can_run_enrichment")}
-        onNavigate={tab=>{if(editor.composing)return;if(tab==="selection")setMaterials(true);else{setActive(tab);setMobile("edit");}}} />}
+  const back = safeAdminHref(params.get("return_to"),draft.project_id?"/admin/recommendations?project="+draft.project_id:"/admin/recommendations?view=legacy");
+  const locked = assistantPending || editor.disabled || editor.composing || conflict;
+  const settings = [["identity","文章信息与署名"],["cover","主图与图片出处"],["items","相关材料"],["schedule","展示与发布"]];
+  const section = draft.body_blocks.find(row=>row.id===selectedBlock);
+  const length = draft.body_blocks.reduce((sum,b)=>sum+Array.from(b.text.replace(/\s/g,"")).length,0);
+  function setRailOnNarrow(open:boolean){
+    if((document.getElementById("issue-writing-surface")?.clientWidth ?? window.innerWidth) < 840)setRail(open);
+  }
+  function switchView(mode:string) {
+    if (editor.composing) return;
+    setRailOnNarrow(false);
+    setPane(mode);
+    if (mode==="atlas" || (pane==="atlas"&&!selectedBlock)) window.scrollTo({top:0,behavior:"instant"});
+  }
+  function selectMaterials() {
+    if(!canEdit || locked)return;
+    setSuggestions(false);
+    setMaterials(true);
+    window.scrollTo({top:0});
+  }
+  function closeSettings(){if(!editor.composing)setActive("body");}
+  function saveDraft(){if(canEdit && !locked && dirty)void editor.save();}
+  return <div className={styles.editor+" "+ui.desk} data-focus={focus||undefined} data-editor-mode={materials?"selection":"article"}
+    onCompositionStartCapture={()=>editor.setComposing(true)} onCompositionEndCapture={()=>editor.setComposing(false)}
+    onKeyDownCapture={e=>{
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s" && !e.nativeEvent.isComposing){
+        e.preventDefault();saveDraft();
+      }
+    }}>
+    <header className={ui.bar}>
+      <div className={ui.identity}>
+        <Link href={back} aria-label="返回策划项目与文章" title="返回策划项目与文章"><ArrowLeft size={18}/></Link>
+        <h1>{materials?"策划选材与智能助手":"特别策划"}</h1>
+        {!materials&&draft.issue_label?<span className={ui.edition}>{draft.issue_label.replace(/^特别策划\s*(?=第)/,"")}</span>:null}
+        <span role="status" className={ui.state} data-dirty={dirty || undefined}>
+          {!busy&&!dirty&&!editor.pending&&!editor.recovery?<Check size={14}/>:null}
+          {busy?"正在处理…":editor.pending?"保存待核对":editor.recovery?"待恢复":dirty?"未保存":"已保存"}
+          {!dirty&&!busy&&editor.saved?.saved_at?<time dateTime={editor.saved.saved_at}>{new Date(editor.saved.saved_at).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit",hour12:false})}</time>:null}
+        </span>
+      </div>
+      <div className={ui.actions}>
+        <button type="button" className={ui.zen} aria-label={focus?"显示管理导航":"专注编辑"} title={focus?"显示管理导航":"专注编辑"} aria-pressed={focus} onClick={()=>setFocus(!focus)}>
+          {focus?<Minimize2 size={17}/>:<Maximize2 size={17}/>}
+        </button>
+        {canEdit?<button type="button" aria-label="保存" title="保存草稿 (⌘ S / Ctrl S)" disabled={locked||!dirty} onClick={saveDraft}>保存</button>:null}
+        {materials?<button className={ui.primary} type="button" disabled={assistantPending||editor.composing} onClick={()=>leaveMaterials()}>继续编辑</button>:<>
+          <button className={ui.settingsAction} type="button" aria-label="文章设置" title="文章设置" onClick={()=>setActive("identity")} disabled={editor.composing}><Settings2 size={16}/><span>设置</span></button>
+          <button type="button" className={ui.proofAction} disabled={editor.composing} onClick={()=>switchView(pane==="preview"?"edit":"preview")}>{pane!=="preview"?<><Eye size={16}/>预览</>:<><Pencil size={15}/>继续编辑</>}</button>
+          {canPublish?<button className={ui.primary} type="button" aria-label="发布" title="先检查已保存版本" disabled={locked||dirty||!draft.has_unpublished_changes||(!draft.items.length&&!draft.body_blocks.length)} onClick={()=>setPublicationReview(true)}>发布</button>:null}
+        </>}
+        <details data-action-menu className={styles.more+" "+ui.menu}>
+          <summary aria-label="更多编辑操作"><MoreHorizontal size={19}/></summary>
+          <div data-menu-panel>
+            <button type="button" disabled={locked} onClick={async()=>{if(await leaveMaterials())setPublicationReview(true);}}>发布检查</button>
+            <button type="button" className={ui.mobileSuggestion} onClick={()=>setFocus(!focus)}>{focus?"显示管理导航":"专注编辑"}</button>
+            {settings.map(([id,name])=><button type="button" key={id} disabled={editor.composing||assistantPending} onClick={async()=>{if(await leaveMaterials())setActive(id);}}>{name}</button>)}
+            {canEdit&&!materials?<button type="button" className={ui.mobileSuggestion} disabled={locked} onClick={()=>setSuggestions(true)}>智能材料建议</button>:null}
+            <button type="button" disabled={editor.composing} onClick={()=>setHistory(true)}>版本历史</button>
+            <button type="button" disabled={locked} onClick={()=>void editor.recheck()}>重新核对来源</button>
+            <a href={"/admin/recommendations/issues/"+issueId+"/preview"} target="_blank" rel="noopener">已保存稿预览 ↗</a>
+            {canEdit?<label><input type="checkbox" checked={editor.autosave} onChange={event=>editor.setAutosave(event.target.checked)}/>停笔 10 秒后自动保存</label>:null}
+            <small>未保存的输入仅暂存于本标签页。</small>
+          </div>
+        </details>
+      </div>
+    </header>
     {draft.project_archived?<p className={styles.notice}>所属项目已归档，文章和公开版本保留。请先由项目负责人恢复后再编辑或发布。</p>:null}
-    <header className={styles.heading}><div><h1><span className={styles.desktopTitle}>{materials?"策划选材与智能助手":"文章编辑"}</span><span className={styles.mobileTitle}>{materials?"策划选材与智能助手":draft.title||"文章编辑"}</span></h1><p>{materials?"基于馆藏资料，为当前稿件寻找证据、提供结构建议与修改思路。":"将策划叙事与原文、人物、概念与路径组织成文章。"}</p></div><div className={styles.actions}><span role="status" data-status={busy||editor.pending?"pending":dirty?"dirty":"saved"}>{!busy&&!editor.pending&&!dirty?<Check size={14}/>:<i/>}{busy ? "正在处理…" : editor.pending ? "保存结果待核对" : dirty ? "未保存" : "草稿已保存"}{editor.saved?.saved_at?<small><time dateTime={editor.saved.saved_at}>{new Date(editor.saved.saved_at).toLocaleString("zh-CN",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})}</time></small>:null}</span>{!materials?<button type="button" disabled={assistantPending||editor.composing} onClick={async ()=>{if((await leaveMaterials())){setPane("preview");setMobile("preview");}}}>预览</button>:null}{canEdit&&(materials||dirty||editor.pending)?<button type="button" className={styles.publish} disabled={assistantPending || editor.disabled || editor.composing || conflict || !dirty} onClick={()=>void editor.save()}>{materials?"保存":"保存草稿"}</button>:null}{canPublish&&!materials&&!dirty&&!editor.pending?<button type="button" className={styles.publish} disabled={assistantPending || editor.disabled || editor.composing || conflict || dirty || !draft.has_unpublished_changes || (!draft.items.length&&!draft.body_blocks.length)} onClick={async ()=>{if((await leaveMaterials()))setPublicationReview(true);}}>发布</button>:null}{materials?<button type="button" className={styles.publish} disabled={assistantPending||editor.composing} onClick={()=>leaveMaterials()}>继续编辑</button>:null}<details data-action-menu className={styles.more}><summary aria-label="更多编辑操作"><MoreHorizontal size={19}/></summary><div data-menu-panel><button type="button" disabled={assistantPending||editor.disabled||editor.composing} onClick={async ()=>{if((await leaveMaterials()))setPublicationReview(true);}}>发布检查</button><button type="button" disabled={editor.composing} onClick={async ()=>{if((await leaveMaterials())){setActive("identity");setMobile("edit");}}}>文章信息与署名</button><button type="button" disabled={editor.composing} onClick={async ()=>{if((await leaveMaterials())){setActive("cover");setMobile("edit");}}}>主图与图片出处</button><button type="button" disabled={editor.composing} onClick={async ()=>{if((await leaveMaterials())){setActive("items");setMobile("edit");}}}>相关材料</button><button type="button" disabled={editor.composing} onClick={async ()=>{if((await leaveMaterials())){setActive("schedule");setMobile("edit");}}}>展示与发布</button><button type="button" disabled={editor.composing} onClick={()=>setHistory(true)}>版本历史</button>{canEdit?<button type="button" disabled={editor.composing} onClick={()=>setSuggestions(value=>!value)}>智能材料建议</button>:null}<button type="button" disabled={assistantPending || editor.disabled || editor.composing} onClick={()=>void editor.recheck()}>重新核对来源</button><a href={`/admin/recommendations/issues/${issueId}/preview`} target="_blank" rel="noopener">打开已保存草稿预览 ↗</a>{canEdit?<label><input type="checkbox" checked={editor.autosave} onChange={event=>editor.setAutosave(event.target.checked)}/>停止输入 10 秒后保存草稿</label>:null}<small>本标签页暂存未保存输入，退出登录时清除。</small></div></details></div></header>
     {message?<p className={styles.notice} role="status">{message}</p>:null}
     {editor.storageError?<p className={styles.warning} role="alert">浏览器未能保留断线草稿，请勿刷新或关闭本页，恢复连接后手动保存。</p>:null}
     {editor.recovery?<section className={styles.warning}><h2>本标签页有尚未确认的输入</h2><p>记录于 {new Date(editor.recovery.at).toLocaleString("zh-CN")}。恢复后先核对来源与保存结果。</p><button type="button" onClick={editor.recoverLocal}>恢复本标签页输入</button><button type="button" onClick={editor.discardRecovery}>舍弃暂存，使用已保存版本</button></section>:null}
-    {editor.pending&&!busy?<section className={styles.warning}><p>这次保存结果尚未确认。请先查询；重试会沿用原保存编号与原内容。</p><button type="button" onClick={()=>void editor.lookup()}>查询保存结果</button><button type="button" onClick={()=>void editor.save(false,true)}>重试原保存</button></section>:null}
+    {editor.pending&&!busy?<section className={styles.warning}><p>这次保存结果尚未确认。请先查询；重试会沿用原保存编号与原内容。</p><button type="button" onClick={()=>void editor.lookup()}>查回保存结果</button><button type="button" onClick={()=>void editor.save(false,true)}>重试原保存</button></section>:null}
     {conflict?<DraftConflict endpoint={`/catalog/admin/recommendation-issues/${issueId}/`} local={draft} loadRemote={()=>editor.request<IssueDraft>(`/catalog/admin/recommendation-issues/${issueId}/`)} onUseRemote={editor.useRemote} onKeepLocal={editor.keepLocal}/>:null}
     {draft.body_source_problems?.length?<section className={styles.warning} aria-label="待处理来源"><strong>{draft.body_source_problems.length} 个来源尚不满足公开条件</strong>{draft.body_source_problems.map((problem,index)=><p key={problem.block_id || index}>{problem.detail}<button type="button" onClick={()=>focusBlock(problem.block_id || "")}>定位区块</button></p>)}</section>:null}
-    {materials&&hasAdminCapability(user,"can_edit_metadata")?<IssueSelectionWorkbench draft={draft} owner={String(user!.id)} dirty={dirty} disabled={editor.disabled||conflict||!canEdit} pending={assistantPending} request={editor.request} auxiliary={editor.auxiliary} onApplied={editor.refreshAfterAssistance} onChange={update} onClose={()=>{leaveMaterials();}} onPending={setAssistantPending} onReviewDirty={setAssistantReviewDirty}/>:<><nav className={styles.mobileTabs} aria-label="编辑器视图">{[["edit","编辑"],["preview","预览"],["structure","结构"]].map(([id,label])=><button type="button" key={id} disabled={editor.composing} aria-pressed={mobile===id} onClick={()=>{setMobile(id);if(id!=="edit")setPane(id);}}>{label}</button>)}</nav>
-    <div className={styles.workspace} data-mobile={mobile}><section className={styles.editPane} aria-label="编辑文章"><nav className={styles.editorTabs} data-section={active} aria-label="文章设置">{[["body","文章正文"],["identity","文章信息"],["cover","主图"],["items","相关材料"],["schedule","展示与发布"]].map(([id,label])=><button type="button" key={id} disabled={editor.composing} aria-pressed={active===id} onClick={()=>setActive(id)}>{label}</button>)}</nav>
-    <fieldset disabled={editor.disabled || !canEdit}>
-      {active==="body"?<><section className={styles.articleInfo}><h2>文章信息</h2>{field("title","标题")}<label>导语<textarea rows={4} maxLength={3000} value={draft.introduction} onChange={event=>update({introduction:event.target.value})}/><small className={styles.inputCount}>{draft.introduction.length} / 3000</small></label></section><ArticleBodyFields composing={editor.composing} disabled={editor.disabled || !canEdit} onComposition={editor.setComposing} issueId={issueId} blocks={draft.body_blocks} selected={selectedBlock} onSelect={setSelectedBlock} protectedHeadings={draft.items.map(item=>item.section_id || "").filter(Boolean)} onChange={body_blocks=>update({body_blocks})}/></>:null}
+    {materials&&hasAdminCapability(user,"can_edit_metadata")?<IssueSelectionWorkbench draft={draft} after={section?.id} onInserted={setSelectedBlock} owner={String(user!.id)} dirty={dirty} disabled={editor.disabled||conflict||!canEdit} pending={assistantPending} request={editor.request} auxiliary={editor.auxiliary} onApplied={editor.refreshAfterAssistance} onChange={update} onClose={()=>{leaveMaterials();}} onPending={setAssistantPending} onReviewDirty={setAssistantReviewDirty}/>:<>
+      <div id="issue-writing-surface" className={ui.surface} data-view={pane} data-rail={rail??undefined}>
+        <nav className={ui.tools} aria-label="编辑器视图">
+          <button type="button" aria-label="结构" title="目录与出处" disabled={editor.composing} onClick={()=>{
+            if (pane==="atlas") {setPane("edit");setRail(true);return;}
+            const shown=Boolean(document.getElementById("issue-rail")?.getClientRects().length);
+            setRail(!shown);
+          }}><PanelLeft size={16}/><span>结构</span></button>
+          <button type="button" className={ui.mobileOnly} disabled={editor.composing} aria-pressed={pane==="edit"} onClick={()=>switchView("edit")}>编辑</button>
+          <button type="button" className={ui.mobileOnly} disabled={editor.composing} aria-pressed={pane==="preview"} onClick={()=>switchView("preview")}>预览</button>
+          <button type="button" className={ui.atlasAction} aria-label="全篇编排" aria-pressed={pane==="atlas"} disabled={editor.composing}
+            onClick={()=>switchView(pane==="atlas"?"edit":"atlas")}><Columns3 size={16}/>全篇编排</button>
+          {canEdit?<button type="button" disabled={locked} onClick={selectMaterials} aria-label="策划选材与智能助手"><BookOpen size={16}/>选材</button>:null}
+          {canEdit?<button type="button" aria-label="智能材料建议" className={ui.extended} disabled={locked} onClick={()=>setSuggestions(true)}><Feather size={15}/>材料建议</button>:null}
+          {canEdit && user && !materials && !fullPreview && !publicationReview && !history && !conflict && !editor.disabled &&
+            <IssueCuratorCard focusBlock={id=>void focusBlock(id)} insertIntroduction={text=>{if((!text||!draft.introduction?.trim())&&!editor.composing)update({introduction:text});}} key={issueId} draft={draft} tab={active} owner={String(user.id)} dirty={dirty}
+              composing={editor.composing} changeBlock={(id,previous,next)=>{
+                if(editor.composing||editor.disabled||!draft.body_blocks.some(b=>b.id===id&&b===previous))return;
+                update({body_blocks:draft.body_blocks.map(b=>b===previous?next:b)});
+              }}
+              allowWeb={hasAdminCapability(user,"can_run_enrichment")}
+              onNavigate={tab=>{if(editor.composing)return;if(tab==="selection")selectMaterials();else{setActive(tab);setPane("edit");}}} />}
+          <span className={ui.stats}>{length.toLocaleString("zh-CN")} 字符　{draft.body_blocks.length} 段</span>
+          <button type="button" className={ui.extended} disabled={editor.composing} onClick={()=>setHistory(true)}><History size={15}/>修订</button>
+        </nav>
+        {pane==="atlas"?<IssueAtlas blocks={draft.body_blocks} title={draft.title} current={selectedBlock}
+          locked={!canEdit||locked} onSelect={focusBlock} onClose={()=>switchView("edit")} onChange={body_blocks=>update({body_blocks})}/>:null}
+        <div className={ui.layout}>
+          <aside className={ui.rail} id="issue-rail">
+            <IssueNavigator blocks={draft.body_blocks} current={selectedBlock} disabled={editor.composing} onLocate={focusBlock} onOverview={()=>switchView("atlas")} view={pane}
+              onStart={()=>{switchView("edit");setSelectedBlock("");requestAnimationFrame(()=>document.getElementById("desk-title")?.focus());}}/>
+          </aside>
+          {pane==="atlas"?null:pane==="preview"?<IssueProof issue={previewDraft} onEdit={focusBlock}/>:<section className={ui.manuscript} aria-label="编辑文章">
+            <fieldset disabled={editor.disabled||!canEdit}>
+              {draft.cover_url?<button type="button" className={ui.cover} aria-label="编辑文章封面" disabled={editor.composing} onClick={()=>setActive("cover")}>
+                <EditorialImage src={draft.cover_url} className={ui.hero} loading="eager"/>
+                <span><ImageIcon size={14}/>编辑封面</span>
+              </button>:null}
+              <div className={ui.lead}>
+                <textarea rows={1} className={ui.title} id="desk-title" aria-label="标题" placeholder="文章标题" value={draft.title} onChange={e=>update({title:e.target.value.replace(/[\r\n]+/g," ")})} />
+                <button type="button" className={ui.author} onClick={()=>setActive("identity")} disabled={editor.composing}>
+                  {draft.public_byline || "填写署名"}<Pencil size={12}/>
+                </button>
+                <textarea className={ui.abstract} rows={3} aria-label="导语" placeholder="书写导语" maxLength={3000} value={draft.introduction} onChange={e=>update({introduction:e.target.value})}/>
+                <small>{draft.introduction.length} / 3000</small>
+              </div>
+              <ArticleBodyFields composing={editor.composing} disabled={editor.disabled || !canEdit} onComposition={editor.setComposing} issueId={issueId} blocks={draft.body_blocks} selected={selectedBlock} onSelect={setSelectedBlock} protectedHeadings={draft.items.map(item=>item.section_id || "").filter(Boolean)} onChange={body_blocks=>update({body_blocks})}/>
+            </fieldset>
+          </section>}
+        </div>
+      </div>
+      {active!=="body"?<Drawer className={ui.settings} open onRequestClose={closeSettings} aria-label="文章设置">
+        <header><h2>文章设置</h2><button type="button" aria-label="返回正文" onClick={closeSettings}><X size={18}/></button></header>
+        <nav className={ui.settingTabs} aria-label="文章栏目">{settings.map(([id,name])=><button type="button" key={id} aria-pressed={active===id} onClick={()=>setActive(id)} disabled={editor.composing}>{name}</button>)}</nav>
+        <div className={styles.editPane}><fieldset disabled={editor.disabled || !canEdit}>
       {active === "identity" ? <>{field("issue_label", "期名或期号")}{field("title", "本期标题")}{field("slug", "固定链接名称（创建后保留）")}{field("public_byline", "公开署名")}<label>简短导语<textarea rows={5} value={draft.introduction} onChange={event => update({ introduction: event.target.value })} /></label></> : null}
       {active === "identity" ? <ArticleMetadataFields owner={Number(user!.id)} value={draft.article_metadata} onChange={article_metadata => update({ article_metadata })} onPortrait={(id, url) => update({article_metadata: {...emptyArticleMetadata, ...draft.article_metadata, curator_portrait_id:id, curator_account_id:null}, curator:{...previewDraft.curator!,portrait_url:url}})} /> : null}
       {active === "cover" ? <><InlineMediaPicker selectedRenditionId={draft.cover_rendition_id} onSelect={(id, url) => update({ cover_rendition_id: id, cover_url: url })} />{draft.cover_url ? <button className="button secondary" onClick={() => update({ cover_url: "", cover_rendition_id: null })}>移除本期主图</button> : null}</> : null}
       {active === "items" ? <><nav className="issue-item-selector" aria-label="选择推荐项">{draft.items.map((item, index) => <div key={item.id || index}><button type="button" aria-current={selected === index ? "true" : undefined} onClick={() => setSelected(index)}>{index + 1}. {item.title || "未填写题名"}</button><button aria-label="向前移动推荐项" disabled={index === 0} onClick={() => moveItem(index, -1)}>↑</button><button aria-label="向后移动推荐项" disabled={index === draft.items.length - 1} onClick={() => moveItem(index, 1)}>↓</button></div>)}</nav><button className="button secondary" onClick={() => { setSelected(draft.items.length); update({ items: [...draft.items, { id: createRequestKey(), kind: "planned", title: "", authors: "", version_note: "", isbn: "", doi: "", note: "", position: draft.items.length }] }); }}>添加推荐项</button>{draft.items[selected] ? <label>展项所属分组<select data-stl-select value={draft.items[selected].section_id || ""} onChange={event => update({items:draft.items.map((row,index) => index === selected ? {...row,section_id:event.target.value} : row)})}><option value="">独立推荐 / 未分组展项</option>{draft.body_blocks.filter(row => row.id && (row.type === "heading" || row.type === "analysis" && row.style === "heading")).map(row => <option key={row.id} value={row.id}>{row.text || "未命名分组"}</option>)}</select></label> : null}{draft.items[selected] ? <ItemFields onLink={linkItem} canLink={!dirty && !busy} key={draft.items[selected].id || `new-${selected}`} item={draft.items[selected]} change={item => update({ items: draft.items.map((row, i) => i === selected ? item : row) })} remove={() => { update({ items: draft.items.filter((_, i) => i !== selected).map((item, position) => ({ ...item, position })) }); setSelected(Math.max(0, selected - 1)); }} /> : null}</> : null}
       {active === "schedule" ? <><label>开始展示的日期时间<input type="datetime-local" value={draft.display_from ? localDate(draft.display_from) : ""} onChange={event => update({ display_from: event.target.value ? new Date(event.target.value).toISOString() : null })} /></label><p>留空表示确认发布后开始展示。未发布草稿不会因到期自动公开；没有新一期时保留最近的已发布一期。</p><p>{draft.has_unpublished_changes ? "存在待发布修改" : draft.published_at ? "已有正式版本" : "尚未发布"}</p></> : null}
-    </fieldset></section><aside className={styles.previewPane} aria-label="文章预览与结构"><nav className={styles.previewTabs} aria-label="预览方式"><button type="button" disabled={editor.composing} aria-pressed={previewMode==="preview"} onClick={()=>{setPane("preview");if(mobile!=="edit")setMobile("preview");}}>文章预览</button><button type="button" disabled={editor.composing} aria-pressed={previewMode==="structure"} onClick={()=>{setPane("structure");if(mobile!=="edit")setMobile("structure");}}>结构视图</button></nav>
-    {previewMode==="structure"?<nav className={styles.structure} aria-label="正文结构定位"><h2>正文结构</h2>{draft.body_blocks.length?<ol>{draft.body_blocks.map((block,index)=><li key={block.id || index}><button type="button" aria-current={selectedBlock===block.id?"true":undefined} onClick={()=>focusBlock(block.id || String(index))}><span>{index+1}. {blockNames[block.type]}</span><strong>{blockTitle(block)}</strong></button></li>)}</ol>:<p>插入内容块后在这里查看顺序。</p>}</nav>:<article className={styles.articlePreview}><h2>{draft.title || "文章标题待填写"}</h2>{draft.introduction?<p>{draft.introduction}</p>:null}{draft.cover_url?<img src={draft.cover_url} alt="文章主图"/>:null}{draft.body_blocks.map((block,index)=><section key={block.id || index} className={styles.previewBlock} data-selected={selectedBlock===block.id || undefined}><button type="button" className={styles.editBlock} onClick={()=>focusBlock(block.id || String(index))}>编辑第 {index+1} 块</button><IssueBlockView block={block}/></section>)}{draft.items.length?<section><h3>相关材料</h3>{draft.items.map((item,index)=><div key={item.id || index}><h4>{index+1}. {item.title || "题名待填写"}</h4><p>{item.authors}</p><p>{item.note}</p></div>)}</section>:null}{!draft.body_blocks.length&&!draft.items.length?<p className={styles.empty}>文章内容将在这里同步预览。</p>:null}</article>}</aside></div></>}
-    {canEdit?<div className={styles.supportActions}><button type="button" disabled={assistantPending||editor.disabled||conflict||editor.composing} onClick={()=>setMaterials(true)}>策划选材与智能助手</button><button type="button" disabled={assistantPending||editor.composing} aria-expanded={suggestions} onClick={()=>setSuggestions(value=>!value)}>智能材料建议</button></div>:null}
-    {suggestions&&canEdit?<IssueSuggestions issueId={issueId} version={draft.edit_version} blocks={draft.body_blocks} disabled={assistantPending||editor.disabled||conflict||editor.composing} request={editor.request} onClose={()=>setSuggestions(false)} onInsert={block=>{update({body_blocks:[...draft.body_blocks,block]});if(!materials)focusBlock(block.id!);}}/>:null}
+        </fieldset></div>
+        <div className={ui.drawerEnd}>{canEdit?<button type="button" disabled={locked || !dirty} onClick={saveDraft}>保存草稿</button>:null}<button type="button" className={ui.primary} disabled={editor.composing} onClick={closeSettings}>回到正文</button></div>
+      </Drawer>:null}
+      {suggestions&&canEdit?<Drawer open className={ui.settings} aria-label="材料建议" onRequestClose={()=>setSuggestions(false)}>
+        <IssueSuggestions issueId={issueId} version={draft.edit_version} blocks={draft.body_blocks} disabled={locked||draft.body_blocks.length>=150} request={editor.request} onClose={()=>setSuggestions(false)} onInsert={block=>{
+          const body_blocks=insertRelative(draft.body_blocks,block,section?.id);
+          if(body_blocks){update({body_blocks});setSuggestions(false);void focusBlock(block.id!);}
+        }}/>
+      </Drawer>:null}
+    </>}
     <IssueCollaboration issueId={issueId} version={draft.edit_version} editing={canEdit&&dirty} request={editor.request} onHistory={()=>{if(!editor.composing)setHistory(true);}}/>
     {history?<IssueHistory issueId={issueId} initialRevision={historyRevision} request={editor.request} onClose={closeHistory} canRestore={canEdit&&!assistantPending&&!editor.disabled&&!dirty&&!conflict} onRestore={editor.restoreHistory}/>:null}
     {canPublish && user ? <ArticleCommentReview key={String(user.id)} issueId={issueId} owner={String(user.id)} /> : null}

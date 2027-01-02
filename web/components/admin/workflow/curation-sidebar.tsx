@@ -31,9 +31,9 @@ function present(value: unknown) {
 }
 function inside(value: number, max: number) { return Math.min(Math.max(0,value),Math.max(0,max)); }
 
-export function CurationSidebar({general=false,startClosed=false,step,stepLabel,issues,formContext,dirty,onNavigate,pageAdvice,localContent,children,pendingFills,undoFill,intakeTools,manualTools}:{
+export function CurationSidebar({general=false,startClosed=false,launcher,step,stepLabel,issues,formContext,dirty,onNavigate,pageAdvice,localContent,children,pendingFills,undoFill,intakeTools,manualTools}:{
   intakeTools?: ReactNode; manualTools?:ReactNode;
-  general?:boolean; startClosed?:boolean; pendingFills?:string[]; undoFill?:(field:string)=>void;
+  general?:boolean; startClosed?:boolean; launcher?: ReactNode; pendingFills?:string[]; undoFill?:(field:string)=>void;
   step:WorkflowStepKey | "manual";onNavigate:(step:WorkflowStepKey, field?:string)=>void;stepLabel:string;issues:string[];formContext:Record<string,unknown>;dirty:boolean;localContent?:ReactNode;children:ReactNode;pageAdvice?:{label:string;reason:string;action?:string;run?:()=>void;fieldLabel?:string;allowWeb?:boolean;scope?:string};
 }) {
   const user = useAdminSession();
@@ -46,6 +46,7 @@ export function CurationSidebar({general=false,startClosed=false,step,stepLabel,
   },[general,register,admin]);
   const workspace = useMaterialWorkspace();
   const [mounted,setMounted] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [open,setOpen] = useState(!general&&!startClosed);
   const [expanded,setExpanded] = useState(false);
   const [focused,setFocused] = useState<{key:string} | null>(null);
@@ -139,7 +140,8 @@ export function CurationSidebar({general=false,startClosed=false,step,stepLabel,
   function collapse() {
     if (!leaveField()) return;
     setOpen(false);setExpanded(false);setWeb(false);setQuery("");setFocused(null);initialized.current="";
-    toggle.current?.focus();
+    if (launcher) requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));
+    else toggle.current?.focus();
   }
   useEffect(()=>{
     if (previousStep.current !== scope) {
@@ -183,6 +185,11 @@ export function CurationSidebar({general=false,startClosed=false,step,stepLabel,
   }
 
   if (!mounted || !workspace || !admin || !user) return null;
+  if (launcher && !open) return <button ref={trigger} type="button" aria-label="打开 STL Intelligent" onClick={()=>{
+    setOpen(true);
+    if(general&&!intakeTools)setExpanded(true);
+    requestAnimationFrame(()=>toggle.current?.focus({preventScroll:true}));
+  }}>{launcher}</button>;
   return createPortal(<div className={styles.frame} ref={frame}>
       <div className={styles.panel} ref={panel} style={{left:position.x,top:position.y}} data-compact={Boolean(intakeTools)&&!expanded||undefined} data-open={open || undefined} data-expanded={expanded || undefined}
         onKeyDown={event=>{if(event.key==="Escape" && open && !event.defaultPrevented){event.stopPropagation();collapse();}}}>

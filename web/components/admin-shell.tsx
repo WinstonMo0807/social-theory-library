@@ -2,6 +2,7 @@
 
 
 import { LoadingState } from "@/components/ui/loading-state";
+import curationUi from "./admin/curation/issue-header.module.css";
 import { SelfAccountAvatar } from "./account-avatar";
 
 import { NavigationLink as Link } from "./navigation-link";
@@ -103,7 +104,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const filesRoute = /^\/admin\/library\/works\/[^/]+\/files$/.test(pathname);
   const mediaRoute = pathname === "/admin/media";
   const articleRoute = /^\/admin\/recommendations\/issues\/[^/]+(?:\/preview)?$/.test(pathname);
-  const curationRoute = pathname === "/admin/recommendations" && !["home","legacy"].includes(searchParams.get("view")||"");
+  const curationRoute = pathname === "/admin/recommendations" && searchParams.get("view")!=="home";
+  const [assistantSlot,setAssistantSlot]=useState<HTMLSpanElement|null>(null);
   const placementRoute = pathname === "/admin/content" || pathname.startsWith("/admin/content/");
   const homeEditingRoute = ["/admin/about", "/admin/welcome"].includes(pathname);
   const recoveryRoute = pathname === "/admin/recycle";
@@ -252,7 +254,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <button ref={closeButtonRef} className="admin-mobile-close" type="button" aria-label="关闭后台菜单" onClick={closeNavigation}><X size={19} /></button>
         <nav aria-label="管理工作区">
           {navigationGroups.map(group => <section className="stl4-nav-group" key={group.label} aria-label={group.label}><h2>{group.label}</h2>{group.entries.map(entry => {
-            const active = (articleRoute || scholarRoute || timelineRoute || pathRoute ? "/admin/content" : ocrRoute || outlineRoute || mappingRoute || indexRoute ? "/admin/processing" : navigationHref(pathname)) === entry.href;
+            const active = (scholarRoute || timelineRoute || pathRoute ? "/admin/content" : ocrRoute || outlineRoute || mappingRoute || indexRoute ? "/admin/processing" : navigationHref(pathname)) === entry.href;
             const allowed = canViewRoute(entry.href);
             return <div className="admin-nav-section" key={entry.href}>
               {allowed ? <Link className={`admin-nav-primary ${active ? "active" : ""}`} aria-current={active ? "page" : undefined} href={entry.href} prefetch={false} onClick={closeNavigation}><entry.Icon size={17} /><span>{entry.title}</span>{active && entry.children.length && !peopleRoute && !scholarRoute && !conceptRoute && !topicRoute && !timelineRoute && !pathRoute && !servicesRoute && !storageRoute && !recoveryRoute && !homeEditingRoute ? <ChevronDown size={13} /> : null}</Link> : <span className="stl4-nav-locked" aria-disabled="true"><entry.Icon size={17} /><span>{entry.title}</span><LockKeyhole size={12} /></span>}
@@ -280,10 +282,11 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <button className="stl4-search-submit" type="submit">搜索</button>
           </form>
           {!compactWorkHeader ? <AdminWorkNotices key={String(user.id)} /> : null}
+          {curationRoute?<span ref={setAssistantSlot} className={curationUi.launcher}/>:null}
           <ThemeToggle />
           <details data-action-menu className="stl4-admin-account" onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}><summary aria-label="账户菜单"><SelfAccountAvatar owner={String(user.id)} name={user.display_name} /><ChevronDown size={13} /></summary><div data-menu-panel><strong>{user.display_name}</strong><small>{user.role === "admin" ? "管理员" : "编辑"}</small>{compactWorkHeader || manualRoute ? <><Link href="/admin/search">搜索工作与资料</Link><Link href="/admin/review">待办与复核</Link><span className={manualRoute ? "stl4-manual-account-notices" : undefined}><AdminWorkNotices key={String(user.id)} /></span></> : null}<Link href="/account">读者中心与账户</Link><Link href="/home">返回前台</Link></div></details>
         </header> : null}
-        <WorkspaceAssistant key={String(user.id)} allowed={canViewRoute(pathname) && !(compactNavigation && open)}><div className="admin-content" key={String(user.id)}>{returnToCuration ? <Link className="admin-curation-return" href={returnHref} prefetch={false}>‹ 返回策展草稿</Link> : null}{returnToToday ? <Link className="admin-curation-return" href={returnHref} prefetch={false}>‹ 返回今日工作</Link> : null}{returnToSearch ? <Link className="admin-curation-return" href={returnHref} prefetch={false}>‹ 返回搜索结果</Link> : null}{canViewRoute(pathname) ? children : <section className="stl4-admin-denied" role="alert"><LockKeyhole size={28} /><h1>当前账户没有此项管理权限</h1><p>你可以返回今日工作，继续处理有权访问的条目。</p><Link href="/admin">返回今日工作</Link><Link href="/feedback?category=usage">申请权限</Link></section>}{canViewRoute("/admin/uploads") && <UploadDock/>}</div></WorkspaceAssistant>
+        <WorkspaceAssistant key={String(user.id)} launcherSlot={curationRoute?assistantSlot:null} allowed={canViewRoute(pathname) && !articleRoute && !(compactNavigation && open)}><div className="admin-content" key={String(user.id)}>{returnToCuration ? <Link className="admin-curation-return" href={returnHref} prefetch={false}>‹ 返回策展草稿</Link> : null}{returnToToday ? <Link className="admin-curation-return" href={returnHref} prefetch={false}>‹ 返回今日工作</Link> : null}{returnToSearch ? <Link className="admin-curation-return" href={returnHref} prefetch={false}>‹ 返回搜索结果</Link> : null}{canViewRoute(pathname) ? children : <section className="stl4-admin-denied" role="alert"><LockKeyhole size={28} /><h1>当前账户没有此项管理权限</h1><p>你可以返回今日工作，继续处理有权访问的条目。</p><Link href="/admin">返回今日工作</Link><Link href="/feedback?category=usage">申请权限</Link></section>}{canViewRoute("/admin/uploads") && <UploadDock/>}</div></WorkspaceAssistant>
       </div>
       <nav className="stl4-admin-mobile-nav" aria-label="移动端管理导航" inert={compactNavigation && open}>{navigationGroups[0].entries.map(entry => canViewRoute(entry.href) ? <Link href={entry.href} key={entry.href} prefetch={false} aria-current={(ocrRoute || outlineRoute || mappingRoute || indexRoute ? "/admin/processing" : navigationHref(pathname)) === entry.href ? "page" : undefined}><entry.Icon size={19} /><span>{entry.title}</span></Link> : <span key={entry.href} aria-disabled="true"><LockKeyhole size={17} /><span>{entry.title}</span></span>)}<button type="button" onClick={() => setOpen(true)} aria-controls="admin-navigation" aria-expanded={open}><MoreHorizontal size={20} /><span>更多</span></button></nav>
     </div>

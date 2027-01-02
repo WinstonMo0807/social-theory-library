@@ -5,14 +5,14 @@ import { confirmAction } from "@/lib/ui-dialog";
 import Link from "next/link";
 import { ArrowRight, BookOpen, X } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccountRecoveryAppeal } from "./account-recovery-appeal";
 import { GuestTransferChoice, GuestTransferProvider } from "./auth-guest-records";
 import { AuthForm, type AuthMode } from "./auth-form";
 import { AuthBenefitsDemo } from "./auth-benefits-demo";
 import { usePublicSession } from "./public-session-provider";
 import { Dialog } from "./ui/dialog";
-import { safeAuthDestination } from "@/lib/auth-navigation";
+import { authPageHref, safeAuthDestination } from "@/lib/auth-navigation";
 import styles from "./auth-session-dialog.module.css";
 
 type Prompt = { destination: string; expired: boolean; route: string };
@@ -51,12 +51,15 @@ export function AuthSessionDialog() {
     write(NOTICE_SEEN, "1", true);
     setNoticeRoute(pathname);
   }
-  function open(destination: string, expired: boolean) {
+  const open = useEffectEvent((destination: string, expired: boolean) => {
+    // A background login prompt must not interrupt an active recovery.
+    if (prompt?.route === pathname) return;
     write(INVITATION_SEEN, "1", true);
     setNoticeRoute(null);
     setMode("login");
-    setPrompt(previous => previous?.route === pathname ? previous : { destination, expired, route: pathname });
-  }
+    setPrompt({ destination, expired, route: pathname });
+  });
+  const showPendingNotice = useEffectEvent(showNotice);
 
   useEffect(() => {
     const expired = () => {
@@ -84,16 +87,21 @@ export function AuthSessionDialog() {
 
   useEffect(() => {
     if (!available || prompt?.route === pathname || noticeRoute === pathname) return;
-    if (pathname === "/home" && read(ENTRY_PENDING) === "1") {
-      if (["loading", "unknown"].includes(session.status)) return;
-      write(ENTRY_PENDING, "0");
-      if (session.status === "unauthenticated" && read(INVITATION_SEEN, true) !== "1") {
-        open("/home", false);
-        return;
-      }
-      // Authenticated readers bypass the invitation; service errors are not logout.
-      showNotice();
-    } else if (read(NOTICE_PENDING) === "1") showNotice();
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      if (pathname === "/home" && read(ENTRY_PENDING) === "1") {
+        if (["loading", "unknown"].includes(session.status)) return;
+        write(ENTRY_PENDING, "0");
+        if (session.status === "unauthenticated" && read(INVITATION_SEEN, true) !== "1") {
+          open("/home", false);
+          return;
+        }
+        // Authenticated readers bypass the invitation; service errors are not logout.
+        showPendingNotice();
+      } else if (read(NOTICE_PENDING) === "1") showPendingNotice();
+    });
+    return () => { active = false; };
   }, [available, pathname, session.status, prompt, noticeRoute]);
 
   if (!available) return null;
@@ -111,13 +119,20 @@ export function AuthSessionDialog() {
   const close = async () => { if ((await mayLeave())) { setPrompt(null); setFormGuard(false); setAppealGuard(false); showNotice(); } };
   const changeMode = async (value: AuthMode) => { if ((await mayLeave())) { setMode(value); setFormGuard(false); setAppealGuard(false); } };
   return <GuestTransferProvider><Dialog open onRequestClose={close} className={`auth-session-dialog ${styles.dialog}`} aria-labelledby="auth-session-title" initialFocusRef={heading}>
-    <header className={styles.heading}><div><h2 id="auth-session-title" ref={heading} tabIndex={-1}>从阅读，走向自己的研究</h2><p>{prompt.expired ? "登录状态已失效，重新登录后即可继续。" : "登录或免费注册，开始阅读与检索。"}</p></div><button className={styles.close} onClick={close} aria-label="暂不登录，关闭邀请"><X size={20} /></button></header>
+    <header className={styles.heading}><div><h2 id="auth-session-title" ref={heading} tabIndex={-1}>{mode === "reset" ? "找回账号或密码" : "从阅读，走向自己的研究"}</h2><p>{mode === "reset" ? "只忘了用户名，也可以直接用注册邮箱和原密码登录。" : prompt.expired ? "登录状态已失效，重新登录后即可继续。" : "登录或免费注册，开始阅读与检索。"}</p></div><button className={styles.close} onClick={close} aria-label="暂不登录，关闭邀请"><X size={20} /></button></header>
     <div className={styles.columns}><div className={`auth-panel ${styles.form}`}>
       <AuthForm key={mode} mode={mode} next={prompt.destination} onModeChange={changeMode} onGuardChange={setFormGuard} onSuccess={destination => { queueNotice(); window.location.assign(destination); }} />
-      <button className={styles.skip} onClick={close}>暂不登录，先看看 <ArrowRight size={17} /></button>
-      <GuestTransferChoice compact />
       {mode === "reset" ? <AccountRecoveryAppeal onGuardChange={setAppealGuard} /> : null}
+      <button className={styles.skip} onClick={close}>暂不登录，先看看 <ArrowRight size={17} /></button>
+      {mode !== "reset" ? <GuestTransferChoice compact /> : null}
     </div><AuthBenefitsDemo /></div>
-    <footer className={styles.footer}><span>访客可浏览公开页面，阅读 PDF、下载和检索需登录。</span><Link data-auth-full-page onClick={queueNotice} href={`/login?${new URLSearchParams({ next: prompt.destination })}`}>完整登录页</Link></footer>
+    <footer className={styles.footer}><span>{mode === "reset" ? "切换页面后，可选择「已有验证码」继续核对。" : "访客可浏览公开页面，阅读 PDF、下载和检索需登录。"}</span>
+      <Link data-auth-full-page onClick={event => {
+        if (formGuard || appealGuard) {
+          event.preventDefault();
+          void mayLeave().then(leave => { if (leave) { queueNotice(); window.location.assign(authPageHref(mode, prompt.destination)); } });
+        } else queueNotice();
+      }} href={authPageHref(mode, prompt.destination)}>{mode === "reset" ? "完整找回页" : mode === "register" ? "完整注册页" : "完整登录页"}</Link>
+    </footer>
   </Dialog></GuestTransferProvider>;
 }

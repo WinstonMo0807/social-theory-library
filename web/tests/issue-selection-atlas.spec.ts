@@ -38,7 +38,9 @@ test("material query uses the existing discovery endpoint and rechecks exact rev
 });
 test("edited adoption retries one receipt and appends without replacing manual prose",async({page})=>{
   const state=await setup(page,{unknownAdopt:true}),assistant=await openTask(page);await assistant.getByRole("button",{name:"修改",exact:true}).click();await assistant.getByRole("textbox",{name:"审阅修改"}).fill("管理员审阅后的文字");await assistant.getByRole("button",{name:"采用",exact:true}).click();
-  await expect(page.getByRole("button",{name:"继续编辑 →",exact:true})).toBeDisabled();await expect(page.getByRole("button",{name:"智能材料建议",exact:true}).last()).toBeDisabled();await expect(page.getByRole("button",{name:"保存",exact:true})).toBeDisabled();
+  const resume=page.getByRole("button",{name:"继续编辑",exact:true});
+  await expect(resume).toBeDisabled();
+  await expect(page.getByRole("button",{name:"智能材料建议",exact:true})).toHaveCount(0);await expect(page.getByRole("button",{name:"保存",exact:true})).toBeDisabled();
   await assistant.getByRole("button",{name:"重试同一请求"}).click();await expect(assistant.getByText("已追加到文章草稿，原有人工段落保留。",{exact:true})).toBeVisible();expect(state.actions).toHaveLength(2);expect(state.actions[1]).toEqual(state.actions[0]);expect(state.value().body_blocks.map(row=>row.text)).toEqual(["必须保留的人工段落","管理员审阅后的文字"]);
 });
 test("stale suggestions cannot be adopted but may be explicitly ignored",async({page})=>{
@@ -48,7 +50,7 @@ test("model failure keeps selected materials and never generates on opening",asy
   const state=await setup(page,{failed:true}),assistant=await openTask(page);await expect(assistant.getByRole("heading",{name:"智能助手暂不可用"})).toBeVisible();await expect(page.getByRole("complementary",{name:"馆藏范围与已选材料"}).getByRole("heading",{name:"隔离验收概念"})).toBeVisible();expect(state.actions).toHaveLength(0);expect(state.queries).toHaveLength(0);
 });
 test("mobile workbench switches between selection and assistant without overflow",async({page})=>{
-  await page.setViewportSize({width:390,height:844});await setup(page);await page.getByRole("navigation",{name:"策划选材视图"}).getByRole("button",{name:"提纲建议",exact:true}).click();await expect(page.getByRole("complementary",{name:"智能助手建议"})).toBeVisible();await expect(page.getByRole("complementary",{name:"馆藏范围与已选材料"})).toBeHidden();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.getByRole("button",{name:"继续编辑 →",exact:true}).click();await expect(page.getByRole("textbox",{name:"标题",exact:true})).toHaveValue("选材隔离验收");
+  await page.setViewportSize({width:390,height:844});await setup(page);await page.getByRole("navigation",{name:"策划选材视图"}).getByRole("button",{name:"提纲建议",exact:true}).click();await expect(page.getByRole("complementary",{name:"智能助手建议"})).toBeVisible();await expect(page.getByRole("complementary",{name:"馆藏范围与已选材料"})).toBeHidden();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.getByRole("button",{name:"继续编辑",exact:true}).first().click();await expect(page.getByRole("textbox",{name:"标题",exact:true})).toHaveValue("选材隔离验收");
 });
 
 test("related materials show recorded reasons and add exact source identities",async({page})=>{
@@ -61,7 +63,7 @@ test("related materials show recorded reasons and add exact source identities",a
 test("outline hierarchy is shown and comparison view does not auto-generate",async({page})=>{
   const state=await setup(page,{outline:true}),assistant=await openTask(page,/结构提纲/);
   await expect(assistant.getByRole("article",{name:"1 · 1级提纲建议"})).toHaveAttribute("data-level","1");await expect(assistant.getByRole("article",{name:"1.1 · 2级提纲建议"})).toHaveAttribute("data-level","2");
-  await page.getByRole("navigation",{name:"策划选材视图"}).getByRole("button",{name:"比较视角",exact:true}).click();await expect(assistant.getByRole("button",{name:"生成比较视角",exact:true})).toBeEnabled();expect(state.actions).toHaveLength(0);
+  await page.getByRole("navigation",{name:"策划选材视图"}).getByRole("button",{name:"比较视角",exact:true}).click();await expect(assistant.getByRole("button",{name:"用本机生成比较视角",exact:true})).toBeEnabled();expect(state.actions).toHaveLength(0);
 });
 
 test("manual comparison shows original and changed prose while preserving edits on repeated modify",async({page})=>{

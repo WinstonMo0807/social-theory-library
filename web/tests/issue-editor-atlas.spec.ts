@@ -6,9 +6,10 @@ const initial:IssueDraft={id:issueId,slug:"editor-contract-only",title:"仅供�
 async function selectGuide(locator:Locator,start:number,end:number){
   await locator.evaluate((root:HTMLElement,{start,end})=>{root.focus();const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),nodes:Text[]=[];while(walker.nextNode())nodes.push(walker.currentNode as Text);const point=(offset:number):[Node,number]=>{for(const node of nodes){if(offset<=node.length)return [node,offset];offset-=node.length;}return [root,0];};const range=document.createRange();range.setStart(...point(start));range.setEnd(...point(end));window.getSelection()?.removeAllRanges();window.getSelection()?.addRange(range);root.dispatchEvent(new MouseEvent("mouseup",{bubbles:true}));},{start,end});
 }
-async function setup(page:Page, options:{unknown?:boolean;conflict?:boolean;source?:boolean;unknownDiscard?:boolean;presenceFailure?:boolean}={}) {
+async function setup(page:Page, options:{unknown?:boolean;conflict?:boolean;source?:boolean;trailing?:boolean;unknownDiscard?:boolean;presenceFailure?:boolean}={}) {
   let value=structuredClone(initial);const writes:Record<string,unknown>[]=[];let fail=Boolean(options.unknown),discardFail=Boolean(options.unknownDiscard);const dismissals:Record<string,unknown>[]=[];let discarded=false;
-  if(options.source)value.body_blocks=[{id:blockId,type:"evidence",text:"本页解释",target:{type:"span",id:oldId},resolved_sources:[{type:"span",id:oldId,title:"验收原文",text:"真实来源只读",page_start:3,printed_label:"iv",edition_label:"准确修订版",authors:["验收作者"],publisher:"验收出版社",publication_year:2001,section:"已核实章节",reader_url:"/reader/test?page=3"}],source_status:"available"}];
+  if(options.source)value.body_blocks=[{id:blockId,type:"evidence",text:"本页解释",target:{type:"span",id:oldId},resolved_sources:[{type:"span",id:oldId,title:"验收原文",text:"真实来源只读",page_start:3,printed_label:"iv",edition_label:"准确修订版",authors:["验收作者"],publisher:"验收出版社",publication_year:2001,section:"第三章 已核实章节",reader_url:"/reader/test?page=3"}],source_status:"available"}];
+  if(options.trailing)value.body_blocks.push({id:"44444444-4444-4444-8444-444444444444",type:"paragraph",text:"保留后文"});
   await page.context().addCookies([{name:"stl_access",value:"opaque-editor-contract",domain:"127.0.0.1",path:"/",httpOnly:true,sameSite:"Lax"}]);
   await page.route("**/api/**",async route=>{
     const req=route.request(),url=new URL(req.url());
@@ -59,6 +60,9 @@ test("unknown response retries exactly the original command",async({page})=>{
   await page.getByRole("button",{name:"重试原保存"}).click();
   await expect(page.getByText("草稿已保存。",{exact:true})).toBeVisible();
   expect(state.writes).toHaveLength(2);expect(state.writes[1]).toEqual(state.writes[0]);
+  await page.getByRole("textbox",{name:"标题",exact:true}).fill("新一轮编辑");
+  await expect(page.getByText("草稿已保存。",{exact:true})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"保存",exact:true})).toBeEnabled();
 });
 test("reload offers local input without caching readonly source excerpts",async({page})=>{
   await setup(page,{source:true});
@@ -73,7 +77,16 @@ test("source text stays readonly while guide remains editable",async({page})=>{
   await setup(page,{source:true});
   await page.getByRole("button",{name:/原文 验收原文/}).click();
   await expect(page.getByText("真实来源只读",{exact:true}).first()).toBeVisible();
-  const source=page.getByRole("region",{name:"来源信息：验收原文"});await expect(source.getByText("iv",{exact:true})).toBeVisible();await expect(source.getByText("验收作者",{exact:true})).toBeVisible();await expect(source.getByText("准确修订版 · 验收出版社 · 2001",{exact:true})).toBeVisible();await expect(source.getByRole("link",{name:/查看原文/})).toHaveAttribute("href","/reader/test?page=3");
+  const source=page.getByRole("region",{name:"来源信息：验收原文"});
+  const note=source.locator("[data-book-note]");
+  await expect(note.locator("[data-book-author]")).toHaveText("验收作者");
+  await expect(note.locator("[data-book-title]")).toHaveText("《验收原文》");
+  await expect(note.locator("[data-book-chapter]")).toHaveText("第三章〈已核实章节〉");
+  await expect(note.locator("[data-book-page]")).toHaveText("第iv页");
+  await expect(source.getByText("验收作者",{exact:true})).toHaveCount(1);
+  await expect(source.locator("dl")).toContainText("PDF 页3");
+  await expect(source.getByText("准确修订版 · 验收出版社 · 2001",{exact:true})).toBeVisible();
+  await expect(source.getByRole("link",{name:/查看原文/})).toHaveAttribute("href","/reader/test?page=3");
   await expect(page.getByRole("textbox",{name:"本页导读 / 说明"})).toHaveText("本页解释");
   expect(await page.locator("textarea,[contenteditable=true]").evaluateAll(rows=>rows.some(row=>(row instanceof HTMLTextAreaElement?row.value:row.textContent)==="真实来源只读"))).toBe(false);
 });
@@ -121,7 +134,8 @@ test("formatting is saved on guide only and shared by the article preview",async
   await selectGuide(guide,0,4);
   await page.getByRole("button",{name:"加粗所选文字"}).click();
   await expect(guide.locator("strong,b")).toHaveText("中文😀");
-  await expect(page.getByRole("complementary",{name:"文章预览与结构"}).locator("strong").filter({hasText:"中文😀"})).toBeVisible();
+  await page.getByRole("button",{name:"预览",exact:true}).click();
+  await expect(page.getByRole("region",{name:"文章预览"}).locator("strong").filter({hasText:"中文😀"})).toBeVisible();
   await page.getByRole("button",{name:"保存",exact:true}).click();await expect.poll(()=>state.writes.length).toBe(1);
   const block=(state.writes[0].body_blocks as Array<Record<string,unknown>>)[0];expect(block.text_marks).toEqual([{start:0,end:4,kind:"strong"}]);expect(block).not.toHaveProperty("resolved_sources");
   expect(JSON.stringify(state.writes[0])).not.toContain("真实来源只读");
@@ -132,13 +146,18 @@ test("unsafe prose links cannot be applied",async({page})=>{
   await page.getByRole("button",{name:"为所选文字添加链接"}).click();const dialog=page.getByRole("dialog",{name:"设置导读链接"});
   await dialog.getByRole("textbox",{name:"链接地址"}).fill("javascript:alert(1)");await expect(dialog.getByRole("button",{name:"应用链接"})).toBeDisabled();
   await dialog.getByRole("textbox",{name:"链接地址"}).fill("/topics/contract");await dialog.getByRole("button",{name:"应用链接"}).click();
-  await expect(page.getByRole("complementary",{name:"文章预览与结构"}).getByRole("link",{name:"人工"})).toHaveAttribute("href","/topics/contract");
+  await page.getByRole("button",{name:"预览",exact:true}).click();
+  await expect(page.getByRole("region",{name:"文章预览"}).getByRole("link",{name:"人工"})).toHaveAttribute("href","/topics/contract");
 });
 test("material insertion preserves the canonical target and remains a draft",async({page})=>{
   const state=await setup(page);await page.getByRole("button",{name:"智能材料建议",exact:true}).last().click();
   const panel=page.getByRole("region",{name:"智能材料建议"});await expect(panel.getByRole("heading",{name:"隔离验收概念"})).toBeVisible();
   expect(state.writes).toHaveLength(0);await panel.getByRole("button",{name:"插入到文章",exact:true}).click();
+  await expect(panel).toBeHidden();
+  await page.getByRole("button",{name:"智能材料建议",exact:true}).last().click();
   await expect(panel.getByRole("button",{name:"已在正文",exact:true})).toBeDisabled();expect(state.writes).toHaveLength(0);
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
   await page.getByRole("button",{name:"保存",exact:true}).click();await expect.poll(()=>state.writes.length).toBe(1);
   const added=(state.writes[0].body_blocks as Array<Record<string,unknown>>)[1];expect(added.target).toEqual({type:"node",id:oldId});expect(added).not.toHaveProperty("resolved_sources");expect(added.text).toBe("");
 });
@@ -151,7 +170,7 @@ test("presence failure is shown explicitly without invented online people",async
   await setup(page,{presenceFailure:true});const panel=page.getByRole("region",{name:"协作与版本"});await expect(panel.getByText(/协作状态暂时不可用/)).toBeVisible();await expect(panel.getByText(/浏览中/)).toHaveCount(0);await expect(panel.getByRole("button",{name:"查看全部版本"})).toBeVisible();
 });
 test("mobile suggestions expose real material and close detail with keyboard",async({page})=>{
-  await page.setViewportSize({width:390,height:844});await setup(page);await page.getByRole("button",{name:"智能材料建议",exact:true}).last().click();
+  await page.setViewportSize({width:390,height:844});await setup(page);await page.getByLabel("更多编辑操作").click();await page.getByRole("button",{name:"智能材料建议",exact:true}).last().click();
   const panel=page.getByRole("region",{name:"智能材料建议"});await panel.getByRole("button",{name:"概念",exact:true}).click();const button=panel.getByRole("button",{name:"查看",exact:true});await button.click();
   await expect(page.getByRole("dialog",{name:"材料建议详情"}).getByRole("link",{name:"打开资料原页 ↗"})).toHaveAttribute("href","/theories/nodes/contract");await page.keyboard.press("Escape");await expect(button).toBeFocused();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 });
@@ -210,4 +229,86 @@ test("an internal block drop over prose never inserts the block identifier",asyn
   await setup(page);await page.getByRole("button",{name:/导读 人工正文/}).click();const guide=page.getByRole("textbox",{name:"内容",exact:true});
   await guide.evaluate((root,id)=>{const data=new DataTransfer();data.setData("application/x-stl-article-block",id);data.setData("text/plain",id);root.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer:data}));},blockId);
   await expect(guide).toHaveText("人工正文");
+});
+
+test("source search locates the original page and a preview returns to the matching guide",async({page})=>{
+  const state=await setup(page,{source:true,trailing:true});
+  const index=page.getByRole("navigation",{name:"正文结构定位"});
+  await index.getByRole("button",{name:"出处",exact:true}).click();
+  const lookup=index.getByRole("textbox",{name:"查找正文和出处"});
+  await lookup.fill("已核实章节");
+  await expect(index.getByRole("button",{name:/定位第1段/})).toContainText("验收原文");
+  await lookup.press("Enter");
+  const guide=page.getByRole("textbox",{name:"本页导读 / 说明"});
+  await guide.fill("待核的导读");
+  await page.getByRole("button",{name:"预览",exact:true}).click();
+  const proof=page.getByRole("region",{name:"文章预览"});
+  await proof.getByRole("button",{name:"手机",exact:true}).click();
+  await expect(proof).toContainText("真实来源只读");
+  await expect(proof).toContainText("待核的导读");
+  await proof.getByRole("button",{name:"编辑第 1 块"}).click();
+  await expect(guide).toHaveText("待核的导读");
+  await expect(lookup).toHaveValue("已核实章节");
+  expect(state.writes).toHaveLength(0);
+});
+
+test("inline writing continues at the current paragraph and preserves the following text",async({page})=>{
+  const state=await setup(page,{trailing:true});
+  const first=page.locator("#editor-block-"+blockId);
+  const before=await first.locator("p").first().evaluate(el=>getComputedStyle(el).fontSize);
+  await first.locator("p").first().click();
+  const prose=page.getByRole("textbox",{name:"内容",exact:true});
+  await expect(prose).toHaveCSS("font-size",before);
+  await prose.press("Control+Enter");
+  await expect(prose).toHaveText("");
+  await prose.fill("新的一段");
+  await prose.press("Control+s");
+  await expect.poll(()=>state.writes.length).toBe(1);
+  const blocks=state.writes[0].body_blocks as Array<{text:string}>;
+  expect(blocks.map(block=>block.text)).toEqual(["人工正文","新的一段","保留后文"]);
+});
+
+test("arrangement counts belong to this issue and include unused types",async({page})=>{
+  await setup(page,{source:true,trailing:true});
+  const nav=page.getByRole("navigation",{name:"正文结构定位"});
+  await nav.getByRole("button",{name:"编排",exact:true}).click();
+  const kinds=nav.getByRole("combobox",{name:"本期内容类型与数量"});
+  await expect(kinds.locator('option[value="evidence"]')).toHaveText("原文（1）");
+  await expect(kinds.locator('option[value="comparison"]')).toHaveText("比较（0）");
+  await kinds.selectOption("comparison");
+  await expect(nav.getByText("本期尚未使用这类内容。")).toBeVisible();
+  await kinds.selectOption("evidence");
+  await nav.getByRole("textbox",{name:"查找正文和出处"}).fill("真实来源只读");
+  await nav.getByRole("button",{name:/定位第1段/}).click();
+  await expect(page.getByRole("textbox",{name:"本页导读 / 说明"})).toHaveText("本页解释");
+});
+
+for (const drag of [true,false]) test(drag?"drag a source in the chapter board and undo it":"place a source on a small screen and return to its guide",async({page})=>{
+  if (!drag) await page.setViewportSize({width:320,height:760});
+  const state=await setup(page,{source:true,trailing:true});
+  await page.getByRole("button",{name:"全篇编排",exact:true}).click();
+  const board=page.getByRole("region",{name:"全篇编排"});
+  await board.getByRole("button",{name:/书摘与引文/}).click();
+  await expect(board).toContainText("第三章〈已核实章节〉");
+  await expect(board).toContainText("第iv页");
+  await expect(board).toContainText("真实来源只读");
+  await board.getByRole("button",{name:"全篇",exact:true}).click();
+  const handle=board.getByRole("button",{name:"移动第 1 段",exact:true});
+  if (drag) await handle.dragTo(board.getByRole("button",{name:/打开第 2 段/}));
+  else {
+    await handle.click();
+    const dialog=page.getByRole("dialog",{name:"移动材料"});
+    await dialog.getByRole("combobox").selectOption("44444444-4444-4444-8444-444444444444");
+    await dialog.getByRole("button",{name:"确认移动"}).click();
+  }
+  await expect(board.getByRole("status")).toContainText("原文已移至第 2 段");
+  await expect(board.getByRole("button",{name:/打开第 2 段/})).toContainText("原文");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await board.getByRole("button",{name:"撤销移动"}).click();
+  await board.getByRole("button",{name:/打开第 1 段/}).click();
+  await expect(page.getByRole("textbox",{name:"本页导读 / 说明"})).toHaveText("本页解释");
+  const source=page.getByRole("region",{name:"来源信息：验收原文"});
+  await expect(source.locator("[data-book-note]")).toContainText("已核实章节");
+  await expect(source).toContainText("真实来源只读");
+  expect(state.writes).toHaveLength(0);
 });

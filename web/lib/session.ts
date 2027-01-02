@@ -4,7 +4,10 @@ import {
   classifyClientError,
   clearStoredSession,
   getServerSessionCredential,
+  hasPendingLogout,
+  hasSessionHint,
   markSessionActive,
+  syncPendingLogout,
   type ClientErrorCategory,
 } from "./api";
 
@@ -54,7 +57,11 @@ export async function bootstrapSession(
   }
 
   try {
-    const user = await apiRequest<SessionUser>("/auth/me/", {}, credential);
+    if (hasPendingLogout()) await syncPendingLogout();
+    const user = await apiRequest<SessionUser>("/auth/me/", {
+      cache: "no-store", signal: AbortSignal.timeout(15000),
+    }, credential);
+    if (hasPendingLogout()) return { status: "unauthenticated" };
     markSessionActive();
     if (options.allowedRoles && !options.allowedRoles.includes(user.role)) {
       return {
@@ -84,7 +91,10 @@ export async function bootstrapSession(
     }
     return {
       status: "temporary_error",
-      message: reason instanceof Error
+      message: hasPendingLogout() ? "本机已退出。联网后将继续确认退出。"
+        : hasSessionHint() && errorCategory === "network_error"
+        ? "暂时无法连接书库。本机保留登录状态，恢复连接后将自动核对。"
+        : reason instanceof Error
         ? reason.message
         : "认证服务暂时不可用，请稍后重试。",
       errorCategory,

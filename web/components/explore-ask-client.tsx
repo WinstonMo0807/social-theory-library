@@ -1,4 +1,5 @@
 "use client";
+import { BookReference } from "@/components/book-reference";
 import { SourceText } from "@/components/source-text";
 
 
@@ -911,12 +912,11 @@ function ExploreAskWorkspace({ initialQuestion = "", initialScope = GLOBAL_LIBRA
         <div>
           {sources?.items.map((source, index) => {
             const sourceId = source.id ?? source.source_id ?? String(index);
-            const printedLabel = source.printed_label ?? source.printed_page_label;
             return (
               <article key={sourceId}>
                 <span>[{source.source_key || `S${source.citation_number ?? source.ordinal ?? index + 1}`}] {source.cited ? "本次引用" : "找到的原文"}</span>
                 <h3>{source.work_title ?? source.title ?? "馆藏原文"}</h3>
-                <p>{printedLabel ? `书页 ${printedLabel}` : source.page_index ? `PDF 第 ${source.page_index} 页` : "页码待核对"}</p>
+                <p><BookReference source={{...source, pdf_page:source.page_index}} locatorOnly /></p>
                 {source.passage_language ? <small>原文语言 {source.passage_language}</small> : null}
                 {source.quote || source.snippet ? <blockquote><SourceText text={(source.quote ?? source.snippet) || ""} /></blockquote> : null}
                 {!source.quote && !source.snippet && source.available !== false && source.id ? (

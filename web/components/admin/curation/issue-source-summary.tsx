@@ -1,6 +1,8 @@
 "use client";
-import { SourceText } from "@/components/source-text";
-
+import { BookNote, BookReference } from "@/components/book-reference";
+import { bookReferenceParts } from "@/lib/book-reference";
+import { SourceParagraphs } from "@/components/public/issue-reading";
+import ui from "./issue-canvas.module.css";
 
 import { BookOpen, FileText, Heading, Image, Lightbulb, Link, Quote, Route, Scale, Text, UserRound, Waypoints } from "lucide-react";
 import type { IssueBlock, IssueResolvedSource } from "@/lib/api/recommendation-issues.types";
@@ -18,16 +20,23 @@ export function IssueSourceSummary({source}:{source:IssueResolvedSource}) {
   const book=["span","work","edition"].includes(source.type);
   const version=[source.edition_label,source.publisher,source.publication_year].filter(Boolean).map(String);
   const href=[source.reader_url,source.work_url,source.href].find(value=>value&&safeEditorialLink(value));
-  return <section className={styles.sourceSummary} aria-label={`来源信息：${source.title}`}>
-    {source.image_url?<IssueSourceThumbnail kind={source.type} src={source.image_url} className={styles.sourceCover}/>:null}
-    <dl className={styles.sourceMetadata}>
-      <div><dt>{book?"所引作品":"所引资料"}</dt><dd>{source.title}</dd></div>
-      {book?<><div><dt>作者</dt><dd>{source.authors?.length?source.authors.join("、"):"当前来源未注明"}</dd></div><div><dt>准确版本</dt><dd>{[...new Set(version)].join(" · ")||"版本信息未注明"}</dd></div></>:null}
-      {source.page_start?<><div><dt>PDF 页码</dt><dd>第 {source.page_start} 页</dd></div><div><dt>印刷页码</dt><dd>{source.printed_label||"尚未标注"}</dd></div></>:null}
-      {source.section?<div><dt>引用位置</dt><dd>{source.section}</dd></div>:null}
-      {source.summary&&!book?<div><dt>资料说明</dt><dd>{source.summary}</dd></div>:null}
-    </dl>
-    {source.text?<div className={styles.sourceExcerpt}><span>原文</span><blockquote><SourceText text={(source.text) || ""} /></blockquote></div>:null}
-    <div className={styles.sourceActions}>{href?<a href={href} target="_blank" rel="noopener noreferrer"><BookOpen size={14}/>{source.reader_url===href?"查看原文":"查看资料"} ↗</a>:source.edit_url?.startsWith("/admin/")?<a href={source.edit_url} target="_blank" rel="noopener">查看处理状态 ↗</a>:null}</div>
+  const {author, ordinal, heading, pageNumber, pageSource} = bookReferenceParts(source);
+  const section = source.section?.trim();
+  const action = href ? <a href={href} target="_blank" rel="noopener noreferrer">{source.reader_url===href?"查看原文":"查看资料"} ↗</a>
+    : source.edit_url?.startsWith("/admin/") ? <a href={source.edit_url} target="_blank" rel="noopener">查看处理状态 ↗</a> : null;
+  return <section className={ui.summary} aria-label={`来源信息：${source.title}`}>
+    {source.text?<blockquote className={ui.excerpt}><SourceParagraphs text={source.text}/></blockquote>:null}
+    {book ? <BookNote action={action}><BookReference source={source}/></BookNote>
+      : <div className={ui.note}><strong>{source.title}</strong>{action}</div>}
+    <div className={ui.record}>
+      {source.image_url?<IssueSourceThumbnail kind={source.type} src={source.image_url} className={styles.sourceCover}/>:null}
+      <dl>
+        {book?<>{!author?<div><dt>作者</dt><dd>未注明</dd></div>:null}<div><dt>版本</dt><dd>{[...new Set(version)].join(" · ")||"未注明"}</dd></div></>:null}
+        {source.page_start&&(!book||(pageNumber&&!pageSource))?<div><dt>PDF 页</dt><dd>{source.page_start}</dd></div>:null}
+        {!book&&pageNumber&&!pageSource?<div><dt>书页</dt><dd>{pageNumber}</dd></div>:null}
+        {section && !ordinal && !heading && !/^\d+$|\.pdg$/i.test(section)?<div><dt>原文位置</dt><dd>{section}</dd></div>:null}
+        {source.summary&&!book?<div><dt>资料说明</dt><dd>{source.summary}</dd></div>:null}
+      </dl>
+    </div>
   </section>;
 }

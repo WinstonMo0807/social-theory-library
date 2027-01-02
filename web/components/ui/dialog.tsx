@@ -71,6 +71,8 @@ export function Dialog({ open, onRequestClose, initialFocusRef, onOpen, onKeyDow
       (event.shiftKey ? last : first)?.focus();
     }
   }} onCancel={(event) => {
+    // A nested modal owns its Escape. Leave its parent drawer open.
+    if (event.target !== event.currentTarget) return;
     event.preventDefault();
     onRequestClose?.();
   }} onClick={(event) => {

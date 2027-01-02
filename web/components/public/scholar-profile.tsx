@@ -1,5 +1,6 @@
 "use client";
 
+import { BookReference } from "@/components/book-reference";
 import Link from "next/link";
 import { IssueProse } from "./issue-prose";
 import { scholarProseBlock } from "@/lib/api/scholar-prose";
@@ -23,7 +24,7 @@ export function ScholarProfile({ data, preview = false, initialSection = "overvi
       {data.short_description ? <div className={styles.profileDescription}><IssueProse block={scholarProseBlock(data.short_description,data.profile_prose?.short_description)}/></div> : <p className={styles.profileDescription}>此学者的简介仍待补充，可从已收录的作品、问题与来源展开研究。</p>}
       {data.profile_state === "sparse" ? <span className={styles.sparseBadge}>资料仍待补充</span> : null}
       {data.person.aliases.length ? <section data-content-section className={styles.aliases}><header data-section-heading>已确认的异名与译名（{data.person.aliases.length}）</header><p>{data.person.aliases.join("、")}</p></section> : null}
-    </div>{quote ? <blockquote className={styles.featuredQuote} data-module-id="scholar-quote" data-edit-section="sources"><span aria-hidden="true">“</span><p>{quote.text}</p><cite>《{quote.work_title}》{quote.edition_label ? ` · ${quote.edition_label}` : ""}{quote.page_start ? ` · PDF 第 ${quote.page_start} 页` : ""}</cite>{quote.reader_url ? <CollectionLink prefetch={false} href={quote.reader_url}>核对原文<ExternalLink size={13} /></CollectionLink> : null}</blockquote> : <div className={styles.quoteEmpty}><BookProfileLinks data={data} /></div>}
+    </div>{quote ? <blockquote className={styles.featuredQuote} data-module-id="scholar-quote" data-edit-section="sources"><span aria-hidden="true">“</span><p>{quote.text}</p><cite><BookReference source={quote} /></cite>{quote.reader_url ? <CollectionLink prefetch={false} href={quote.reader_url}>核对原文<ExternalLink size={13} /></CollectionLink> : null}</blockquote> : <div className={styles.quoteEmpty}><BookProfileLinks data={data} /></div>}
       <div className={styles.profileActions}>{preview ? <button type="button" disabled className={styles.primaryButton}><Search size={17} />围绕此学者开展研究</button> : <Link prefetch={false} className={styles.primaryButton} href={data.research_href}><Search size={17} />围绕此学者开展研究</Link>}{preview || !data.graph_href ? <button type="button" disabled className={styles.outlineButton}><Network size={17} />查看学术关系图</button> : <Link prefetch={false} className={styles.outlineButton} href={data.graph_href}><Network size={17} />查看学术关系图</Link>}<ScholarFollowButton profileId={data.id} href={data.href} className={styles.outlineButton} preview={preview} /></div>
     </header>
     <nav className={styles.profileNav} aria-label="学者内容">{scholarSections.map(tab => preview ? <button type="button" key={tab.id} aria-current={section === tab.id ? "page" : undefined} data-edit-section={tab.editor}>{tab.label}</button> : <Link prefetch={false} key={tab.id} href={scholarSectionHref(data.slug, tab.id)} aria-current={section === tab.id ? "page" : undefined}>{tab.label}</Link>)}</nav>

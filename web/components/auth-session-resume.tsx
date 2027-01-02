@@ -1,21 +1,16 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { bootstrapSession } from "@/lib/session";
+import { useEffect, type ReactNode } from "react";
+import { useSessionBootstrap } from "@/lib/use-session-bootstrap";
 import { safeAuthDestination } from "@/lib/auth-navigation";
 import { LoadingState } from "@/components/ui/loading-state";
 
 /** Recover only through the existing authenticated refresh flow. */
 export function AuthSessionResume({ next, children }: { next?: string; children: ReactNode }) {
-  const [pending, setPending] = useState(true);
+  const { state } = useSessionBootstrap();
   useEffect(() => {
-    let active = true;
-    bootstrapSession().then(session => {
-      if (!active) return;
-      if (session.status === "authenticated") window.location.replace(safeAuthDestination(next ?? new URLSearchParams(window.location.search).get("next")));
-      else setPending(false);
-    }).catch(() => { if (active) setPending(false); });
-    return () => { active = false; };
-  }, [next]);
+    if (state.status === "authenticated") window.location.replace(safeAuthDestination(next ?? new URLSearchParams(window.location.search).get("next")));
+  }, [state.status, next]);
+  const pending = state.status === "loading" || state.status === "authenticated";
   return pending ? <><LoadingState variant="page">正在恢复阅读会话…</LoadingState><noscript>{children}</noscript></> : children;
 }

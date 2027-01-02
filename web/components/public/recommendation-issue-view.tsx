@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, BookOpen, FolderPlus, List, MessageSquare, Quote
 import type { RecommendationIssue, IssueItem, IssueBlock, IssueResolvedSource } from "@/lib/api/recommendation-issues.types";
 import { SaveIssueList } from "@/components/save-issue-list";
 import { Dialog } from "@/components/ui/dialog";
+import { isIssueCredit, IssueIntroduction } from "@/components/public/issue-reading";
 import { IssueBlockView } from "./issue-block-view";
 import { IssueProse } from "./issue-prose";
 import { EditorialByline, EditorialImage, EditorialRelated } from "./editorial-directory";
@@ -81,13 +82,13 @@ export function RecommendationIssueView({ issue, preview = false, selectedExhibi
     </section> : <>
       {selectedExhibit ? <p role="status">原展项已不在当前公开版本中，以下为现有展项。</p> : null}
       <header className={styles.articleHero} data-edit-section="identity"><div className={styles.articleHeroMedia} data-edit-section="cover">{issue.cover_url ? <EditorialImage key={issue.cover_url} src={issue.cover_url} sources={issue.cover_media?.renditions} className={styles.articleHeroImage} loading="eager" /> : <picture>{!isExhibition ? <source media="(max-width:760px)" srcSet="/visual/stl4/editorial/article-hero-mobile-final-r2.png" /> : null}<img className={styles.articleHeroImage} src={`/visual/stl4/editorial/${isExhibition ? "exhibition-hero-final-r2.svg" : "article-hero-final-r2.png"}`} alt="" /></picture>}</div><div className={styles.articleHeroCopy}>
-        <p className={styles.articleLabel}>{issue.issue_label || (isExhibition ? "原文微展览" : "专题文章")}</p><h1>{issue.title || (preview ? "填写文章标题" : "")}</h1><p className={styles.articleIntro}>{issue.introduction}</p>
+        <p className={styles.articleLabel}>{issue.issue_label || (isExhibition ? "原文微展览" : "专题文章")}</p><h1>{issue.title || (preview ? "填写文章标题" : "")}</h1><IssueIntroduction className={styles.articleIntro} text={issue.introduction} />
         <EditorialByline curator={issue.curator || {name:issue.public_byline,role:"",affiliation:"",portrait_url:""}} date={issue.published_at} />{issue.reading_minutes ? <small title="按正文长度粗略估计，不含原文材料阅读">约 {issue.reading_minutes} 分钟阅读</small> : null}
       </div></header>
       <div className={styles.articleTopActions}>{toolbar}{notice ? <span role="status">{notice}</span> : null}</div>
       <div className={`${styles.articleLayout} ${isExhibition ? styles.exhibition : ""}`}>
         <aside className={styles.toc} id="article-toc"><div className={styles.desktopToc}><h2>{isExhibition ? "展项目录" : "文章目录"}</h2>{toc}</div><details data-disclosure="collection" className={styles.mobileToc}><summary>{isExhibition ? "展项目录" : "文章目录"}</summary>{toc}</details></aside>
-        <div className={styles.prose} id="article-body" data-edit-section="body">{isExhibition ? <ExhibitionBody issue={issue} rows={exhibitRows} base={base}/> : issue.body_blocks.map((block,index) => <section key={block.id || index} id={anchor(block,index)} className={heading(block) ? styles.proseHeading : ""}><IssueBlockView block={block} /></section>)}{!issue.body_blocks.length ? <p>本期以相关材料为阅读入口。</p> : null}<div className={styles.articleToolbar}>{toolbar}{notice ? <span role="status">{notice}</span> : null}</div>
+        <div className={styles.prose} id="article-body" data-edit-section="body">{isExhibition ? <ExhibitionBody issue={issue} rows={exhibitRows} base={base}/> : issue.body_blocks.map((block,index) => <section key={block.id || index} id={anchor(block,index)} className={heading(block) ? styles.proseHeading : ""}><IssueBlockView block={block} credit={isIssueCredit(issue.body_blocks, index)} /></section>)}{!issue.body_blocks.length ? <p>本期以相关材料为阅读入口。</p> : null}<div className={styles.articleToolbar}>{toolbar}{notice ? <span role="status">{notice}</span> : null}</div>
         </div>
         {!isExhibition ? <aside className={styles.materials} data-edit-section="items"><header><h2>相关材料</h2><a href="#article-materials">查看全部 <ArrowRight size={14} /></a></header>{issue.items.slice(0,3).map(item => <IssueItemCard key={item.id} item={item} />)}{!issue.items.length ? <p>尚未编入独立书目，可从正文的原文入口继续阅读。</p> : null}</aside> : null}
       </div>

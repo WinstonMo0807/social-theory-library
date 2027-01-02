@@ -1,0 +1,9 @@
+.launcher {display:inline-flex;flex:none;align-items:center}
+.launcher:empty {display:none}
+.launcher>button {
+  display:inline-flex;align-items:center;gap:6px;padding:6px 10px;
+  min-height:36px;white-space:nowrap;background:none;border:1px solid var(--stl4-admin-line,#dfded9);
+  border-radius:7px;font:500 14px/1.4 var(--font-sans,sans-serif);color:inherit;cursor:pointer;
+}
+.launcher>button:hover {background:color-mix(in srgb,currentColor 6%,transparent)}
+@media(max-width:840px){.launcher>button span{display:none}.launcher>button{border:none;padding:6px}}

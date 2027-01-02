@@ -5,6 +5,10 @@ export { getApiBase, normalizePublicResourceUrl };
 let activeRefresh: Promise<string | null> | null = null;
 const COOKIE_SESSION = "cookie-session";
 const SESSION_HINT_KEY = "library_session_active";
+const SIGN_IN_EVENT_KEY = "library_session_sign_in";
+const PENDING_LOGOUT_KEY = "library_session_pending_logout";
+let pendingLogout = "";
+let logoutRequest: Promise<void> | null = null;
 const REFRESH_REVISION_KEY = "library_session_refresh_revision";
 const SESSION_CHANGE_EVENT = "social-theory-library:session-change";
 const LEGACY_SESSION_KEYS = [
@@ -99,26 +103,51 @@ export function clearStoredSession() {
   clearTabPrivateDrafts();
   removeStorage(SESSION_HINT_KEY);
   removeStorage(REFRESH_REVISION_KEY);
+  removeStorage(SIGN_IN_EVENT_KEY);
   if (hadStoredSession && typeof window !== "undefined") {
     window.dispatchEvent(new Event(SESSION_CHANGE_EVENT));
   }
 }
 
+export function hasSessionHint() {
+  return readStorage(SESSION_HINT_KEY) === "1";
+}
+
+export function hasPendingLogout() {
+  return Boolean(pendingLogout || readStorage(PENDING_LOGOUT_KEY));
+}
+
 export function markSessionActive() {
+  if (hasPendingLogout()) return;
   clearLegacyStoredTokens();
   writeStorage(SESSION_HINT_KEY, "1");
 }
 
 /** Explicit sign-in clears old account views even when the hint was already set. */
 export function announceAuthenticatedSession() {
+  pendingLogout = "";
+  removeStorage(PENDING_LOGOUT_KEY);
   clearTabPrivateDrafts(true);
   markSessionActive();
+  writeStorage(SIGN_IN_EVENT_KEY, nextRefreshRevision());
   if (typeof window !== "undefined") window.dispatchEvent(new Event(SESSION_CHANGE_EVENT));
 }
 
 export function subscribeToSessionChanges(listener: () => void) {
   if (typeof window === "undefined") return () => undefined;
   const handleStorage = (event: StorageEvent) => {
+    if (event.key === SIGN_IN_EVENT_KEY && event.newValue) {
+      pendingLogout = "";
+      clearTabPrivateDrafts();
+      listener();
+      return;
+    }
+    if (event.key === PENDING_LOGOUT_KEY) {
+      pendingLogout = event.newValue || "";
+      if (pendingLogout) clearTabPrivateDrafts();
+      listener();
+      return;
+    }
     if (event.key !== null && event.key !== SESSION_HINT_KEY) return;
     if (!event.newValue) clearTabPrivateDrafts();
     listener();
@@ -200,6 +229,9 @@ async function refreshAccessToken() {
         return null;
       }
       if (!response.ok) {
+        if (response.headers.get("x-stl-session") === "origin-offline") {
+          throw new ApiRequestError("馆内设备暂时离线。原登录已保留，可等待恢复或使用离线登录。", 503);
+        }
         throw new ApiRequestError(`认证服务暂时不可用（${response.status}）。`, response.status);
       }
       markSessionActive();
@@ -213,12 +245,19 @@ async function refreshAccessToken() {
   return activeRefresh;
 }
 
+function requireActiveSession(token?: string | null) {
+  if (token === COOKIE_SESSION && hasPendingLogout()) {
+    throw new ApiRequestError("本机已退出。联网后会完成退出，请稍后再试。", 0);
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
   token?: string | null,
   allowRefresh = true,
 ): Promise<T> {
+  if (path !== "/auth/logout/") requireActiveSession(token);
   const headers = new Headers(options.headers);
   if (!(options.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
@@ -290,6 +329,7 @@ export async function apiStreamRequest(
   token?: string | null,
   allowRefresh = true,
 ): Promise<Response> {
+  requireActiveSession(token);
   const headers = new Headers(options.headers);
   if (!(options.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
@@ -344,6 +384,7 @@ export async function apiUpload<T>(
   options: { signal?: AbortSignal; timeoutMs?: number; owner?: string } = {},
 ): Promise<T> {
   if (typeof window === "undefined") throw new Error("上传只能在浏览器中进行。");
+  requireActiveSession(token);
   return new Promise<T>((resolve, reject) => {
     if (options.signal?.aborted) { reject(new ApiRequestError("上传传输已取消，服务器可能已接收请求，请先查询结果。", 0)); return; }
     const request = new XMLHttpRequest();
@@ -419,6 +460,7 @@ export async function apiBlob(
   token?: string | null,
   allowRefresh = true,
 ): Promise<Blob> {
+  requireActiveSession(token);
   const headers = new Headers();
   if (token && token !== COOKIE_SESSION) {
     headers.set("Authorization", `Bearer ${token}`);
@@ -451,23 +493,49 @@ export function getServerSessionCredential() {
   return typeof window === "undefined" ? null : COOKIE_SESSION;
 }
 
+function requestLogout(owner?: string) {
+  return apiRequest<void>("/auth/logout/", {
+    method: "POST", signal: AbortSignal.timeout(15000),
+    ...(owner ? { headers: { "X-Reader-Owner": owner } } : {}),
+    body: JSON.stringify({}),
+  }, COOKIE_SESSION);
+}
+
+/** Only a sign-out intent is retryable. Passwords and other writes never enter this queue. */
+export async function syncPendingLogout() {
+  const owner = pendingLogout || readStorage(PENDING_LOGOUT_KEY);
+  if (!owner || !/^\d+$/.test(owner)) return;
+  if (!logoutRequest) {
+    logoutRequest = (async () => {
+      if (!csrfToken()) await apiRequest("/auth/login/", { cache: "no-store", signal: AbortSignal.timeout(12000) });
+      if ((pendingLogout || readStorage(PENDING_LOGOUT_KEY)) !== owner) return;
+      try {
+        await requestLogout(owner);
+      } catch (error) {
+        if (!isUnauthenticatedError(error)) throw error;
+      }
+      if ((pendingLogout || readStorage(PENDING_LOGOUT_KEY)) === owner) {
+        pendingLogout = "";
+        removeStorage(PENDING_LOGOUT_KEY);
+      }
+    })().finally(() => { logoutRequest = null; });
+  }
+  await logoutRequest;
+}
+
 export async function logoutCurrentSession(expectedOwner?: string) {
   if (typeof window === "undefined") return;
-  let failure: unknown;
   try {
-    await apiRequest<void>(
-      "/auth/logout/",
-      {
-        method: "POST",
-        ...(expectedOwner ? { headers: { "X-Reader-Owner": expectedOwner } } : {}),
-        body: JSON.stringify({}),
-      },
-      COOKIE_SESSION,
-    );
+    await requestLogout(expectedOwner);
   } catch (reason) {
-    failure = reason;
+    if (expectedOwner && /^\d+$/.test(expectedOwner) && reason instanceof ApiRequestError &&
+        (reason.status === 0 || reason.status >= 500 || reason.status === 429)) {
+      pendingLogout = expectedOwner;
+      writeStorage(PENDING_LOGOUT_KEY, expectedOwner);
+      throw new ApiRequestError("本机已退出，联网后将继续向书库确认退出。", 0);
+    }
+    throw reason;
   } finally {
     clearStoredSession();
   }
-  if (failure) throw failure;
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { createPortal } from "react-dom";
+import { Bot } from "lucide-react";
 import { useCallback, useState, type ReactNode } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { MaterialAssistantProvider } from "./material-assistant";
@@ -13,7 +15,7 @@ import { hasAdminCapability,useAdminSession } from "@/lib/admin-session";
 import { Workload } from "./intelligent-workload";
 import { workspaceGuide } from "./workspace-advice";
 
-export function WorkspaceAssistant({children,allowed}:{children:ReactNode;allowed:boolean}){
+export function WorkspaceAssistant({children,allowed,launcherSlot}:{children:ReactNode;allowed:boolean;launcherSlot?:HTMLElement|null}){
   const path=usePathname(), params=useSearchParams(), user=useAdminSession();
   const [specialized,setSpecialized]=useState(0);
   const register=useCallback((mounted:boolean)=>setSpecialized(n=>n+(mounted?1:-1)),[]);
@@ -24,11 +26,12 @@ export function WorkspaceAssistant({children,allowed}:{children:ReactNode;allowe
     &&hasAdminCapability(user,"can_upload")&&hasAdminCapability(user,"can_edit_metadata")&&hasAdminCapability(user,"can_run_enrichment");
   const editorial=guide&&hasAdminCapability(user,"can_edit_metadata")&&hasAdminCapability(user,"can_run_enrichment");
 
-  return <AssistantPresence.Provider value={register}>{children}
-    {allowed && user && ["admin","superadmin"].includes(user.access_level||user.role) && !specialized && <MaterialAssistantProvider dirty={false}>
-      <CurationSidebar intakeTools={editorial&&<IntelligentDesk guide={guide} owner={String(user.id)} kind="topic" values={{}} section={title} advice={reason}/>} key={JSON.stringify([path,params.toString()])} general step="manual" stepLabel={title} formContext={{title}} dirty={false} issues={[]} onNavigate={()=>{}}
+  const assistant=allowed && user && ["admin","superadmin"].includes(user.access_level||user.role) && !specialized && <MaterialAssistantProvider dirty={false}>
+      <CurationSidebar launcher={launcherSlot?<><Bot size={18} strokeWidth={1.65}/><span>助手</span></>:undefined} intakeTools={editorial&&<IntelligentDesk guide={guide} owner={String(user.id)} kind="topic" values={{}} section={title} advice={reason}/>} key={JSON.stringify([path,params.toString()])} general step="manual" stepLabel={title} formContext={{title}} dirty={false} issues={[]} onNavigate={()=>{}}
         pageAdvice={{label:title,reason,scope}} localContent={<>{workload&&<Workload owner={String(user.id)}/>}<GuideTools terms={terms}/></>}>{null}</CurationSidebar>
-    </MaterialAssistantProvider>}
+    </MaterialAssistantProvider>;
+  return <AssistantPresence.Provider value={register}>{children}
+    {assistant && launcherSlot ? createPortal(assistant, launcherSlot) : assistant}
   </AssistantPresence.Provider>;
 }
 

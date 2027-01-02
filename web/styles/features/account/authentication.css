@@ -323,3 +323,66 @@
 .auth-existing-mobile{display:none}@media(max-width:760px){.auth-heading>.auth-existing{display:none}.auth-existing.auth-existing-mobile{display:flex;position:static;justify-content:space-between;border-top:1px solid var(--line);margin-top:24px;padding-top:16px}.auth-existing-mobile a{padding:10px 46px}}
 
 .auth-local-choice{display:flex;align-items:flex-start;gap:10px;font-size:max(13px, var(--stl-readable-meta));line-height:1.65;margin-top:12px}.auth-local-choice input{width:15px;height:15px;min-height:0;flex:0 0 15px;margin:3px 0 0;accent-color:var(--ink)}.auth-local-choice small{display:block;color:var(--muted);font-size:max(11px, var(--stl-readable-meta));margin-top:3px}
+
+/* R31. Keep the next action beside the account that is being verified. */
+.auth-panel .recovery-request .auth-form-intro,
+.auth-panel .recovery-confirm .auth-form-intro { margin-bottom: 20px; }
+.auth-panel .auth-form-intro h2 { margin: 0 0 8px; font: 600 24px/1.4 var(--serif); }
+.auth-panel :is(.auth-form-intro p,.recovery-mail-note,.auth-recovery-appeal p,.recovery-confirm .field-help) {
+  font: max(14px,var(--stl-readable-body))/1.7 var(--sans);
+  color: var(--muted);
+  margin: 8px 0 16px;
+}
+.auth-form input.mail-code-input {
+  min-height: 58px;
+  text-align: center;
+  letter-spacing: .34em;
+  padding-inline: 1em .66em;
+  font-size: 25px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.auth-panel .recovery-mail-note { margin: 14px 0 0; }
+.auth-panel .auth-options { flex-wrap: wrap; gap: 10px; }
+.auth-panel .auth-options label { display: flex; gap: 8px; align-items: center; }
+.auth-panel .auth-options input[type="checkbox"], .auth-panel .auth-consent input[type="checkbox"] {
+  height: 17px; width: 17px; min-height: 17px; flex: none; margin: 2px 0;
+}
+.auth-panel .auth-link-recheck {
+  background: none; border: 0; color: var(--ink); cursor: pointer; padding: 0;
+  margin: 10px 0 0; font: 500 max(14px,var(--stl-readable-ui))/1.6 var(--sans);
+}
+.auth-panel .recovery-confirm .form-message { display: block; margin-bottom: 16px; overflow-wrap: anywhere; }
+.auth-panel .recovery-confirm .form-message strong { display: block; margin-bottom: 6px; }
+.auth-recovery-appeal { margin-top: 20px; padding-top: 10px; }
+.auth-recovery-appeal summary { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; color: var(--ink); cursor: pointer; }
+.auth-recovery-appeal summary svg { color: var(--night-gold,#a48146); }
+.auth-recovery-appeal[open] summary svg { transform: rotate(180deg); }
+.auth-recovery-appeal summary:focus-visible, .auth-recovery-appeal textarea:focus-visible {
+  outline: 2px solid var(--night-gold,#a48146); outline-offset: 3px;
+}
+.auth-panel .auth-recovery-appeal .auth-submit { background: var(--surface); color: var(--ink); }
+.auth-panel .auth-recovery-appeal [role="alert"] { color: var(--stl-accent-danger); }
+.account-backup {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 24px; width: 100%; padding: 24px; margin: 18px 0;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 4px;
+}
+.account-backup > div { min-width: 0; }
+.account-backup h4 { margin: 0; font: 600 18px/1.5 var(--serif); }
+.account-backup a { display: inline-block; margin-right: 16px; text-underline-offset: 4px; text-decoration: underline; }
+.account-backup h3 { display: flex; align-items: center; gap: 10px; margin: 0; font: 600 20px/1.4 var(--serif); }
+.account-backup h3 svg { color: var(--night-gold,#a48146); }
+.account-backup p { max-width: 36em; line-height: 1.7; margin-block: 8px 14px; }
+.account-backup label { display: grid; gap: 8px; max-width: 360px; margin-bottom: 14px; }
+.account-backup input { width: 100%; min-width: 0; padding: 10px; font-size: 16px; color: var(--ink); background: var(--surface); border: 1px solid var(--line-dark); }
+.account-backup code {
+  display: block; width: fit-content; max-width: 100%; overflow-wrap: anywhere; user-select: all;
+  margin-bottom: 16px; padding: 14px; background: var(--night-wash,#f7f4ec); font: 600 17px/1.7 monospace;
+}
+.session-connection-note {
+  position: fixed; z-index: 1000; left: 50%; bottom: max(22px, env(safe-area-inset-bottom));
+  transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100% - 36px);
+  padding: 10px 18px; border-radius: 5px; color: var(--surface); background: var(--ink);
+  font: 500 14px/1.6 var(--sans); pointer-events: none;
+}

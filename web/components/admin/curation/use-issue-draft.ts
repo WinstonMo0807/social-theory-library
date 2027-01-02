@@ -7,6 +7,9 @@ import { PrivateOwnerVerificationError, withPrivateOwner } from "@/lib/api/priva
 import { useUnsavedForm } from "@/lib/use-unsaved-form";
 import type { RecommendationIssue, IssueBlock, IssueItem } from "@/lib/api/recommendation-issues.types";
 
+const savedNotice = "草稿已保存。";
+const autosavedNotice = "草稿已自动保存。";
+
 export type IssueDraft = RecommendationIssue & { cover_rendition_id?: string | null };
 type PendingSave = { requestId:string; body:string };
 type Recovery = { version:1; owner:string; issueId:string; at:number; draft:IssueDraft; pending:PendingSave|null };
@@ -91,6 +94,7 @@ export function useIssueDraft(issueId:string, owner:string, fullPreview:boolean)
   const accept=useCallback((value:IssueDraft)=>{setDraft(value);setSaved(value);setPending(null);setConflict(false);setAutoBlocked(false);setManualRequired(false);},[]);
   function update(patch:Partial<IssueDraft>) {
     if(action.current || pending || sessionInvalid || recovery || draft?.project_archived)return;
+    setMessage(previous=>previous===savedNotice || previous===autosavedNotice ? "" : previous);
     setDraft(value=>value?{...value,...patch}:value);setAutoBlocked(false);
   }
   function discardChanges() {
@@ -110,7 +114,7 @@ export function useIssueDraft(issueId:string, owner:string, fullPreview:boolean)
       const next=await request<IssueDraft>(endpoint,{method:"PUT",body:command.body});
       if(lifetime?.signal.aborted)return;
       if(next.request_found && !next.is_current_revision){setPending(null);setSaved(next);setConflict(true);setMessage("原保存已完成，但此后已有新的修订。请比较后决定保留哪份输入。");}
-      else{accept(next);setMessage(automatic?"草稿已自动保存。":"草稿已保存。");}
+      else{accept(next);setMessage(automatic?autosavedNotice:savedNotice);}
     } catch(reason) {
       if(lifetime?.signal.aborted)return;
       setAutoBlocked(true);

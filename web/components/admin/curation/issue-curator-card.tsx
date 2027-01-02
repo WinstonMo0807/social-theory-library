@@ -37,7 +37,7 @@ export function IssueCuratorCard({draft, tab, owner, dirty, allowWeb, onNavigate
   const issue=firstMissingSource(draft.body_blocks)??draft.body_source_problems?.find(p=>p.block_id);
   const scope = `${draft.id}:${tab}`;
   return <MaterialAssistantProvider dirty={dirty}>
-    <CurationSidebar intakeTools={allowWeb&&<IntelligentDesk key={owner+":"+draft.id} owner={owner} kind="issue"
+    <CurationSidebar startClosed launcher="助手" intakeTools={allowWeb&&<IntelligentDesk key={owner+":"+draft.id} owner={owner} kind="issue"
       citation={tab==="body"&&queries.length&&draft.edit_version?{action:"citations",version:draft.edit_version,
         object:{kind:"issue",id:draft.id},citations:queries}:undefined}
       manuscript={tab==="body"&&citations(draft.body_blocks).length>0&&

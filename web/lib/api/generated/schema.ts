@@ -16,6 +16,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/email/code/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["auth_email_code_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/email/request/": {
         parameters: {
             query?: never;
@@ -154,6 +170,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["auth_recovery_appeal_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/recovery/code/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["auth_recovery_code_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8170,6 +8202,7 @@ export interface components {
             readonly truncated: boolean;
         };
         AuthEntryOutput: {
+            passkey_enrollment?: boolean;
             csrf_ready: boolean;
             password_login: boolean;
             remember_days: number;
@@ -8386,6 +8419,14 @@ export interface components {
          * @enum {string}
          */
         BackendEnum: "database";
+        BackupCodeInputRequest: {
+            password: string;
+        };
+        BackupCodeOutput: {
+            code: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
         BackupDetailOutput: {
             backup: components["schemas"]["BackupOutput"];
             verifications: components["schemas"]["BackupVerificationOutput"][];
@@ -9404,6 +9445,8 @@ export interface components {
             /** Format: uuid */
             work_id: string;
             work_title: string;
+            readonly authors: string[];
+            readonly section: string;
             /** Format: uuid */
             edition_id: string;
             edition_label: string;
@@ -12876,6 +12919,24 @@ export interface components {
             password: string;
             /** @default true */
             remember_me: boolean;
+            /** @default false */
+            bind_passkey: boolean;
+        };
+        /**
+         * @description * `password` - password
+         *     * `verify` - verify
+         * @enum {string}
+         */
+        MailCodeInputPurposeEnum: "password" | "verify";
+        MailCodeInputRequest: {
+            purpose: components["schemas"]["MailCodeInputPurposeEnum"];
+            username?: string;
+            /** Format: email */
+            email?: string;
+            code: string;
+        };
+        MailCodeOutput: {
+            readonly token: string;
         };
         /**
          * @description * `inspect` - inspect
@@ -12894,6 +12955,7 @@ export interface components {
             detail: string;
             /** Format: date-time */
             expires_at?: string;
+            username?: string;
         };
         /**
          * @description * `ready` - ready
@@ -15293,7 +15355,8 @@ export interface components {
         };
         PasswordResetRequestRequest: {
             /** Format: email */
-            email: string;
+            email?: string;
+            username?: string;
             /** @default /account */
             next: string;
         };
@@ -23439,6 +23502,31 @@ export interface operations {
             };
         };
     };
+    auth_email_code_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailCodeInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MailCodeInputRequest"];
+                "multipart/form-data": components["schemas"]["MailCodeInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailCodeOutput"];
+                };
+            };
+        };
+    };
     auth_email_request_create: {
         parameters: {
             query?: never;
@@ -23682,7 +23770,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["PasswordResetRequestRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["PasswordResetRequestRequest"];
@@ -23729,6 +23817,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicFeedbackReceipt"];
+                };
+            };
+        };
+    };
+    auth_recovery_code_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 当前登录账户 ID，防止另一标签页切换账号后误操作。 */
+                "X-Reader-Owner": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupCodeInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BackupCodeInputRequest"];
+                "multipart/form-data": components["schemas"]["BackupCodeInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupCodeOutput"];
                 };
             };
         };

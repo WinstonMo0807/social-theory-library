@@ -20,6 +20,8 @@ const authModules = {
   "next/link": { __esModule: true, default: ({ children, ...props }) => React.createElement("a", props, children) },
   "next/navigation": { useSearchParams: () => new URLSearchParams() },
   "./auth-guest-records": { useGuestTransfer: () => null },
+  "./account-email-link": { AccountEmailLink: () => null, MailCodeField: () => null },
+  "@/lib/continuity-login": { readerPassword() { throw Error("Unexpected offline login"); } },
   "@/lib/auth-navigation": { safeAuthDestination: () => "/account", authPageHref: mode => `/${mode}` },
 };
 function nodes(tree) {
@@ -45,7 +47,7 @@ test("server-rendered credential forms cannot fall back to a credential-bearing 
 
 // This small hook harness exercises component event handlers without a browser,
 // authentication server, or real credentials. It does not claim browser acceptance.
-function authHarness() {
+function authHarness({ mode = "register", onPost, code } = {}) {
   let cursor = 0, mounted = false;
   const slots = [], effects = [], cleanups = [], requests = [];
   const slot = initial => { const at = cursor++; return slots[at] ??= { value: typeof initial === "function" ? initial() : initial }; };
@@ -58,13 +60,14 @@ function authHarness() {
   };
   class FormValues {
     constructor(tree) { this.tree = tree; }
-    get(name) { return input(this.tree, name)?.props.value ?? null; }
+    get(name) { return name === "code" ? code : input(this.tree, name)?.props.value ?? null; }
   }
   const { AuthForm } = load("../components/auth-form.tsx", {
     ...authModules, react: hooks,
     "@/lib/api": {
       apiRequest: async (path, init) => {
         requests.push({ path, init });
+        if (init?.method === "POST" && onPost) return onPost(path, JSON.parse(init.body));
         if (init?.method === "POST") throw Error("合成请求未完成，请重试。");
         return { email_delivery_available: true };
       },
@@ -72,7 +75,7 @@ function authHarness() {
   }, FormValues);
   return {
     requests,
-    render() { cursor = 0; return AuthForm({ mode: "register" }); },
+    render() { cursor = 0; return AuthForm({ mode }); },
     mount() { mounted = true; effects.forEach(effect => { const cleanup = effect(); if (cleanup) cleanups.push(cleanup); }); },
     close() { cleanups.forEach(cleanup => cleanup()); },
   };
@@ -83,6 +86,8 @@ test("confirmation feedback waits for interaction, clears after correction, and 
   try {
     let tree = harness.render();
     harness.mount();
+    // Wait for the initial entry check and the post-mount enablement microtask.
+    await Promise.resolve();
     tree = harness.render();
     assert.equal(input(tree, "password").props.disabled, false);
     input(tree, "password").props.onChange({ target: { value: "SyntheticPass12" } });
@@ -108,6 +113,61 @@ test("confirmation feedback waits for interaction, clears after correction, and 
     assert.ok(nodes(tree).some(node => node.props.role === "alert"));
     tree.props.onChange();
     assert.equal(nodes(harness.render()).some(node => node.props.role === "alert"), false);
+  } finally { harness.close(); }
+});
+
+test("recovery binds the six-digit code to the original username or email without navigating", async () => {
+  for (const identity of [{ username: "stl-test-reader" }, { email: "reader@example.invalid" }]) {
+    const posted = [];
+    const harness = authHarness({
+      mode: "reset", code: "001235",
+      onPost(path, body) {
+        posted.push([path, body]);
+        return path === "/auth/password/request/" ? { detail: "sent" } : { token: "synthetic-fixture" };
+      },
+    });
+    try {
+      harness.render();
+      harness.mount();
+      await Promise.resolve();
+      input(harness.render(), "email").props.onChange({ target: { value: Object.values(identity)[0] } });
+      let tree = harness.render();
+      await tree.props.onSubmit({ currentTarget: tree, preventDefault() {} });
+      tree = harness.render();
+      assert.equal(input(tree, "email").props.readOnly, true);
+      assert.ok(nodes(tree).some(node => node.type === authModules["./account-email-link"].MailCodeField));
+      await tree.props.onSubmit({ currentTarget: tree, preventDefault() {} });
+      assert.deepEqual(posted, [
+        ["/auth/password/request/", { ...identity, next: "/account" }],
+        ["/auth/email/code/", { ...identity, purpose: "password", code: "001235" }],
+      ]);
+      const confirm = harness.render();
+      assert.equal(confirm.props.mailToken, "synthetic-fixture");
+      assert.equal(confirm.props.purpose, "password");
+    } finally { harness.close(); }
+  }
+});
+
+test("reopening recovery accepts a current code without sending a replacement", async () => {
+  const posted = [];
+  const harness = authHarness({
+    mode: "reset", code: "001235",
+    onPost(path, body) { posted.push([path, body]); return { token: "synthetic-fixture" }; },
+  });
+  try {
+    harness.render();
+    harness.mount();
+    await Promise.resolve();
+    nodes(harness.render()).find(node => node.props.children === "已有验证码").props.onClick();
+    assert.equal(input(harness.render(), "email").props.readOnly, false);
+    input(harness.render(), "email").props.onChange({ target: { value: "reader@example.invalid" } });
+    const tree = harness.render();
+    await tree.props.onSubmit({ currentTarget: tree, preventDefault() {} });
+    assert.deepEqual(posted, [
+      ["/auth/email/code/", { email: "reader@example.invalid", purpose: "password", code: "001235" }],
+    ]);
+    harness.render().props.onBack();
+    assert.ok(nodes(harness.render()).some(node => node.props.children === "发送验证码"));
   } finally { harness.close(); }
 });
 

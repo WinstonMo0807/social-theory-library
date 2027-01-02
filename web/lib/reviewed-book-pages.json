@@ -1,0 +1,1756 @@
+{
+  "933456bf-8650-428f-9d50-4c3d8a7b73ad": {
+    "asset_id": "9d4972d1-61c6-4bf9-9f89-605d527af5e6",
+    "author": "费孝通",
+    "title": "江村经济",
+    "pages": {
+      "135": {
+        "chapter": "第四章",
+        "chapter_title": "财产与继承",
+        "printed": ""
+      },
+      "167": {
+        "chapter": "第五章",
+        "chapter_title": "亲属关系的扩展",
+        "printed": ""
+      },
+      "338": {
+        "chapter": "第十二章",
+        "chapter_title": "蚕丝业",
+        "printed": ""
+      }
+    },
+    "chapters": [
+      {
+        "first": 36,
+        "last": 44,
+        "chapter": "第一章",
+        "chapter_title": "前言"
+      },
+      {
+        "first": 45,
+        "last": 79,
+        "chapter": "第二章",
+        "chapter_title": "调查区域"
+      },
+      {
+        "first": 80,
+        "last": 119,
+        "chapter": "第三章",
+        "chapter_title": "家"
+      },
+      {
+        "first": 120,
+        "last": 153,
+        "chapter": "第四章",
+        "chapter_title": "财产与继承"
+      },
+      {
+        "first": 154,
+        "last": 174,
+        "chapter": "第五章",
+        "chapter_title": "亲属关系的扩展"
+      },
+      {
+        "first": 175,
+        "last": 205,
+        "chapter": "第六章",
+        "chapter_title": "户与村"
+      },
+      {
+        "first": 206,
+        "last": 236,
+        "chapter": "第七章",
+        "chapter_title": "生活"
+      },
+      {
+        "first": 237,
+        "last": 248,
+        "chapter": "第八章",
+        "chapter_title": "职业分化"
+      },
+      {
+        "first": 249,
+        "last": 263,
+        "chapter": "第九章",
+        "chapter_title": "劳作日程"
+      },
+      {
+        "first": 264,
+        "last": 288,
+        "chapter": "第十章",
+        "chapter_title": "农业"
+      },
+      {
+        "first": 289,
+        "last": 320,
+        "chapter": "第十一章",
+        "chapter_title": "土地的占有"
+      },
+      {
+        "first": 321,
+        "last": 368,
+        "chapter": "第十二章",
+        "chapter_title": "蚕丝业"
+      },
+      {
+        "first": 369,
+        "last": 375,
+        "chapter": "第十三章",
+        "chapter_title": "养羊与贩卖"
+      },
+      {
+        "first": 376,
+        "last": 406,
+        "chapter": "第十四章",
+        "chapter_title": "贸易"
+      },
+      {
+        "first": 407,
+        "last": 435,
+        "chapter": "第十五章",
+        "chapter_title": "资金"
+      },
+      {
+        "first": 436,
+        "last": 444,
+        "chapter": "第十六章",
+        "chapter_title": "中国的土地问题"
+      }
+    ],
+    "digitalOnly": true
+  },
+  "2ea1d59e-c983-4d4a-bec1-82911d37d74c": {
+    "asset_id": "38135283-d2be-45fe-bbfa-8788508cbbce",
+    "author": "李怀印",
+    "title": "华北村治",
+    "pages": {
+      "67": {
+        "chapter": "第三章",
+        "chapter_title": "农民社群中的合作与控制——乡地制",
+        "printed": "56"
+      },
+      "144": {
+        "chapter": "第五章",
+        "chapter_title": "征税",
+        "printed": "133"
+      },
+      "293": {
+        "chapter": "第十一章",
+        "chapter_title": "清查“黑地”",
+        "printed": "283"
+      }
+    },
+    "ranges": [
+      {
+        "first": 12,
+        "last": 186,
+        "printedStart": 1
+      },
+      {
+        "first": 187,
+        "last": 402,
+        "printedStart": 177
+      }
+    ],
+    "chapters": [
+      {
+        "first": 12,
+        "last": 39,
+        "chapter": "第一章",
+        "chapter_title": "导论"
+      },
+      {
+        "first": 40,
+        "last": 62,
+        "chapter": "第二章",
+        "chapter_title": "背景"
+      },
+      {
+        "first": 63,
+        "last": 92,
+        "chapter": "第三章",
+        "chapter_title": "农民社群中的合作与控制——乡地制"
+      },
+      {
+        "first": 93,
+        "last": 122,
+        "chapter": "第四章",
+        "chapter_title": "规则、自利和策略——乡地充任纠纷"
+      },
+      {
+        "first": 123,
+        "last": 144,
+        "chapter": "第五章",
+        "chapter_title": "征税"
+      },
+      {
+        "first": 145,
+        "last": 172,
+        "chapter": "第六章",
+        "chapter_title": "土地和税收管理"
+      },
+      {
+        "first": 173,
+        "last": 204,
+        "chapter": "第七章",
+        "chapter_title": "权力、话语与合法性——村正充任纠纷"
+      },
+      {
+        "first": 205,
+        "last": 239,
+        "chapter": "第八章",
+        "chapter_title": "兴学上的合作与冲突"
+      },
+      {
+        "first": 240,
+        "last": 255,
+        "chapter": "第九章",
+        "chapter_title": "精英行动主义"
+      },
+      {
+        "first": 256,
+        "last": 284,
+        "chapter": "第十章",
+        "chapter_title": "乡村重组"
+      },
+      {
+        "first": 285,
+        "last": 304,
+        "chapter": "第十一章",
+        "chapter_title": "清查“黑地”"
+      },
+      {
+        "first": 305,
+        "last": 325,
+        "chapter": "第十二章",
+        "chapter_title": "结论"
+      }
+    ]
+  },
+  "c3aa66f5-0019-4653-8b84-2be2cecb3901": {
+    "asset_id": "dc0985f1-8639-4c24-9aaa-31414491ee4d",
+    "author": "李路路、李汉林",
+    "title": "中国的单位组织",
+    "pages": {
+      "8": {
+        "chapter": "第一章",
+        "chapter_title": "“单位”——一种统治的结构",
+        "printed": "3"
+      },
+      "136": {
+        "chapter": "第三章",
+        "chapter_title": "权力与非制度化方式——单位组织中的资源获得",
+        "printed": "131"
+      },
+      "275": {
+        "chapter": "第七章",
+        "chapter_title": "数据与量表",
+        "printed": "270"
+      }
+    },
+    "ranges": [
+      {
+        "first": 6,
+        "last": 377,
+        "printedStart": 1
+      }
+    ],
+    "chapters": [
+      {
+        "first": 6,
+        "last": 52,
+        "chapter": "第一章",
+        "chapter_title": "“单位”——一种统治的结构"
+      },
+      {
+        "first": 53,
+        "last": 93,
+        "chapter": "第二章",
+        "chapter_title": "资源与交换——单位组织中的依赖性结构"
+      },
+      {
+        "first": 94,
+        "last": 153,
+        "chapter": "第三章",
+        "chapter_title": "权力与非制度化方式——单位组织中的资源获得"
+      },
+      {
+        "first": 154,
+        "last": 201,
+        "chapter": "第四章",
+        "chapter_title": "满意度和相对剥夺感——依赖结构的主观层面"
+      },
+      {
+        "first": 202,
+        "last": 248,
+        "chapter": "第五章",
+        "chapter_title": "不同类型单位的差别"
+      },
+      {
+        "first": 249,
+        "last": 267,
+        "chapter": "第六章",
+        "chapter_title": "单位组织与单位制度"
+      },
+      {
+        "first": 268,
+        "last": 315,
+        "chapter": "第七章",
+        "chapter_title": "数据与量表"
+      },
+      {
+        "first": 316,
+        "last": 369,
+        "chapter": "",
+        "chapter_title": "附录"
+      },
+      {
+        "first": 370,
+        "last": 377,
+        "chapter": "",
+        "chapter_title": "参考文献"
+      }
+    ]
+  },
+  "e8006d39-8060-44d0-9207-f7e614f3a40c": {
+    "asset_id": "326f7b3f-2a17-4878-afbf-22546a9dd5aa",
+    "author": "詹姆斯·C.斯科特",
+    "title": "国家的视角",
+    "pages": {
+      "35": {
+        "chapter": "第一章",
+        "chapter_title": "自然与空间",
+        "printed": ""
+      },
+      "82": {
+        "chapter": "第二章",
+        "chapter_title": "城市、人民和语言",
+        "printed": ""
+      },
+      "156": {
+        "chapter": "第四章",
+        "chapter_title": "极端现代主义的城市：试验与批评",
+        "printed": ""
+      },
+      "216": {
+        "chapter": "第六章",
+        "chapter_title": "苏维埃集体化，资本主义梦想",
+        "printed": ""
+      },
+      "315": {
+        "chapter": "第八章",
+        "chapter_title": "驯化自然：清晰和简单的农业",
+        "printed": ""
+      },
+      "318": {
+        "chapter": "第八章",
+        "chapter_title": "驯化自然：清晰和简单的农业",
+        "printed": ""
+      }
+    },
+    "chapters": [
+      {
+        "first": 24,
+        "last": 72,
+        "chapter": "第一章",
+        "chapter_title": "自然与空间"
+      },
+      {
+        "first": 73,
+        "last": 106,
+        "chapter": "第二章",
+        "chapter_title": "城市、人民和语言"
+      },
+      {
+        "first": 107,
+        "last": 123,
+        "chapter": "第三章",
+        "chapter_title": "独裁主义的极端现代主义"
+      },
+      {
+        "first": 124,
+        "last": 168,
+        "chapter": "第四章",
+        "chapter_title": "极端现代主义的城市：试验与批评"
+      },
+      {
+        "first": 169,
+        "last": 201,
+        "chapter": "第五章",
+        "chapter_title": "革命的政党：计划和诊断"
+      },
+      {
+        "first": 212,
+        "last": 243,
+        "chapter": "第六章",
+        "chapter_title": "苏维埃集体化，资本主义梦想"
+      },
+      {
+        "first": 244,
+        "last": 287,
+        "chapter": "第七章",
+        "chapter_title": "坦桑尼亚的强制村庄化：美学和微型化"
+      },
+      {
+        "first": 288,
+        "last": 334,
+        "chapter": "第八章",
+        "chapter_title": "驯化自然：清晰和简单的农业"
+      },
+      {
+        "first": 335,
+        "last": 369,
+        "chapter": "第九章",
+        "chapter_title": "薄弱的简单化和实践知识：米提斯"
+      },
+      {
+        "first": 370,
+        "last": 384,
+        "chapter": "第十章",
+        "chapter_title": "结语"
+      }
+    ],
+    "digitalOnly": true
+  },
+  "e9e17520-57c3-4452-934e-296a090ef9cf": {
+    "asset_id": "fe734465-5da7-4684-8638-2b0ffde98df7",
+    "author": "阿尔弗雷德·拉德克利夫-布朗",
+    "title": "安达曼岛人",
+    "pages": {
+      "87": {
+        "chapter": "第一章",
+        "chapter_title": "社会组织",
+        "printed": "54"
+      },
+      "151": {
+        "chapter": "第三章",
+        "chapter_title": "宗教及巫术信仰",
+        "printed": "118"
+      },
+      "307": {
+        "chapter": "第六章",
+        "chapter_title": "安达曼人习俗及信仰的解释：神话与传说",
+        "printed": "274"
+      }
+    },
+    "ranges": [
+      {
+        "first": 34,
+        "last": 419,
+        "printedStart": 1
+      }
+    ],
+    "chapters": [
+      {
+        "first": 50,
+        "last": 97,
+        "chapter": "第一章",
+        "chapter_title": "社会组织"
+      },
+      {
+        "first": 98,
+        "last": 130,
+        "chapter": "第二章",
+        "chapter_title": "仪式习俗"
+      },
+      {
+        "first": 131,
+        "last": 167,
+        "chapter": "第三章",
+        "chapter_title": "宗教及巫术信仰"
+      },
+      {
+        "first": 168,
+        "last": 205,
+        "chapter": "第四章",
+        "chapter_title": "神话与传说"
+      },
+      {
+        "first": 206,
+        "last": 277,
+        "chapter": "第五章",
+        "chapter_title": "安达曼人习俗及信仰的解释：仪式"
+      },
+      {
+        "first": 278,
+        "last": 333,
+        "chapter": "第六章",
+        "chapter_title": "安达曼人习俗及信仰的解释：神话与传说"
+      }
+    ]
+  },
+  "135937b3-3205-43d8-a61d-12f4d277a92b": {
+    "asset_id": "23c50b00-5e53-4ea3-983d-14d03b7cc947",
+    "author": "李景汉",
+    "title": "定县社会概况调查",
+    "pages": {
+      "218": {
+        "chapter": "第四章",
+        "chapter_title": "人口",
+        "printed": "153"
+      },
+      "303": {
+        "chapter": "第五章",
+        "chapter_title": "教育",
+        "printed": "238"
+      },
+      "436": {
+        "chapter": "第九章",
+        "chapter_title": "乡村的风俗与习惯",
+        "printed": "371"
+      },
+      "614": {
+        "chapter": "第十二章",
+        "chapter_title": "县财政",
+        "printed": "549"
+      }
+    },
+    "ranges": [
+      {
+        "first": 66,
+        "last": 842,
+        "printedStart": 1
+      }
+    ],
+    "chapters": [
+      {
+        "first": 83,
+        "last": 129,
+        "chapter": "第一章",
+        "chapter_title": "地理"
+      },
+      {
+        "first": 130,
+        "last": 158,
+        "chapter": "第二章",
+        "chapter_title": "历史"
+      },
+      {
+        "first": 159,
+        "last": 200,
+        "chapter": "第三章",
+        "chapter_title": "县政府及其他地方团体"
+      },
+      {
+        "first": 201,
+        "last": 246,
+        "chapter": "第四章",
+        "chapter_title": "人口"
+      },
+      {
+        "first": 247,
+        "last": 315,
+        "chapter": "第五章",
+        "chapter_title": "教育"
+      },
+      {
+        "first": 316,
+        "last": 350,
+        "chapter": "第六章",
+        "chapter_title": "健康与卫生"
+      },
+      {
+        "first": 351,
+        "last": 376,
+        "chapter": "第七章",
+        "chapter_title": "农民生活费"
+      },
+      {
+        "first": 377,
+        "last": 431,
+        "chapter": "第八章",
+        "chapter_title": "乡村娱乐"
+      },
+      {
+        "first": 432,
+        "last": 470,
+        "chapter": "第九章",
+        "chapter_title": "乡村的风俗与习惯"
+      },
+      {
+        "first": 471,
+        "last": 498,
+        "chapter": "第十章",
+        "chapter_title": "信仰"
+      },
+      {
+        "first": 499,
+        "last": 606,
+        "chapter": "第十一章",
+        "chapter_title": "赋税"
+      },
+      {
+        "first": 607,
+        "last": 626,
+        "chapter": "第十二章",
+        "chapter_title": "县财政"
+      },
+      {
+        "first": 627,
+        "last": 701,
+        "chapter": "第十三章",
+        "chapter_title": "农业"
+      },
+      {
+        "first": 702,
+        "last": 746,
+        "chapter": "第十四章",
+        "chapter_title": "工商业"
+      },
+      {
+        "first": 747,
+        "last": 760,
+        "chapter": "第十五章",
+        "chapter_title": "农村借贷"
+      },
+      {
+        "first": 761,
+        "last": 788,
+        "chapter": "第十六章",
+        "chapter_title": "灾荒"
+      },
+      {
+        "first": 789,
+        "last": 797,
+        "chapter": "第十七章",
+        "chapter_title": "兵灾"
+      }
+    ]
+  },
+  "4b8e8871-7e6e-445c-bc73-724b02d985da": {
+    "asset_id": "fa1adf43-b322-4677-b786-6c7a5a9e0c4c",
+    "author": "阿图洛·瓦尔曼",
+    "title": "玉米与资本主义",
+    "pages": {
+      "91": {
+        "chapter": "第六章",
+        "chapter_title": "玉米和殖民主义",
+        "printed": "79"
+      },
+      "181": {
+        "chapter": "第十一章",
+        "chapter_title": "玉米在美国：祝福和毒药",
+        "printed": "169"
+      },
+      "186": {
+        "chapter": "第十一章",
+        "chapter_title": "玉米在美国：祝福和毒药",
+        "printed": "174"
+      }
+    },
+    "ranges": [
+      {
+        "first": 13,
+        "last": 23,
+        "printedStart": 1
+      },
+      {
+        "first": 25,
+        "last": 65,
+        "printedStart": 13
+      },
+      {
+        "first": 67,
+        "last": 81,
+        "printedStart": 55
+      },
+      {
+        "first": 83,
+        "last": 125,
+        "printedStart": 71
+      },
+      {
+        "first": 127,
+        "last": 145,
+        "printedStart": 115
+      },
+      {
+        "first": 147,
+        "last": 189,
+        "printedStart": 135
+      },
+      {
+        "first": 191,
+        "last": 227,
+        "printedStart": 179
+      },
+      {
+        "first": 229,
+        "last": 255,
+        "printedStart": 217
+      }
+    ],
+    "chapters": [
+      {
+        "first": 13,
+        "last": 23,
+        "chapter": "第一章",
+        "chapter_title": "美洲植物，世界的宝藏"
+      },
+      {
+        "first": 25,
+        "last": 40,
+        "chapter": "第二章",
+        "chapter_title": "伟大植物的经济原理"
+      },
+      {
+        "first": 41,
+        "last": 50,
+        "chapter": "第三章",
+        "chapter_title": "杂种的故事"
+      },
+      {
+        "first": 51,
+        "last": 65,
+        "chapter": "第四章",
+        "chapter_title": "玉米在中国：半个地球以外的冒险故事"
+      },
+      {
+        "first": 67,
+        "last": 81,
+        "chapter": "第五章",
+        "chapter_title": "玉米和非洲奴隶"
+      },
+      {
+        "first": 83,
+        "last": 98,
+        "chapter": "第六章",
+        "chapter_title": "玉米和殖民主义"
+      },
+      {
+        "first": 99,
+        "last": 110,
+        "chapter": "第七章",
+        "chapter_title": "殖民非洲的玉米和独立"
+      },
+      {
+        "first": 111,
+        "last": 125,
+        "chapter": "第八章",
+        "chapter_title": "玉米在欧洲：飘忽的踪影"
+      },
+      {
+        "first": 127,
+        "last": 145,
+        "chapter": "第九章",
+        "chapter_title": "国民革命前的玉米和社会"
+      },
+      {
+        "first": 147,
+        "last": 164,
+        "chapter": "第十章",
+        "chapter_title": "玉米在欧洲的诅咒"
+      },
+      {
+        "first": 165,
+        "last": 189,
+        "chapter": "第十一章",
+        "chapter_title": "玉米在美国：祝福和毒药"
+      },
+      {
+        "first": 191,
+        "last": 210,
+        "chapter": "第十二章",
+        "chapter_title": "粮食权威之路"
+      },
+      {
+        "first": 211,
+        "last": 227,
+        "chapter": "第十三章",
+        "chapter_title": "不平等综合症"
+      },
+      {
+        "first": 229,
+        "last": 242,
+        "chapter": "第十四章",
+        "chapter_title": "开拓未来"
+      },
+      {
+        "first": 243,
+        "last": 253,
+        "chapter": "第十五章",
+        "chapter_title": "乌托邦和太平盛世的信仰"
+      }
+    ]
+  },
+  "5fad2455-71ef-40c3-a05a-5b082093fb2d": {
+    "asset_id": "51045b86-6869-4066-bded-b78b012908c6",
+    "author": "阎云翔",
+    "title": "礼物的流动",
+    "pages": {
+      "86": {
+        "chapter": "第四章",
+        "chapter_title": "礼物经济与关系网络",
+        "printed": ""
+      },
+      "124": {
+        "chapter": "第六章",
+        "chapter_title": "互惠原则与人情伦理",
+        "printed": ""
+      },
+      "175": {
+        "chapter": "第八章",
+        "chapter_title": "婚姻交换与社会转型",
+        "printed": ""
+      }
+    },
+    "chapters": [
+      {
+        "first": 10,
+        "last": 26,
+        "chapter": "第一章",
+        "chapter_title": "导论：人类学中的礼物与中国社会"
+      },
+      {
+        "first": 27,
+        "last": 43,
+        "chapter": "第二章",
+        "chapter_title": "下岬村：田野工作地点的概述"
+      },
+      {
+        "first": 44,
+        "last": 66,
+        "chapter": "第三章",
+        "chapter_title": "礼物世界：初步的分类"
+      },
+      {
+        "first": 67,
+        "last": 86,
+        "chapter": "第四章",
+        "chapter_title": "礼物经济与关系网络"
+      },
+      {
+        "first": 87,
+        "last": 107,
+        "chapter": "第五章",
+        "chapter_title": "乡村社会中的关系结构"
+      },
+      {
+        "first": 108,
+        "last": 128,
+        "chapter": "第六章",
+        "chapter_title": "互惠原则与人情伦理"
+      },
+      {
+        "first": 129,
+        "last": 149,
+        "chapter": "第七章",
+        "chapter_title": "礼物交换关系中的权力与声望"
+      },
+      {
+        "first": 150,
+        "last": 177,
+        "chapter": "第八章",
+        "chapter_title": "婚姻交换与社会转型"
+      },
+      {
+        "first": 178,
+        "last": 200,
+        "chapter": "第九章",
+        "chapter_title": "结论：社会主义、关系、人情与礼物"
+      }
+    ],
+    "digitalOnly": true
+  },
+  "7c54932a-abe0-4cb0-a120-07e84f8db89f": {
+    "asset_id": "cbd2bc8f-cb6b-418d-aa0c-0e2ec455ece1",
+    "author": "布罗尼斯拉夫·马林诺夫斯基",
+    "title": "西太平洋上的航海者",
+    "pages": {
+      "59": {
+        "chapter": "导论",
+        "chapter_title": "调查对象、方法和范围",
+        "printed": "14"
+      },
+      "199": {
+        "chapter": "第六章",
+        "chapter_title": "独木舟的下水和访问礼——特罗布里恩群岛的部落经济",
+        "printed": "154"
+      },
+      "404": {
+        "chapter": "第十五章",
+        "chapter_title": "回乡之旅——卡洛马贝壳的采集和制作",
+        "printed": "359"
+      }
+    },
+    "ranges": [
+      {
+        "first": 46,
+        "last": 553,
+        "printedStart": 1
+      }
+    ],
+    "chapters": [
+      {
+        "first": 46,
+        "last": 51,
+        "chapter": "",
+        "chapter_title": "序"
+      },
+      {
+        "first": 52,
+        "last": 54,
+        "chapter": "",
+        "chapter_title": "前言"
+      },
+      {
+        "first": 55,
+        "last": 56,
+        "chapter": "",
+        "chapter_title": "致谢"
+      },
+      {
+        "first": 57,
+        "last": 79,
+        "chapter": "导论",
+        "chapter_title": "调查对象、方法和范围"
+      },
+      {
+        "first": 80,
+        "last": 103,
+        "chapter": "第一章",
+        "chapter_title": "库拉区的范围及居民"
+      },
+      {
+        "first": 104,
+        "last": 137,
+        "chapter": "第二章",
+        "chapter_title": "特罗布里恩群岛的土著人"
+      },
+      {
+        "first": 138,
+        "last": 157,
+        "chapter": "第三章",
+        "chapter_title": "库拉的要点"
+      },
+      {
+        "first": 158,
+        "last": 176,
+        "chapter": "第四章",
+        "chapter_title": "独木舟及航行"
+      },
+      {
+        "first": 177,
+        "last": 198,
+        "chapter": "第五章",
+        "chapter_title": "瓦加的礼仪性建造"
+      },
+      {
+        "first": 199,
+        "last": 240,
+        "chapter": "第六章",
+        "chapter_title": "独木舟的下水和访问礼——特罗布里恩群岛的部落经济"
+      },
+      {
+        "first": 241,
+        "last": 253,
+        "chapter": "第七章",
+        "chapter_title": "海外远航的启程"
+      },
+      {
+        "first": 254,
+        "last": 263,
+        "chapter": "第八章",
+        "chapter_title": "船队在穆瓦的第一次停靠"
+      },
+      {
+        "first": 264,
+        "last": 280,
+        "chapter": "第九章",
+        "chapter_title": "在皮洛卢海湾上航行"
+      },
+      {
+        "first": 281,
+        "last": 307,
+        "chapter": "第十章",
+        "chapter_title": "海难的故事"
+      },
+      {
+        "first": 308,
+        "last": 333,
+        "chapter": "第十一章",
+        "chapter_title": "在安菲莱特群岛——库拉的社会学"
+      },
+      {
+        "first": 334,
+        "last": 371,
+        "chapter": "第十二章",
+        "chapter_title": "在特瓦拉和萨纳罗阿——库拉神话"
+      },
+      {
+        "first": 372,
+        "last": 387,
+        "chapter": "第十三章",
+        "chapter_title": "在萨鲁布沃纳海滩上"
+      },
+      {
+        "first": 388,
+        "last": 400,
+        "chapter": "第十四章",
+        "chapter_title": "在多布的库拉——交换的技术细节"
+      },
+      {
+        "first": 401,
+        "last": 410,
+        "chapter": "第十五章",
+        "chapter_title": "回乡之旅——卡洛马贝壳的采集和制作"
+      },
+      {
+        "first": 411,
+        "last": 427,
+        "chapter": "第十六章",
+        "chapter_title": "多布人对锡纳凯塔的回访"
+      },
+      {
+        "first": 428,
+        "last": 459,
+        "chapter": "第十七章",
+        "chapter_title": "巫术与库拉"
+      },
+      {
+        "first": 460,
+        "last": 494,
+        "chapter": "第十八章",
+        "chapter_title": "词语的巫术法力——一些语言资料"
+      },
+      {
+        "first": 495,
+        "last": 508,
+        "chapter": "第十九章",
+        "chapter_title": "内陆库拉"
+      },
+      {
+        "first": 509,
+        "last": 522,
+        "chapter": "第二十章",
+        "chapter_title": "基里维纳和基塔瓦之间的远航"
+      },
+      {
+        "first": 523,
+        "last": 536,
+        "chapter": "第二十一章",
+        "chapter_title": "库拉的余部和旁支"
+      },
+      {
+        "first": 537,
+        "last": 545,
+        "chapter": "第二十二章",
+        "chapter_title": "库拉的意义"
+      },
+      {
+        "first": 546,
+        "last": 552,
+        "chapter": "",
+        "chapter_title": "索引"
+      },
+      {
+        "first": 553,
+        "last": 553,
+        "chapter": "",
+        "chapter_title": "译后记"
+      }
+    ],
+    "romanFrontMatter": true
+  },
+  "65fa3071-2e7d-438e-9d6b-8d8a0ff2b20b": {
+    "asset_id": "a51d1acc-a969-4cc9-acee-92848b15323b",
+    "author": "李强",
+    "title": "转型时期中国社会分层",
+    "pages": {
+      "146": {
+        "chapter": "第六章",
+        "chapter_title": "政治分层与经济分层",
+        "printed": "130"
+      },
+      "225": {
+        "chapter": "第十章",
+        "chapter_title": "怎样研究我国居民的收入差距问题",
+        "printed": "209"
+      },
+      "297": {
+        "chapter": "第十三章",
+        "chapter_title": "当代中国社会的富人阶层",
+        "printed": "281"
+      },
+      "339": {
+        "chapter": "第十六章",
+        "chapter_title": "市场转型与我国中间阶层的代际更替",
+        "printed": "323"
+      }
+    },
+    "ranges": [
+      {
+        "first": 17,
+        "last": 407,
+        "printedStart": 1
+      }
+    ],
+    "chapters": [
+      {
+        "first": 17,
+        "last": 29,
+        "chapter": "第一章",
+        "chapter_title": "中国社会分层概述"
+      },
+      {
+        "first": 30,
+        "last": 57,
+        "chapter": "第二章",
+        "chapter_title": "改革以来中国社会分层结构之变迁"
+      },
+      {
+        "first": 58,
+        "last": 79,
+        "chapter": "第三章",
+        "chapter_title": "当前我国社会分层结构变化的新趋势"
+      },
+      {
+        "first": 80,
+        "last": 101,
+        "chapter": "第四章",
+        "chapter_title": "怎样看待我国的贫富差距问题"
+      },
+      {
+        "first": 102,
+        "last": 129,
+        "chapter": "第五章",
+        "chapter_title": "“丁字型”的社会结构与“结构紧张”"
+      },
+      {
+        "first": 130,
+        "last": 152,
+        "chapter": "第六章",
+        "chapter_title": "政治分层与经济分层"
+      },
+      {
+        "first": 153,
+        "last": 170,
+        "chapter": "第七章",
+        "chapter_title": "劳动者参与市场经济的两个阶段"
+      },
+      {
+        "first": 171,
+        "last": 194,
+        "chapter": "第八章",
+        "chapter_title": "当前中国社会的四个利益群体"
+      },
+      {
+        "first": 195,
+        "last": 222,
+        "chapter": "第九章",
+        "chapter_title": "转型时期的冲突性的职业声望评价"
+      },
+      {
+        "first": 223,
+        "last": 238,
+        "chapter": "第十章",
+        "chapter_title": "怎样研究我国居民的收入差距问题"
+      },
+      {
+        "first": 239,
+        "last": 252,
+        "chapter": "第十一章",
+        "chapter_title": "影响我国城市居民收入因素之分析"
+      },
+      {
+        "first": 253,
+        "last": 263,
+        "chapter": "第十二章",
+        "chapter_title": "两种企业家的收入差距"
+      },
+      {
+        "first": 264,
+        "last": 297,
+        "chapter": "第十三章",
+        "chapter_title": "当代中国社会的富人阶层"
+      },
+      {
+        "first": 298,
+        "last": 317,
+        "chapter": "第十四章",
+        "chapter_title": "关于中产阶级理论与西方国家中产阶级现状"
+      },
+      {
+        "first": 318,
+        "last": 331,
+        "chapter": "第十五章",
+        "chapter_title": "中国的中产阶层"
+      },
+      {
+        "first": 332,
+        "last": 356,
+        "chapter": "第十六章",
+        "chapter_title": "市场转型与我国中间阶层的代际更替"
+      },
+      {
+        "first": 357,
+        "last": 380,
+        "chapter": "第十七章",
+        "chapter_title": "中国城市贫困层问题"
+      },
+      {
+        "first": 381,
+        "last": 401,
+        "chapter": "第十八章",
+        "chapter_title": "对于我国理论界社会分层理论的回顾"
+      }
+    ]
+  },
+  "7348c044-7166-4042-a6c7-4f2f1784ad31": {
+    "asset_id": "48717b3b-15cc-425e-9f1b-bb583b8bd11e",
+    "author": "庄孔韶",
+    "title": "银翅",
+    "pages": {
+      "29": {
+        "chapter": "第一章",
+        "chapter_title": "重访金翼黄村",
+        "printed": "6"
+      },
+      "178": {
+        "chapter": "第七章",
+        "chapter_title": "银翅舒展",
+        "printed": "155"
+      },
+      "194": {
+        "chapter": "第八章",
+        "chapter_title": "松软的田埂",
+        "printed": "171"
+      },
+      "203": {
+        "chapter": "第八章",
+        "chapter_title": "松软的田埂",
+        "printed": "180"
+      },
+      "239": {
+        "chapter": "第十章",
+        "chapter_title": "宗族与房的理念与行为",
+        "printed": "216"
+      },
+      "242": {
+        "chapter": "第十章",
+        "chapter_title": "宗族与房的理念与行为",
+        "printed": "219"
+      },
+      "243": {
+        "chapter": "第十章",
+        "chapter_title": "宗族与房的理念与行为",
+        "printed": "220"
+      },
+      "361": {
+        "chapter": "第十四章",
+        "chapter_title": "并存的诠释与选择（一）：道教与佛教",
+        "printed": "338"
+      }
+    },
+    "ranges": [
+      {
+        "first": 24,
+        "last": 494,
+        "printedStart": 1
+      }
+    ],
+    "chapters": [
+      {
+        "first": 24,
+        "last": 41,
+        "chapter": "第一章",
+        "chapter_title": "重访金翼黄村"
+      },
+      {
+        "first": 42,
+        "last": 57,
+        "chapter": "第二章",
+        "chapter_title": "农人与田制"
+      },
+      {
+        "first": 58,
+        "last": 86,
+        "chapter": "第三章",
+        "chapter_title": "“汉堡包”结构：新绅与军人集团"
+      },
+      {
+        "first": 87,
+        "last": 110,
+        "chapter": "第四章",
+        "chapter_title": "谷地之火"
+      },
+      {
+        "first": 111,
+        "last": 144,
+        "chapter": "第五章",
+        "chapter_title": "后一张鲁社会大实验"
+      },
+      {
+        "first": 145,
+        "last": 167,
+        "chapter": "第六章",
+        "chapter_title": "革命的思维与行动"
+      },
+      {
+        "first": 168,
+        "last": 187,
+        "chapter": "第七章",
+        "chapter_title": "银翅舒展"
+      },
+      {
+        "first": 188,
+        "last": 210,
+        "chapter": "第八章",
+        "chapter_title": "松软的田埂"
+      },
+      {
+        "first": 211,
+        "last": 231,
+        "chapter": "第九章",
+        "chapter_title": "在流通的链环上"
+      },
+      {
+        "first": 232,
+        "last": 262,
+        "chapter": "第十章",
+        "chapter_title": "宗族与房的理念与行为"
+      },
+      {
+        "first": 263,
+        "last": 286,
+        "chapter": "第十一章",
+        "chapter_title": "家族主题变奏（一）"
+      },
+      {
+        "first": 287,
+        "last": 321,
+        "chapter": "第十二章",
+        "chapter_title": "家族主题变奏（二）"
+      },
+      {
+        "first": 322,
+        "last": 343,
+        "chapter": "第十三章",
+        "chapter_title": "女神陈靖姑信仰"
+      },
+      {
+        "first": 344,
+        "last": 362,
+        "chapter": "第十四章",
+        "chapter_title": "并存的诠释与选择（一）：道教与佛教"
+      },
+      {
+        "first": 363,
+        "last": 382,
+        "chapter": "第十五章",
+        "chapter_title": "并存的诠释与选择（二）：儒家思想及其制度"
+      },
+      {
+        "first": 383,
+        "last": 400,
+        "chapter": "第十六章",
+        "chapter_title": "并存的诠释与选择（三）：基督教"
+      },
+      {
+        "first": 401,
+        "last": 427,
+        "chapter": "第十七章",
+        "chapter_title": "文化与人事的过程"
+      },
+      {
+        "first": 428,
+        "last": 463,
+        "chapter": "第十八章",
+        "chapter_title": "反观法和文化的直觉主义：一个扩展的讨论"
+      }
+    ]
+  },
+  "c4646bc2-7f75-4ec9-810c-c28841eda5eb": {
+    "asset_id": "9f43190f-79d9-4586-bf93-8bfd3af4e5a9",
+    "author": "马克斯·韦伯",
+    "title": "经济与社会",
+    "pages": {
+      "146": {
+        "chapter": "第一章",
+        "chapter_title": "社会学基本术语",
+        "printed": "",
+        "part": "第一部分"
+      },
+      "473": {
+        "chapter": "第四章",
+        "chapter_title": "家族、经营与大庄园",
+        "printed": "",
+        "part": "第二部分"
+      },
+      "648": {
+        "chapter": "第六章",
+        "chapter_title": "宗教群体（宗教社会学）",
+        "printed": "",
+        "part": "第二部分"
+      },
+      "1314": {
+        "chapter": "第十六章",
+        "chapter_title": "城市（非正当性支配）",
+        "printed": "",
+        "part": "第二部分"
+      }
+    },
+    "chapters": [
+      {
+        "first": 108,
+        "last": 168,
+        "chapter": "第一章",
+        "chapter_title": "社会学基本术语",
+        "part": "第一部分"
+      },
+      {
+        "first": 170,
+        "last": 315,
+        "chapter": "第二章",
+        "chapter_title": "社会学的经济行动诸范畴",
+        "part": "第一部分"
+      },
+      {
+        "first": 316,
+        "last": 406,
+        "chapter": "第三章",
+        "chapter_title": "正当支配的类型",
+        "part": "第一部分"
+      },
+      {
+        "first": 407,
+        "last": 413,
+        "chapter": "第四章",
+        "chapter_title": "身份群体与阶级",
+        "part": "第一部分"
+      },
+      {
+        "first": 415,
+        "last": 440,
+        "chapter": "第一章",
+        "chapter_title": "经济制度与社会规范",
+        "part": "第二部分"
+      },
+      {
+        "first": 441,
+        "last": 456,
+        "chapter": "第二章",
+        "chapter_title": "有组织群体的经济关系",
+        "part": "第二部分"
+      },
+      {
+        "first": 457,
+        "last": 469,
+        "chapter": "第三章",
+        "chapter_title": "家族、邻里与亲属群体",
+        "part": "第二部分"
+      },
+      {
+        "first": 470,
+        "last": 483,
+        "chapter": "第四章",
+        "chapter_title": "家族、经营与大庄园",
+        "part": "第二部分"
+      },
+      {
+        "first": 484,
+        "last": 497,
+        "chapter": "第五章",
+        "chapter_title": "种族群体",
+        "part": "第二部分"
+      },
+      {
+        "first": 499,
+        "last": 714,
+        "chapter": "第六章",
+        "chapter_title": "宗教群体（宗教社会学）",
+        "part": "第二部分"
+      },
+      {
+        "first": 715,
+        "last": 720,
+        "chapter": "第七章",
+        "chapter_title": "市场的非人格性及市场伦理（未竟稿）",
+        "part": "第二部分"
+      },
+      {
+        "first": 741,
+        "last": 1016,
+        "chapter": "第八章",
+        "chapter_title": "经济与法律（法律社会学）",
+        "part": "第二部分"
+      },
+      {
+        "first": 1017,
+        "last": 1052,
+        "chapter": "第九章",
+        "chapter_title": "政治共同体",
+        "part": "第二部分"
+      },
+      {
+        "first": 1053,
+        "last": 1066,
+        "chapter": "第十章",
+        "chapter_title": "支配与正当性",
+        "part": "第二部分"
+      },
+      {
+        "first": 1067,
+        "last": 1109,
+        "chapter": "第十一章",
+        "chapter_title": "官僚制",
+        "part": "第二部分"
+      },
+      {
+        "first": 1110,
+        "last": 1168,
+        "chapter": "第十二章",
+        "chapter_title": "家长制与家产制",
+        "part": "第二部分"
+      },
+      {
+        "first": 1169,
+        "last": 1206,
+        "chapter": "第十三章",
+        "chapter_title": "封建制、等级制与家产制",
+        "part": "第二部分"
+      },
+      {
+        "first": 1208,
+        "last": 1251,
+        "chapter": "第十四章",
+        "chapter_title": "超凡魅力及其变形",
+        "part": "第二部分"
+      },
+      {
+        "first": 1252,
+        "last": 1302,
+        "chapter": "第十五章",
+        "chapter_title": "政治支配与僧侣支配",
+        "part": "第二部分"
+      },
+      {
+        "first": 1304,
+        "last": 1458,
+        "chapter": "第十六章",
+        "chapter_title": "城市（非正当性支配）",
+        "part": "第二部分"
+      }
+    ],
+    "digitalOnly": true
+  },
+  "0f95303c-05ba-4374-951e-228d996e69f7": {
+    "asset_id": "22b88e13-beb1-45f1-9acb-2f074ecacf87",
+    "author": "黄宗智",
+    "title": "华北的小农经济与社会变迁",
+    "pages": {
+      "52": {
+        "chapter": "第二章",
+        "chapter_title": "引用的史料与研究的村庄",
+        "printed": "41"
+      },
+      "137": {
+        "chapter": "第七章",
+        "chapter_title": "二十世纪农业的加速商品化",
+        "printed": "126"
+      },
+      "207": {
+        "chapter": "第十一章",
+        "chapter_title": "家庭式农场的牢固性",
+        "printed": "196"
+      },
+      "208": {
+        "chapter": "第十一章",
+        "chapter_title": "家庭式农场的牢固性",
+        "printed": "197"
+      },
+      "241": {
+        "chapter": "第十三章",
+        "chapter_title": "清政权下的村庄",
+        "printed": "230"
+      },
+      "243": {
+        "chapter": "第十三章",
+        "chapter_title": "清政权下的村庄",
+        "printed": "232"
+      },
+      "257": {
+        "chapter": "第十三章",
+        "chapter_title": "清政权下的村庄",
+        "printed": "246"
+      },
+      "258": {
+        "chapter": "第十三章",
+        "chapter_title": "清政权下的村庄",
+        "printed": "247"
+      },
+      "279": {
+        "chapter": "第十四章",
+        "chapter_title": "自然村结构的变化",
+        "printed": "268"
+      }
+    },
+    "ranges": [
+      {
+        "first": 4,
+        "last": 6,
+        "printedStart": 1
+      },
+      {
+        "first": 7,
+        "last": 11,
+        "printedStart": 1
+      },
+      {
+        "first": 12,
+        "last": 74,
+        "printedStart": 1
+      },
+      {
+        "first": 76,
+        "last": 328,
+        "printedStart": 65
+      },
+      {
+        "first": 330,
+        "last": 348,
+        "printedStart": 319
+      },
+      {
+        "first": 350,
+        "last": 383,
+        "printedStart": 339
+      }
+    ],
+    "chapters": [
+      {
+        "first": 4,
+        "last": 6,
+        "chapter": "",
+        "chapter_title": "中文版序"
+      },
+      {
+        "first": 7,
+        "last": 11,
+        "chapter": "",
+        "chapter_title": "目录"
+      },
+      {
+        "first": 12,
+        "last": 41,
+        "chapter": "第一章",
+        "chapter_title": "探讨的问题"
+      },
+      {
+        "first": 42,
+        "last": 61,
+        "chapter": "第二章",
+        "chapter_title": "引用的史料与研究的村庄"
+      },
+      {
+        "first": 62,
+        "last": 74,
+        "chapter": "第三章",
+        "chapter_title": "生态环境"
+      },
+      {
+        "first": 76,
+        "last": 95,
+        "chapter": "第四章",
+        "chapter_title": "二十世纪30年代的经营式农场与家庭式农场"
+      },
+      {
+        "first": 96,
+        "last": 119,
+        "chapter": "第五章",
+        "chapter_title": "清代前期的小农经济和庄园经济"
+      },
+      {
+        "first": 120,
+        "last": 134,
+        "chapter": "第六章",
+        "chapter_title": "清代前期的农业商品化和小农分化"
+      },
+      {
+        "first": 135,
+        "last": 152,
+        "chapter": "第七章",
+        "chapter_title": "二十世纪农业的加速商品化"
+      },
+      {
+        "first": 153,
+        "last": 171,
+        "chapter": "第八章",
+        "chapter_title": "经营式和家庭式农场的对比：耕畜的使用和农场生产力"
+      },
+      {
+        "first": 172,
+        "last": 187,
+        "chapter": "第九章",
+        "chapter_title": "经营式和家庭式农场劳动生产率的对比"
+      },
+      {
+        "first": 188,
+        "last": 203,
+        "chapter": "第十章",
+        "chapter_title": "经营式农业何以发展不足"
+      },
+      {
+        "first": 204,
+        "last": 222,
+        "chapter": "第十一章",
+        "chapter_title": "家庭式农场的牢固性"
+      },
+      {
+        "first": 223,
+        "last": 239,
+        "chapter": "第十二章",
+        "chapter_title": "生产关系的商品化"
+      },
+      {
+        "first": 240,
+        "last": 269,
+        "chapter": "第十三章",
+        "chapter_title": "清政权下的村庄"
+      },
+      {
+        "first": 270,
+        "last": 294,
+        "chapter": "第十四章",
+        "chapter_title": "自然村结构的变化"
+      },
+      {
+        "first": 295,
+        "last": 311,
+        "chapter": "第十五章",
+        "chapter_title": "二十世纪的自然村与国家"
+      },
+      {
+        "first": 312,
+        "last": 328,
+        "chapter": "第十六章",
+        "chapter_title": "结论"
+      },
+      {
+        "first": 330,
+        "last": 340,
+        "chapter": "附录一",
+        "chapter_title": "满铁调查的33个村庄社会经济轮廓"
+      },
+      {
+        "first": 341,
+        "last": 346,
+        "chapter": "附录二",
+        "chapter_title": "河北、山东人口 1393—1953年"
+      },
+      {
+        "first": 347,
+        "last": 348,
+        "chapter": "附录三",
+        "chapter_title": "河北、山东耕地面积 1393—1957年"
+      },
+      {
+        "first": 350,
+        "last": 383,
+        "chapter": "",
+        "chapter_title": "引用书刊目录"
+      }
+    ]
+  }
+}

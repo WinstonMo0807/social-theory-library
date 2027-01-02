@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Bold, Italic, Underline, Quote, Link2, List, ListOrdered, X } from "lucide-react";
+import { Bold, Italic, Underline, Quote, Link2, List, ListOrdered, RemoveFormatting, Undo2, Redo2, X } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { safeEditorialLink } from "@/components/public/issue-prose";
 import type { IssueBlock, IssueTextMark } from "@/lib/api/recommendation-issues.types";
 import styles from "./issue-editor.module.css";
+import ui from "./issue-canvas.module.css";
 
 type TextValue={text:string;text_marks:IssueTextMark[];text_style:NonNullable<IssueBlock["text_style"]>};
 type Selection={start:number;end:number};
@@ -74,7 +75,7 @@ function renderText(root:HTMLElement,value:TextValue) {
   root.replaceChildren(fragment);
 }
 
-export function IssueTextEditor({block,label,disabled=false,onChange,onComposition,maxLength,compact=false,recommendedLength}:{block:IssueBlock;label:string;disabled?:boolean;onChange:(patch:Partial<IssueBlock>)=>void;onComposition?:(value:boolean)=>void;maxLength?:number;compact?:boolean;recommendedLength?:number}) {
+export function IssueTextEditor({block,label,disabled=false,onChange,onComposition,maxLength,compact=false,recommendedLength,inArticle=false,initialCaret,onInsertParagraph}:{onInsertParagraph?:()=>void;inArticle?:boolean;initialCaret?:number;block:IssueBlock;label:string;disabled?:boolean;onChange:(patch:Partial<IssueBlock>)=>void;onComposition?:(value:boolean)=>void;maxLength?:number;compact?:boolean;recommendedLength?:number}) {
   const id=useId(),area=useRef<HTMLDivElement>(null),selection=useRef<Selection>({start:0,end:0}),composing=useRef(false);
   const undo=useRef<Step[]>([]),redo=useRef<Step[]>([]),last=useRef<TextValue|null>(null),restoreSelection=useRef(false);
   const [ime,setIme]=useState(false);
@@ -95,6 +96,17 @@ export function IssueTextEditor({block,label,disabled=false,onChange,onCompositi
     if((changed&&focus||restoreSelection.current)&&selected){root.focus({preventScroll:true});inspect(root).select(selected);}
     restoreSelection.current=false;
   },[block,redraw]);
+  useEffect(()=>{
+    if (initialCaret===undefined) return;
+    // Modal insertion restores focus to its trigger. Apply the new caret after closing.
+    const frame=requestAnimationFrame(()=>{
+      const root=area.current;
+      if (!root?.isContentEditable || composing.current || document.activeElement===root) return;
+      root.focus({preventScroll:true});
+      inspect(root).select({start:initialCaret,end:initialCaret});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[initialCaret]);
   useEffect(()=>()=>onComposition?.(false),[onComposition]);
   const remember=useCallback(()=>{const root=area.current;if(!root)return;const current=inspect(root),selected=current.selection();if(!selected)return;selection.current=selected;const next={underline:current.value.text_marks.some(row=>row.kind==="underline"&&row.start<=selected.start&&row.end>=selected.end),strong:current.value.text_marks.some(row=>row.kind==="strong"&&row.start<=selected.start&&row.end>=selected.end),em:current.value.text_marks.some(row=>row.kind==="em"&&row.start<=selected.start&&row.end>=selected.end)};setPressed(previous=>previous.strong===next.strong&&previous.em===next.em&&previous.underline===next.underline?previous:next);},[]);
   useEffect(()=>{document.addEventListener("selectionchange",remember);return()=>document.removeEventListener("selectionchange",remember);},[remember]);
@@ -135,18 +147,26 @@ export function IssueTextEditor({block,label,disabled=false,onChange,onCompositi
     if(current.value.text.length-(selected.end-selected.start)+text.length>limit){setMessage(`粘贴内容超过${limit}字限制，请分块整理；原输入已保留。`);return;}
     if(!document.execCommand("insertText",false,text.replace(/\r\n?/g,"\n"))){setMessage("浏览器未完成粘贴，原输入已保留。");return;}publish();
   }
-  return <div className={`${styles.textEditor} ${compact?styles.compactText:""}`}><span id={`${id}-label`} className={compact?"sr-only":styles.richLabel}>{label}</span><div className={styles.textToolbar} role="group" aria-label={`${label}格式`}>
+  return <div className={`${styles.textEditor} ${compact?styles.compactText:""} ${inArticle?ui.editor:""}`}><span id={`${id}-label`} className={compact || inArticle?"sr-only":styles.richLabel}>{label}</span><div className={[styles.textToolbar,inArticle&&ui.toolbar].filter(Boolean).join(" ")} role="group" aria-label={`${label}格式`}>
     <label><span className="sr-only">段落格式</span><select data-stl-select disabled={!prose||formatDisabled} value={block.text_style||"paragraph"} onChange={event=>style(event.target.value as TextValue["text_style"])}><option value="paragraph">正文</option><option value="quote">引用</option><option value="unordered">无序列表</option><option value="ordered">有序列表</option></select></label>
     <button type="button" disabled={formatDisabled} aria-label="加粗所选文字" aria-pressed={pressed.strong} title="加粗 · Ctrl/⌘ B" onMouseDown={event=>event.preventDefault()} onClick={()=>command("bold")}><Bold size={15}/></button><button type="button" disabled={formatDisabled} aria-label="斜体所选文字" aria-pressed={pressed.em} title="斜体 · Ctrl/⌘ I" onMouseDown={event=>event.preventDefault()} onClick={()=>command("italic")}><Italic size={15}/></button>
-    <button type="button" disabled={formatDisabled} aria-label="为所选文字加下划线" aria-pressed={pressed.underline} title="下划线 · Ctrl/⌘ U" onMouseDown={event=>event.preventDefault()} onClick={()=>command("underline")}><Underline size={15}/></button><button type="button" disabled={formatDisabled||!prose} aria-label="切换引用段落" aria-pressed={block.text_style==="quote"} onMouseDown={event=>event.preventDefault()} onClick={()=>style(block.text_style==="quote"?"paragraph":"quote")}><Quote size={15}/></button>
-    <button type="button" disabled={formatDisabled||block.type==="link"} aria-label="为所选文字添加链接" onClick={()=>{if(selection.current.start===selection.current.end){setMessage("请先选择需要链接的文字。");return;}setHref("");setLinkOpen(true);}}><Link2 size={15}/></button><button type="button" disabled={formatDisabled||!prose} aria-label="切换无序列表" aria-pressed={block.text_style==="unordered"} onMouseDown={event=>event.preventDefault()} onClick={()=>style(block.text_style==="unordered"?"paragraph":"unordered")}><List size={15}/></button><button type="button" disabled={formatDisabled||!prose} aria-label="切换有序列表" aria-pressed={block.text_style==="ordered"} onMouseDown={event=>event.preventDefault()} onClick={()=>style(block.text_style==="ordered"?"paragraph":"ordered")}><ListOrdered size={15}/></button>{!compact?<button type="button" disabled={formatDisabled} onClick={()=>format({text_marks:[],text_style:"paragraph"})}>清除格式</button>:null}
-    {!compact?<><button type="button" disabled={formatDisabled||!historySize.undo} onMouseDown={event=>event.preventDefault()} onClick={()=>history("undo")}>撤销</button><button type="button" disabled={formatDisabled||!historySize.redo} onMouseDown={event=>event.preventDefault()} onClick={()=>history("redo")}>重做</button></>:null}</div>
-    <div ref={area} className={styles.richInput} role="textbox" aria-labelledby={`${id}-label`} aria-multiline="true" aria-readonly={disabled} contentEditable={!disabled} suppressContentEditableWarning tabIndex={disabled?-1:0} onInput={publish} onSelect={remember} onKeyUp={remember} onMouseUp={remember} onBlur={remember} onClick={event=>{if((event.target as HTMLElement).closest("a"))event.preventDefault();}}
+    <button type="button" disabled={formatDisabled} aria-label="为所选文字加下划线" aria-pressed={pressed.underline} title="下划线 · Ctrl/⌘ U" onMouseDown={event=>event.preventDefault()} onClick={()=>command("underline")}><Underline size={15}/></button><button type="button" disabled={formatDisabled||!prose} title="引用段落" aria-label="切换引用段落" aria-pressed={block.text_style==="quote"} onMouseDown={event=>event.preventDefault()} onClick={()=>style(block.text_style==="quote"?"paragraph":"quote")}><Quote size={15}/></button>
+    <button type="button" disabled={formatDisabled||block.type==="link"} title="添加链接" aria-label="为所选文字添加链接" onClick={()=>{if(selection.current.start===selection.current.end){setMessage("请先选择需要链接的文字。");return;}setHref("");setLinkOpen(true);}}><Link2 size={15}/></button><button type="button" disabled={formatDisabled||!prose} title="无序列表" aria-label="切换无序列表" aria-pressed={block.text_style==="unordered"} onMouseDown={event=>event.preventDefault()} onClick={()=>style(block.text_style==="unordered"?"paragraph":"unordered")}><List size={15}/></button><button type="button" disabled={formatDisabled||!prose} title="有序列表" aria-label="切换有序列表" aria-pressed={block.text_style==="ordered"} onMouseDown={event=>event.preventDefault()} onClick={()=>style(block.text_style==="ordered"?"paragraph":"ordered")}><ListOrdered size={15}/></button>{!compact?<button type="button" title="清除本段格式" aria-label="清除格式" disabled={formatDisabled} onClick={()=>format({text_marks:[],text_style:"paragraph"})}>{inArticle?<RemoveFormatting size={16}/>:"清除格式"}</button>:null}
+    {!compact?<><button type="button" className={inArticle?ui.undo:undefined} title="撤销 · Ctrl/⌘ Z" aria-label="撤销" disabled={formatDisabled||!historySize.undo} onMouseDown={event=>event.preventDefault()} onClick={()=>history("undo")}>{inArticle?<Undo2 size={16}/>:"撤销"}</button><button type="button" title="重做 · Ctrl/⌘ Shift Z" aria-label="重做" disabled={formatDisabled||!historySize.redo} onMouseDown={event=>event.preventDefault()} onClick={()=>history("redo")}>{inArticle?<Redo2 size={16}/>:"重做"}</button></>:null}</div>
+    <div ref={area} className={[styles.richInput,inArticle&&ui.input].filter(Boolean).join(" ")} data-placeholder={inArticle?(label==="本页导读 / 说明"?"补写导读或说明…":label==="章节标题"?"输入标题…":label==="图题"?"填写图题…":"开始写作…"):undefined} data-empty={inArticle&&!ime&&!block.text?true:undefined} data-style={inArticle?(block.text_style||"paragraph"):undefined} role="textbox" aria-labelledby={`${id}-label`} aria-multiline="true" aria-readonly={disabled} contentEditable={!disabled} suppressContentEditableWarning tabIndex={disabled?-1:0} onInput={publish} onSelect={remember} onKeyUp={remember} onMouseUp={remember} onBlur={remember} onClick={event=>{if((event.target as HTMLElement).closest("a"))event.preventDefault();}}
       onCompositionStart={()=>{composing.current=true;setIme(true);onComposition?.(true);}} onCompositionEnd={()=>{composing.current=false;setIme(false);onComposition?.(false);publish();}}
       onBeforeInput={event=>{const type=(event.nativeEvent as InputEvent).inputType;if(type==="historyUndo"||type==="historyRedo"){event.preventDefault();history(type==="historyUndo"?"undo":"redo");}}}
-      onKeyDown={event=>{if(composing.current||event.nativeEvent.isComposing)return;if(event.ctrlKey||event.metaKey){const key=event.key.toLowerCase();if(key==="z"||key==="y"){event.preventDefault();history(key==="y"||event.shiftKey?"redo":"undo");}else if(key==="b"||key==="i"||key==="u"){event.preventDefault();remember();command(key==="b"?"bold":key==="u"?"underline":"italic");}}}}
+      onKeyDown={event=>{
+        if(composing.current||event.nativeEvent.isComposing||event.nativeEvent.keyCode===229)return;
+        if(event.ctrlKey||event.metaKey){
+          if(event.key==="Enter" && inArticle && !event.altKey && !event.shiftKey){
+            event.preventDefault();
+            if(!disabled && !event.repeat && !linkOpen && !document.querySelector("dialog[open]"))onInsertParagraph?.();
+            return;
+          }
+          const key=event.key.toLowerCase();if(key==="z"||key==="y"){event.preventDefault();history(key==="y"||event.shiftKey?"redo":"undo");}else if(key==="b"||key==="i"||key==="u"){event.preventDefault();remember();command(key==="b"?"bold":key==="u"?"underline":"italic");}}}}
       onPaste={event=>{event.preventDefault();insertPlain(event.clipboardData.getData("text/plain"));}} onDrop={event=>{if(event.dataTransfer.types.includes("application/x-stl-article-block"))return;event.preventDefault();event.stopPropagation();insertPlain(event.dataTransfer.getData("text/plain"));}}/>
-    <small>{block.text.length} / {recommendedLength??limit}{recommendedLength&&block.text.length>recommendedLength?" · 超过建议篇幅，已有长文仍可保留":compact?"":" · 仅编辑本页文字，原材料保持只读"}</small>{message?<p role="status">{message}</p>:null}
+    <small>{onInsertParagraph?<span>Ctrl 或 ⌘ + Enter 续写下一段</span>:null}{inArticle && !["内容","章节标题","图题"].includes(label)?"导读说明　":""}{block.text.length} / {recommendedLength??limit}{recommendedLength&&block.text.length>recommendedLength?" · 超过建议篇幅，已有长文仍可保留":compact||inArticle?"":" · 仅编辑本页文字，原材料保持只读"}</small>{message?<p role="status">{message}</p>:null}
     <Dialog open={linkOpen} onRequestClose={()=>setLinkOpen(false)} className={styles.dialog} aria-label="设置导读链接"><header><h2>设置导读链接</h2><button type="button" aria-label="关闭链接设置" onClick={()=>setLinkOpen(false)}><X size={18}/></button></header><label>链接地址<input type="url" maxLength={1500} value={href} onChange={event=>setHref(event.target.value)} placeholder="https:// 或本站路径"/></label><button type="button" disabled={formatDisabled||!safeEditorialLink(href)} onClick={()=>{setLinkOpen(false);requestAnimationFrame(()=>command("createLink",href));}}>应用链接</button><button type="button" disabled={formatDisabled} onClick={()=>{setLinkOpen(false);requestAnimationFrame(()=>command("unlink"));}}>移除所选文字的链接</button></Dialog>
   </div>;
 }

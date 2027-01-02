@@ -1,4 +1,5 @@
 
+import { BookReference } from "@/components/book-reference";
 import { SourceText } from "@/components/source-text";
 import { CollectionLink } from "@/components/collection-link";
 import type { EvidenceCurationItem } from "@/lib/api/evidence-curation.types";
@@ -13,7 +14,7 @@ export function EvidenceCurationView({ items, preview = false }: { items: Eviden
       {groupChanged ? <h2>{item.group_title}</h2> : null}
       <article className="evidence-curation-quote">
         <blockquote><SourceText text={(source.text) || ""} /></blockquote>
-        <p className="evidence-curation-citation">{source.work_title} · {source.edition_label || "出版信息待补"}{source.page_start ? ` · PDF 第 ${source.page_start}${source.page_end && source.page_end !== source.page_start ? `–${source.page_end}` : ""} 页` : " · 页码待核对"}{source.printed_label ? ` · 印刷页 ${source.printed_label}` : ""}</p>
+        <p className="evidence-curation-citation"><BookReference source={source} /></p>
         {item.reason ? <div className="evidence-curation-reason"><strong>关联说明</strong><p>{item.reason}</p></div> : null}
         {preview && !source.public_eligible ? <p className="form-message">此来源尚未满足公开条件，仅管理员可见。</p> : null}
         {source.reader_url ? <CollectionLink href={source.reader_url}>打开原文位置 ↗</CollectionLink> : null}

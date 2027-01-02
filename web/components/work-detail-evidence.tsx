@@ -1,4 +1,5 @@
 
+import { BookReference, ClaimReference } from "@/components/book-reference";
 import { SourceText } from "@/components/source-text";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -25,15 +26,11 @@ export function WorkDetailEvidence({ work, preview }: { work: Work; preview: boo
                     <header data-section-heading>查看依据 <span>{claim.evidence.length} 条馆藏原文</span></header>
                     <div>
                       {claim.evidence.map((evidence) => {
-                        const author = evidence.source.authors?.join("、");
-                        const pageLabel = evidence.locator.printed_page_label
-                          ? `印刷页 ${evidence.locator.printed_page_label} · PDF 第 ${evidence.locator.page} 页`
-                          : `PDF 第 ${evidence.locator.page} 页`;
                         return (
                           <blockquote key={evidence.id}>
                             <p>{evidence.text}</p>
                             <footer>
-                              <span>{author ? `${author} · ` : ""}《{evidence.source.work_title}》 · {pageLabel}</span>
+                              <ClaimReference evidence={evidence} />
                               {preview ? <span>发布后可打开原文</span> : (
                                 <Link href={evidence.reader_url}>
                                   查看原文 <ArrowRight size={14} />
@@ -69,9 +66,9 @@ export function WorkDetailEvidence({ work, preview }: { work: Work; preview: boo
                       {association.evidence.slice(0, 3).map((evidence) => (
                         <div key={evidence.id}>
                           <p><SourceText text={(evidence.quote) || ""} /></p>
-                          {preview ? <span>PDF 第 {evidence.page_number} 页</span> : (
+                          {preview ? <span><BookReference source={evidence} /></span> : (
                             <Link href={evidence.reader_href}>
-                              PDF 第 {evidence.page_number}{evidence.page_end && evidence.page_end !== evidence.page_number ? `–${evidence.page_end}` : ""} 页
+                              <BookReference source={evidence} />
                               <ArrowRight size={14} />
                             </Link>
                           )}

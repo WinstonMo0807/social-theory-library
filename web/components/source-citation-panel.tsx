@@ -1,4 +1,5 @@
 "use client";
+import { BookReference } from "@/components/book-reference";
 import { useEffect, useState } from "react";
 import { BookOpen, Copy } from "lucide-react";
 import { normalizePublicResourceUrl } from "@/lib/api";
@@ -15,7 +16,7 @@ export function SourceCitationPanel({input,returnTo}:{input:SharedCitationInput;
 
   return <div className={`${styles.evidenceSummary} ${panelStyles.panel}`}>{error?<div role="alert"><p>{error}</p><button type="button" onClick={()=>setAttempt(n=>n+1)}>重新核对来源</button></div>:!preview?<LoadingState variant="compact">正在核对引用信息…</LoadingState>:<>
     <div className={`${styles.evidenceBook} ${styles.compactBook}`}>{preview.source.cover_url&&<img src={normalizePublicResourceUrl(preview.source.cover_url)} alt="书籍封面"/>}<div><h3>{preview.source.title}</h3><p>{preview.source.authors.join('、')}</p><p>{[preview.source.publication_year,preview.source.publisher].filter(Boolean).join(' · ')}</p></div></div>
-    {(preview.source.pdf_page||preview.source.printed_label)&&<section><strong>{preview.source.printed_label?`书页 ${preview.source.printed_label}`:''}{preview.source.pdf_page?` · PDF ${preview.source.pdf_page}`:''}</strong></section>}
+    {(preview.source.pdf_page||preview.source.printed_label)&&<section><BookReference source={preview.source} locatorOnly /></section>}
     <section className={styles.citationPreview}><h3>GB/T 7714—2025</h3><p className={styles.citationText}>{citationText(preview,'gbt7714-2025')}</p>{preview.source.citation_notes?.map(note=><p className={styles.help} key={note}>{note}</p>)}</section>
     <div className={panelStyles.actions}>{preview.source.reader_url&&<a href={preview.source.reader_url+(returnTo?`${preview.source.reader_url.includes("?")?"&":"?"}return_to=${encodeURIComponent(returnTo)}`:"")}><BookOpen size={16}/>在线阅读</a>}<button type="button" onClick={()=>void copy()}><Copy size={15}/>复制引用</button><SharedCitationButton {...input}>其他格式与选材</SharedCitationButton></div>{copied&&<p role="status">{copied}</p>}
   </>}</div>;

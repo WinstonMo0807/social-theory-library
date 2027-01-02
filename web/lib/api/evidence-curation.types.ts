@@ -7,6 +7,8 @@ export type EvidenceCurationSource = {
   context_after?: string;
   work_id: string;
   work_title: string;
+  authors?: string[];
+  section?: string;
   edition_id: string;
   edition_label: string;
   asset_id: string;

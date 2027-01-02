@@ -4,7 +4,10 @@ import test from "node:test";
 
 import {
   ApiRequestError,
+  apiBlob,
   apiRequest,
+  apiStreamRequest,
+  apiUpload,
   clearStoredSession,
   getServerSessionCredential,
   logoutCurrentSession,
@@ -350,4 +353,48 @@ test("background session revalidation does not remount active workspaces", () =>
   assert.match(source, /nextState\.status === "temporary_error"/);
   assert.doesNotMatch(source, /window\.addEventListener\("focus"/);
   assert.match(source, /document\.addEventListener\("visibilitychange"/);
+});
+
+test("offline sign-out is confirmed for its owner before the next identity check", async t => {
+  const browser = installBrowser(t, {hint: true});
+  browser.setFetch(async () => { throw new TypeError("offline"); });
+  await assert.rejects(logoutCurrentSession("7"), /本机已退出/);
+  assert.equal(browser.values.get("library_session_pending_logout"), "7");
+  assert.equal(browser.values.has("library_session_active"), false);
+  const credential = getServerSessionCredential();
+  await assert.rejects(apiRequest("/auth/me/", {}, credential), /本机已退出/);
+  await assert.rejects(apiBlob("/protected/", credential), /本机已退出/);
+  await assert.rejects(apiStreamRequest("/protected/", {}, credential), /本机已退出/);
+  await assert.rejects(apiUpload("/protected/", new FormData(), credential), /本机已退出/);
+  assert.equal((await bootstrapSession()).status, "temporary_error");
+  const paths = [];
+  browser.setFetch(async (url, options) => {
+    paths.push(url);
+    if (url.endsWith("/logout/")) {
+      assert.equal(options.headers.get("X-Reader-Owner"), "7");
+      return response(204);
+    }
+    return response(401);
+  });
+  const results = await Promise.all([bootstrapSession(), bootstrapSession()]);
+  assert.equal(paths.filter(p => p.endsWith("/logout/")).length, 1);
+  assert.match(paths[0], /logout/);
+  assert.ok(results.every(item => item.status === "unauthenticated"));
+  assert.equal(browser.values.has("library_session_pending_logout"), false);
+});
+
+test("device offline, server unavailable, and reconnect retain no credentials in storage", async t => {
+  const browser = installBrowser(t, {hint: true});
+  browser.setFetch(async () => {throw new TypeError("offline")});
+  const offline = await bootstrapSession();
+  assert.equal(offline.status, "temporary_error");
+  assert.match(offline.message, /自动核对/);
+  assert.equal(offline.user, undefined);
+  browser.setFetch(async url => url.includes("refresh") ? new Response(null, {status:503,
+    headers:{"x-stl-session":"origin-offline"}}) : response(401));
+  assert.match((await bootstrapSession()).message, /馆内设备/);
+  assert.equal(browser.values.get("library_session_active"), "1");
+  browser.setFetch(async () => response(200, reader));
+  assert.equal((await bootstrapSession()).user.id, reader.id);
+  assert.deepEqual([...browser.values.entries()], [["library_session_active", "1"]]);
 });
